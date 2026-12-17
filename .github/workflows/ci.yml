@@ -32,6 +32,7 @@ jobs:
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: cat /etc/os-release
       - run: npm run build:renderers
       - run: git diff --exit-code
