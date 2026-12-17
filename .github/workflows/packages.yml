@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts
+      - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
       - run: npm run build:renderers
       - run: npm test
@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y --no-install-recommends libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libx11-xcb1 libdrm2 libxkbcommon0 libatk-bridge2.0-0 libnotify4 libsecret-1-0 fakeroot dpkg rpm
-      - run: npm install --ignore-scripts
+      - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
       - run: npm run build:renderers
       - run: npm test
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm ci --ignore-scripts
       - run: npm audit --json > audit.json
         continue-on-error: true
       - run: |

@@ -78,7 +78,7 @@ Stageborn не является VTT: он дополняет игровой ст
 ```bash
 git clone https://github.com/JIoDuH/Stageborn.git
 cd Stageborn
-npm install
+npm ci
 npm start
 ```
 
