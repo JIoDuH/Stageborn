@@ -56,11 +56,16 @@ jobs:
       - run: npm install --package-lock-only --ignore-scripts
       - run: npm audit --json > audit.json
         continue-on-error: true
+      - run: |
+          node -e 'const a=require("./audit.json"); for(const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,via:v.via,fixAvailable:v.fixAvailable}))'
+          npm audit --omit=dev --json > runtime-audit.json || true
+          cat runtime-audit.json
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-audit
           path: |
             audit.json
+            runtime-audit.json
             package-lock.json
   checksums:
     needs: [windows, debian]
