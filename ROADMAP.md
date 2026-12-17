@@ -3,7 +3,7 @@
 Provisional priorities, not release commitments:
 
 - Repository foundation and reproducible dependencies.
-- Native installers: Windows NSIS, Linux DEB and AppImage; clean-machine validation.
+- Native installers: Windows NSIS, Debian amd64 DEB and AppImage; clean-machine validation. Debian 13 is the primary Linux target, with Debian 12 compatibility. Ubuntu and Linux Mint are secondary compatibility targets.
 - Media Engine improvements.
 - Soundscape.
 - Director.

@@ -7,17 +7,32 @@ on:
 permissions:
   contents: read
 jobs:
-  checks:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: checks (windows)
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm run build:renderers
+      - run: git diff --exit-code
+      - run: npm test
+  debian:
+    name: checks (debian-${{ matrix.version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '12'
+            image: node:22-bookworm
+          - version: '13'
+            image: node:22-trixie
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cat /etc/os-release
       - run: npm run build:renderers
       - run: git diff --exit-code
       - run: npm test
