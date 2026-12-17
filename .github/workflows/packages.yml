@@ -110,4 +110,8 @@ jobs:
           find packages/windows-amd64 packages/debian-amd64 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} release-files/ \;
           cp packages/checksums/SHA256SUMS.txt release-files/
           (cd release-files && sha256sum -c SHA256SUMS.txt)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo 'Release already exists; preserving manually uploaded assets.'
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --title "Stageborn ${GITHUB_REF_NAME#v}" --generate-notes --draft
