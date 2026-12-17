@@ -4,8 +4,10 @@
 
 <h1 align="center">Stageborn</h1>
 
-<p align="center"><strong>Tabletop Atmosphere Studio</strong><br>
+<p align="center"><strong>Tabletop Atmosphere Studio (TAS)</strong><br>
 Режиссёрский пульт для настольных ролевых игр.</p>
+<p align="center"><em>Every world deserves a stage.</em></p>
+<p align="center"><a href="https://github.com/JIoDuH/Stageborn/releases/latest"><strong>Скачать Stageborn</strong></a> · <a href="ROADMAP.md">Дорожная карта</a> · <a href="https://boosty.to/jioduh">Поддержать проект</a></p>
 
 <p align="center">
   <a href="https://github.com/JIoDuH/Stageborn/releases"><img alt="Releases" src="https://img.shields.io/github/v/release/JIoDuH/Stageborn?label=release"></a>
@@ -14,6 +16,8 @@
 </p>
 
 Stageborn объединяет изображения, видео, музыку, звуковые эффекты и динамическую атмосферу в одном локальном приложении. Ведущий управляет окружением игрового мира, а игроки видят его на отдельных экранах.
+
+Stageborn — бесплатное приложение с открытым исходным кодом. TAS (Tabletop Atmosphere Studio) — обозначение концепции управления атмосферой настольных игр: в отличие от VTT, Stageborn сосредоточен на визуальном и звуковом окружении, а не на игровых правилах.
 
 ## Возможности
 
@@ -28,16 +32,18 @@ Stageborn объединяет изображения, видео, музыку,
 
 ## Установка
 
-**Первый публичный релиз — 1.0.0.** Пока он проходит проверку; стабильные пакеты будут доступны в разделе [Releases](https://github.com/JIoDuH/Stageborn/releases).
+**[Stageborn 1.0.0 — первый публичный релиз](https://github.com/JIoDuH/Stageborn/releases/tag/v1.0.0)**, опубликован 17 декабря 2026 года.
 
-| Платформа | Формат |
+| Платформа | Скачать |
 | --- | --- |
-| Windows x64 | NSIS installer / Portable EXE |
-| Debian 13 / 12, amd64 | DEB / AppImage |
+| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-Setup-1.0.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-Portable-1.0.0.exe) |
+| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/stageborn_1.0.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-1.0.0-x86_64.AppImage) |
+
+[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
 
 Для готовых пакетов не требуется отдельно устанавливать Node.js, npm, Python или Chromium.
 
-После публикации скачайте подходящий пакет из Releases. На Windows запустите EXE. На Debian установите DEB через графический менеджер пакетов или командой:
+Скачайте подходящий пакет из Releases. На Windows запустите EXE. На Debian установите DEB через графический менеджер пакетов или командой:
 
 ```bash
 sudo apt install ./stageborn_1.0.0_amd64.deb
@@ -50,7 +56,7 @@ chmod +x Stageborn-1.0.0-x86_64.AppImage
 ./Stageborn-1.0.0-x86_64.AppImage
 ```
 
-AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны; совместимость установщиков на реальных системах проверяется.
+AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Установка и запуск проверены на Windows и Linux; не все сочетания версий ОС и форматов пакетов проверены вручную.
 
 ## Быстрый старт
 
