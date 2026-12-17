@@ -96,3 +96,36 @@
     }, 'Добавлено файлов: ' + persistent.length + ' · Пропущено: '+skipped);
   }
 
+
+  // Relink a missing disk reference without changing its persistent library key.
+  async function recoverMaterial(file, replacement) {
+    if (!libraryReady || pendingWrites || !files.includes(file) || !file.missing || !file.path) return false;
+    if (!replacement || mediaKind(replacement) !== mediaKind(file)) { say('Выбери файл того же типа.'); return false; }
+    pendingWrites++;
+    try {
+      const ref = await window.stagebornFiles.register(replacement);
+      if (!ref || !ref.path || files.some(f => f !== file && f.path === ref.path)) {
+        say('Файл недоступен или уже есть в медиатеке.'); return false;
+      }
+      const key = fileKeys.get(file);
+      if (key == null) throw new Error('Missing library key');
+      const next = {...ref, name: replacement.name, sourceId: ref.id, missing: false};
+      await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
+      Object.assign(file, next);
+      render(); renderScreens(); renderPlaylist();
+      say('Оригинал восстановлен: ' + file.name + '. При необходимости отправь материал на экран повторно.');
+      return true;
+    } catch (error) {
+      say('Не удалось восстановить оригинал: ' + error.message);
+      return false;
+    } finally { pendingWrites--; }
+  }
+  function chooseRecoveryFile(file) {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = mediaKind(file) + '/*';
+    picker.addEventListener('change', () => {
+      if (picker.files[0]) recoverMaterial(file, picker.files[0]);
+    }, {once:true});
+    picker.click();
+  }
