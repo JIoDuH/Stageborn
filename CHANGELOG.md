@@ -1,3 +1,9 @@
+# 1.1.15 — Native Distribution (release candidate)
+
+- Prepare Windows NSIS and portable packages, Debian DEB and AppImage packages.
+- Add cross-platform package build workflow and checksum artifacts.
+- No intentional application feature changes.
+
 # 1.1.14.1 — Video Control Rollback
 
 - Remove experimental video transport UI and state polling.

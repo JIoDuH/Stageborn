@@ -1,0 +1,63 @@
+name: Native packages
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run build:renderers
+      - run: npm test
+      - run: npx --no-install electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: |
+            dist/*.exe
+            package-lock.json
+          if-no-files-found: error
+  debian:
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libx11-xcb1 libdrm2 libxkbcommon0 libatk-bridge2.0-0 libnotify4 libsecret-1-0 fakeroot dpkg rpm
+      - run: npm install --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run build:renderers
+      - run: npm test
+      - run: npx --no-install electron-builder --linux --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-amd64
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+            package-lock.json
+          if-no-files-found: error
+  checksums:
+    needs: [windows, debian]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - run: |
+          cd packages
+          find . -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: packages/SHA256SUMS.txt
