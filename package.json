@@ -1,7 +1,7 @@
 {
   "name": "stageborn",
-  "version": "1.1.14.1",
-  "description": "Stageborn \u2014 Tabletop Atmosphere Studio",
+  "version": "1.0.0",
+  "description": "Stageborn — Tabletop Atmosphere Studio",
   "author": "JIoDuH",
   "license": "AGPL-3.0-only",
   "main": "src/main/main.cjs",
@@ -19,8 +19,8 @@
     "test": "node --test tests/*.test.cjs"
   },
   "devDependencies": {
-    "electron": "39.8.10",
-    "electron-builder": "^26.0.0"
+    "electron": "45.8.1",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "io.github.jioduh.stageborn",
@@ -47,18 +47,55 @@
     ],
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "assets/branding/icon.png",
-      "category": "AudioVideo"
+      "category": "AudioVideo",
+      "maintainer": "JIoDuH <rammsteiner55555@users.noreply.github.com>"
     },
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "Stageborn.ico"
+    },
+    "publish": null,
+    "asar": false,
+    "nsis": {
+      "artifactName": "Stageborn-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "Stageborn-Portable-${version}.${ext}"
+    },
+    "appImage": {
+      "artifactName": "Stageborn-${version}-${arch}.${ext}"
+    },
+    "deb": {
+      "artifactName": "stageborn_${version}_amd64.${ext}"
     }
   },
   "allowScripts": {
@@ -66,5 +103,6 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4"
-  }
+  },
+  "homepage": "https://github.com/JIoDuH/Stageborn"
 }

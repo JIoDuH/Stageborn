@@ -1,0 +1,113 @@
+name: Native packages
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run build:renderers
+      - run: npm test
+      - run: npx --no-install electron-builder --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: |
+            dist/*.exe
+            package-lock.json
+          if-no-files-found: error
+  debian:
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libx11-xcb1 libdrm2 libxkbcommon0 libatk-bridge2.0-0 libnotify4 libsecret-1-0 fakeroot dpkg rpm
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run build:renderers
+      - run: npm test
+      - run: npx --no-install electron-builder --linux --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-amd64
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+            package-lock.json
+          if-no-files-found: error
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --json > audit.json
+        continue-on-error: true
+      - run: |
+          node -e 'const a=require("./audit.json"); for(const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,via:v.via,fixAvailable:v.fixAvailable}))'
+          npm audit --omit=dev --json > runtime-audit.json || true
+          cat runtime-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: |
+            audit.json
+            runtime-audit.json
+            package-lock.json
+  checksums:
+    needs: [windows, debian, audit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - run: |
+          cd packages
+          mkdir release-files
+          find windows-amd64 debian-amd64 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp -n {} release-files/ \;
+          cd release-files
+          sha256sum *.exe *.deb *.AppImage > ../SHA256SUMS.txt
+          cd ..
+          test "$(wc -l < SHA256SUMS.txt)" -eq 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: packages/SHA256SUMS.txt
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checksums]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+          node -e 'const a=require("./packages/dependency-audit/runtime-audit.json"); if(a.metadata.vulnerabilities.total !== 0) process.exit(1)'
+          mkdir release-files
+          find packages/windows-amd64 packages/debian-amd64 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} release-files/ \;
+          cp packages/checksums/SHA256SUMS.txt release-files/
+          (cd release-files && sha256sum -c SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --title "Stageborn ${GITHUB_REF_NAME#v}" --generate-notes --draft

@@ -9,6 +9,6 @@ Provisional priorities, not release commitments:
 - Director.
 - Living Worlds.
 - Cast Engine (native Chromecast pending hardware validation).
-- Ecosystem.
+- Ecosystem: optional user-imported frame and audio asset packs and individual local files; built-in branding and Relic UI textures remain integral to the application. Preserve bundled sample media for 1.0.0.
 
 Stageborn is an atmosphere studio, not a virtual tabletop. Manual video transport controls are deferred.

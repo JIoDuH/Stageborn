@@ -28,7 +28,7 @@ Stageborn объединяет изображения, видео, музыку,
 
 ## Установка
 
-**Первый публичный релиз — 1.0.0.** Пока он проходит проверку в отдельной релизной ветке; стабильные пакеты будут доступны в разделе [Releases](https://github.com/JIoDuH/Stageborn/releases).
+**Первый публичный релиз — 1.0.0.** Пока он проходит проверку; стабильные пакеты будут доступны в разделе [Releases](https://github.com/JIoDuH/Stageborn/releases).
 
 | Платформа | Формат |
 | --- | --- |
@@ -78,7 +78,7 @@ Stageborn не является VTT: он дополняет игровой ст
 ```bash
 git clone https://github.com/JIoDuH/Stageborn.git
 cd Stageborn
-npm install
+npm ci
 npm start
 ```
 
