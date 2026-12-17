@@ -46,6 +46,22 @@ jobs:
             dist/*.AppImage
             package-lock.json
           if-no-files-found: error
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm audit --json > audit.json
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: |
+            audit.json
+            package-lock.json
   checksums:
     needs: [windows, debian]
     runs-on: ubuntu-latest
@@ -55,7 +71,11 @@ jobs:
           path: packages
       - run: |
           cd packages
-          find . -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          mkdir release-files
+          find . -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp -n {} release-files/ \;
+          cd release-files
+          sha256sum *.exe *.deb *.AppImage > ../SHA256SUMS.txt
+          cd ..
           test "$(wc -l < SHA256SUMS.txt)" -eq 4
       - uses: actions/upload-artifact@v4
         with:
