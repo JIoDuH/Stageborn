@@ -1,14 +1,14 @@
 # Stageborn roadmap
 
-Provisional priorities, not release commitments:
+Priorities, not release commitments.
 
-- Repository foundation and reproducible dependencies.
-- Native installers: Windows NSIS, Debian amd64 DEB and AppImage; clean-machine validation. Debian 13 is the primary Linux target, with Debian 12 compatibility. Ubuntu and Linux Mint are secondary compatibility targets.
-- Media Engine improvements.
-- Soundscape.
-- Director.
-- Living Worlds.
-- Cast Engine (native Chromecast pending hardware validation).
-- Ecosystem: optional user-imported frame and audio asset packs and individual local files; built-in branding and Relic UI textures remain integral to the application. Preserve bundled sample media for 1.0.0.
+- Repository foundation: implemented; ongoing CI, dependency maintenance and documentation.
+- Native distribution: 1.0.0 published for Windows x64 and Debian amd64 (DEB/AppImage). Clean-machine and package-specific runtime validation remain open; see COMPATIBILITY.md.
+- Media Engine: persistent library, collections, tags, thumbnails and profiles implemented. Next: single-file recovery, then batch recovery, performance and backup.
+- Soundscape: extend existing mixer, playlists and soundboard.
+- Director: scene orchestration.
+- Living Worlds: expand existing atmospheric effects.
+- Cast Engine: native Chromecast pending hardware validation.
+- Ecosystem: optional user-imported frame/audio packs; preserve existing branding, Relic textures and bundled samples.
 
-Stageborn is an atmosphere studio, not a virtual tabletop. Manual video transport controls are deferred.
+Stageborn is an atmosphere studio, not a virtual tabletop. Manual video transport controls and system icon experiments are deferred.
