@@ -1,4 +1,4 @@
-  // Постоянная медиатека: локальные копии файлов в IndexedDB отдельного профиля Chromium.
+  // Постоянная медиатека: ссылки на оригиналы и устаревшие Blob-записи в IndexedDB.
   let libraryDB;
   let libraryReady = false;
   let pendingWrites = 0;
@@ -100,7 +100,7 @@
   // Relink a missing disk reference without changing its persistent library key.
   async function recoverMaterial(file, replacement) {
     if (!libraryReady || pendingWrites || !files.includes(file) || !file.missing || !file.path) return false;
-    if (!replacement || mediaKind(replacement) !== mediaKind(file)) { say('Выбери файл того же типа.'); return false; }
+    if (!replacement || !['image','audio','video'].includes(mediaKind(file)) || mediaKind(replacement) !== mediaKind(file)) { say('Выбери файл того же типа.'); return false; }
     pendingWrites++;
     try {
       const ref = await window.stagebornFiles.register(replacement);
@@ -110,9 +110,13 @@
       const key = fileKeys.get(file);
       if (key == null) throw new Error('Missing library key');
       const next = {...ref, name: replacement.name, sourceId: ref.id, missing: false};
+      if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
       await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
       Object.assign(file, next);
-      render(); renderScreens(); renderPlaylist();
+      try {
+        for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
+        render(); renderScreens(); renderPlaylist();
+      } catch (error) { console.error(error); say('Оригинал сохранён. Обнови интерфейс перезапуском приложения.'); return true; }
       say('Оригинал восстановлен: ' + file.name + '. При необходимости отправь материал на экран повторно.');
       return true;
     } catch (error) {
