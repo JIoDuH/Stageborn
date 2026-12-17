@@ -1,0 +1,6 @@
+const fs=require('node:fs');
+const {reply}=require('../network/http-json.cjs');
+const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png','.ogg':'audio/ogg','.svg':'image/svg+xml','.jpg':'image/jpeg','.webp':'image/webp'};
+async function serve(req,res,f,type,cache){const st=await fs.promises.stat(f);if(!st.isFile())return reply(res,404,{});let a=0,b=st.size-1,code=200;const h={'Content-Type':type,'Accept-Ranges':'bytes','Cache-Control':cache,'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':`bytes */${st.size}`});return res.end();}if(!m[1])a=Math.max(0,st.size-Number(m[2]));else{a=Number(m[1]);if(m[2])b=Math.min(b,Number(m[2]));}if(a>b||a>=st.size){res.writeHead(416,{'Content-Range':`bytes */${st.size}`});return res.end();}code=206;h['Content-Range']=`bytes ${a}-${b}/${st.size}`;}h['Content-Length']=Math.max(0,b-a+1);res.writeHead(code,h);if(req.method==='HEAD'||!st.size)return res.end();const stream=fs.createReadStream(f,{start:a,end:b});res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res);}
+
+module.exports={serve,types};

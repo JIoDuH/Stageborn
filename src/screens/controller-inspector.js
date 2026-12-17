@@ -1,0 +1,249 @@
+  const visualDefaults = {transition:'fade', duration:3, brightness:100, contrast:100, saturation:100, atmosphere:'none', atmosphereIntensity:50, atmosphereSpeed:100, atmosphereSound:false, atmosphereVolume:40};
+  function visualSettings(id, screen) {
+    screen.visualSettings ??= {...visualDefaults};
+    if(id==='controller') {screen.visualSettings.atmosphere='none';screen.visualSettings.atmosphereSound=false;}
+    sendToScreen(id,{type:'SET_VISUAL',settings:screen.visualSettings});
+  }
+  function visualPanel(id,screen,editing=false) {
+    const panel=document.createElement('details');
+    const summary=document.createElement('summary'); summary.textContent='Изображение и переходы'; panel.append(summary);panel.open=!!screen.visualExpanded;panel.addEventListener('toggle',()=>{screen.visualExpanded=panel.open;});
+    const settings=screen.visualSettings={...visualDefaults,...screen.visualSettings};
+    for(const key of ['brightness','contrast','saturation']) settings[key]=Math.max(0,Math.min(150,Math.round((Number(settings[key])||0)/25)*25));
+    const field=(label,key,control)=>{const row=document.createElement('label');row.className='frameField';row.append(label,control);panel.append(row);control.value=settings[key];control.addEventListener('input',()=>{settings[key]=control.type==='range'?Number(control.value):control.value;if(!editing)visualSettings(id,screen);});};
+    const select=document.createElement('select');
+    for(const [value,label] of [['fade','Растворение'],['shadow','Тьма'],['radiance','Выцветание'],['mist','Завеса тумана'],['sunblind','Ослепление'],['none','Мгновенно']])select.add(new Option(label,value));
+    field('Переход', 'transition',select);
+    for(const [key,label,min,max,step] of [['duration','Длительность, сек.',0.5,8,0.5],['brightness','Яркость, %',0,150,25],['contrast','Контрастность, %',0,150,25],['saturation','Насыщенность, %',0,150,25]]){
+      const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;
+      const value=document.createElement('span');value.textContent=label+' '+settings[key];field(value,key,input);input.addEventListener('input',()=>value.textContent=label+' '+input.value);
+    }
+    return panel;
+  }
+  function atmospherePanel(id,screen,editing=false){
+    const panel=document.createElement('details');
+    const summary=document.createElement('summary');summary.textContent=id==='controller'?'Звуковая атмосфера':'Живые обои';panel.append(summary);panel.open=screen.atmosphereExpanded===true;summary.addEventListener('click',event=>{event.preventDefault();screen.atmosphereExpanded=!panel.open;panel.open=screen.atmosphereExpanded;});panel.className='atmospherePanel';
+    const settings=screen.visualSettings;
+    const select=document.createElement('select');
+    for(const [v,l] of [['none','Без эффекта'],['rain','Дождь'],['storm','Гроза'],['snow','Снег'],['fog','Стелющийся туман'],['fireflies','Светлячки'],['embers','Искры и угольки'],['leaves','Опадающие листья'],['magic','Магические частицы']])select.add(new Option(l,v));
+    select.value=settings.atmosphere;const row=document.createElement('label');row.className='frameField';row.append('Атмосфера',select);panel.append(row);
+    select.onchange=()=>{settings.atmosphere=select.value;if(!editing)visualSettings(id,screen);};
+    for(const [key,label,min,max] of [['atmosphereIntensity','Интенсивность',0,100],['atmosphereSpeed','Скорость',25,200],['atmosphereVolume','Громкость атмосферы',0,100]]){
+      if(id==='controller'&&key!=='atmosphereVolume')continue;const row=document.createElement('label');row.className='frameField';const text=document.createElement('span');const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=key==='atmosphereVolume'?5:25;input.value=settings[key];text.textContent=label+' '+input.value+'%';row.append(text,input);panel.append(row);input.oninput=()=>{settings[key]=Number(input.value);text.textContent=label+' '+input.value+'%';if(!editing)visualSettings(id,screen);};
+    }
+    const sound=document.createElement('input');sound.type='checkbox';sound.checked=settings.atmosphereSound===true;const soundLabel=document.createElement('label');soundLabel.className='atmosphereToggle';soundLabel.append(sound,' Звуки атмосферы');panel.append(soundLabel);sound.onchange=()=>{settings.atmosphereSound=sound.checked;if(!editing)visualSettings(id,screen);};
+    const test=document.createElement('button');test.type='button';test.textContent='Проверить звук атмосферы';test.onclick=()=>{visualSettings(id,screen);sendToScreen(id,{type:'TEST_ATMOSPHERE'});};if(!editing)panel.append(test);
+    const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=screen.atmosphereStatus||'Выберите атмосферу';if(!editing)panel.append(status);
+    return panel;
+  }
+  let inspectorTab='visual';
+  const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
+  let inspectorCollapsed=false;
+  try{inspectorCollapsed=localStorage.getItem(inspectorCollapseKey)==='true';}catch(_){}
+  function applyInspectorCollapse(){
+    const controller=activeScreenId==='controller', available=!!getActiveScreen()&&!controller;
+    const collapsed=available&&inspectorCollapsed;
+    const button=document.querySelector('#toggleInspector');
+    document.querySelector('#inspectorHeading').hidden=controller;
+    button.hidden=!available;
+    button.setAttribute('aria-expanded',String(!collapsed));
+    button.title=button.getAttribute('aria-expanded')==='true'?'Свернуть свойства экрана':'Развернуть свойства экрана';
+    button.setAttribute('aria-label',button.title);
+    document.querySelector('#currentMaterial').hidden=controller||collapsed;
+    document.querySelector('#inspectorTabs').hidden=!available||collapsed;
+    document.querySelector('#inspectorSettings').hidden=controller||collapsed;
+    document.querySelector('.inspector').classList.toggle('propertiesCollapsed',collapsed);
+  }
+  document.querySelector('#toggleInspector').addEventListener('click',()=>{
+    inspectorCollapsed=!inspectorCollapsed;
+    try{localStorage.setItem(inspectorCollapseKey,String(inspectorCollapsed));}catch(_){}
+    applyInspectorCollapse();
+  });
+  function showInspectorTab(){
+    document.querySelectorAll('#inspectorTabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===inspectorTab)));
+    document.querySelectorAll('#inspectorSettings > [data-tab]').forEach(el=>el.hidden=el.dataset.tab!==inspectorTab);
+    
+  }
+  document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
+  function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||'Нет визуального материала';}
+  function renderScreens() {
+    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();document.querySelector("#mixerDock").replaceChildren();renderEffects();
+    document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
+    const isController=activeScreenId==='controller';
+    applyInspectorCollapse();
+    document.querySelector('#soundboard').classList.toggle('controllerSounds',isController);
+    showInspectorTab();
+    if(!getActiveScreen())inspector.textContent='Выберите или добавьте экран.';
+    screenSelector.replaceChildren();
+
+    if (screens.size === 0) {
+      const message = document.createElement('div');
+      message.className = 'noScreens';
+      message.textContent = 'Нет открытых экранов';
+      screenSelector.append(message);
+      updateButtons();
+      return;
+    }
+
+    for (const [screenId, screen] of screens) {
+      if(screenId==='controller'){
+        const card=document.createElement('div');card.className='screenCard controllerCard connected';card.classList.toggle('active',activeScreenId===screenId);const b=document.createElement('button');b.type='button';b.className='screenSelect';b.setAttribute('aria-pressed',String(activeScreenId===screenId));b.title='Выбрать Пульт';const title=document.createElement('span');title.className='screenTitle';title.textContent='Пульт';const status=document.createElement('span');status.className='screenConnection';status.textContent='Локальный звук';b.append(title,status);b.onclick=()=>selectScreen(screenId);const heading=document.createElement('div');heading.className='screenHeading';heading.append(b);card.append(heading);screenSelector.prepend(card);
+        if(activeScreenId===screenId){document.querySelector('#mixerDock').append(renderAudioPanel(screenId,screen));showInspectorTab();}continue;
+      }
+      const card = document.createElement('div');
+      card.className = 'screenCard';
+
+      const active = screenId === activeScreenId;
+      card.classList.toggle('active', active);
+      card.classList.toggle('connected', screen.ready);
+
+      const selectButton = document.createElement('button');
+      selectButton.type = 'button';
+      selectButton.className = 'screenSelect';
+      selectButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+      
+      selectButton.title='Выбрать экран';
+
+      const title = document.createElement('span');
+      title.className = 'screenTitle';
+      title.textContent = getScreenName(screenId);
+
+      const connection = document.createElement('span');
+      connection.className = 'screenConnection';
+      connection.textContent = screen.ready
+        ? 'Подключён'
+        : screen.everReady ? 'Соединение потеряно' : 'Ожидание подключения';
+      if(screen.remote && screen.ready && screen.audioGate) connection.textContent += ' · '+screen.audioGate;
+
+      const statusText = getScreenName(screenId)+ '\n' + connection.textContent;
+      const dot = document.createElement('span');
+      dot.className = 'screenStatusDot ' + (screen.ready ? 'online' : screen.everReady ? 'offline' : 'waiting');
+      dot.setAttribute('aria-hidden','true');
+      card.title = statusText;
+      selectButton.title = statusText;
+      selectButton.setAttribute('aria-label', statusText);
+      selectButton.append(dot, title);
+
+      selectButton.addEventListener('click', () => {
+        pruneClosedScreens();
+        if (!screens.has(screenId)) return;
+
+        selectScreen(screenId);
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'screenActions';
+
+      const renameButton = document.createElement('button');
+      renameButton.type = 'button';
+      renameButton.className = 'screenAction';
+      renameButton.textContent = '✎';
+      renameButton.title = 'Переименовать экран';
+      renameButton.setAttribute('aria-label', 'Переименовать экран');
+      renameButton.addEventListener('click', event => {
+        event.stopPropagation();
+        renameScreen(screenId);
+      });
+
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'screenAction closeScreen';
+      closeButton.textContent = '×';
+      closeButton.title = 'Закрыть экран';
+      closeButton.setAttribute('aria-label', 'Закрыть экран');
+      closeButton.addEventListener('click', event => {
+        event.stopPropagation();
+        closeScreen(screenId);
+      });
+
+      const frameSelect=document.createElement('select');
+      frameSelect.setAttribute('aria-label','Рамка экрана');
+      for(const [id,label] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']]) {
+        const option=document.createElement('option'); option.value=id; option.textContent=label; frameSelect.append(option);
+      }
+      frameSelect.value=screen.frameId || 'original';
+      frameSelect.addEventListener('change',()=>{screen.frameId=frameSelect.value;sendToScreen(screenId,{type:'SET_FRAME',frameId:screen.frameId});});
+      if(screen.remote){const link=document.createElement('button');link.type='button';link.className='screenAction';link.textContent='↗';link.title='Показать ссылки подключения';link.setAttribute('aria-label',link.title);link.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg>';link.onclick=e=>{e.stopPropagation();showNetworkLinks(screenId).catch(e=>say(e.message));};actions.append(link);}
+      actions.append(renameButton, closeButton);
+      const heading = document.createElement("div"); heading.className="screenHeading"; heading.append(selectButton, actions);
+      const frameLabel=document.createElement("label"); frameLabel.className="frameField"; frameLabel.append("Рамка",frameSelect);
+      card.append(heading);
+      if(active){
+        const visual=visualPanel(screenId,screen), atmosphere=atmospherePanel(screenId,screen), audio=renderAudioPanel(screenId,screen);
+        for(const [el,tab] of [[frameLabel,'visual'],[visual,'visual'],[atmosphere,'atmosphere'],[profileButtons(screenId,screen),'visual'],[profileButtons(screenId,screen),'atmosphere']]){el.dataset.tab=tab;inspector.append(el);}
+        document.querySelector("#mixerDock").append(audio);visual.open=true; atmosphere.open=true;
+        showInspectorTab();
+      }
+      screenSelector.append(card);
+    }
+
+    updateButtons();
+  }
+
+  function selectScreen(screenId) {
+    const screen = screens.get(screenId);
+    if (!screen) return;
+
+    activeScreenId = screenId;
+    if(screenId!=='controller')inspectorTab='visual';
+
+    renderScreens();
+    renderPlaylist();
+
+    if (screen.ready) {
+      say(getScreenName(screenId) + ' выбран для отправки.');
+    } else {
+      say(getScreenName(screenId) + ' выбран. Ожидаем подключения.');
+    }
+  }
+
+  async function renameScreen(screenId) {
+    const screen = screens.get(screenId);
+    if (!screen) return;
+
+    const oldName = getScreenName(screenId);
+    const newName = await askDialog('Новое название экрана:', oldName,'Сохранить');
+
+    if (newName === null) return;
+
+    const trimmedName = newName.trim();
+
+    if (!trimmedName) {
+      say('Название экрана не может быть пустым.');
+      return;
+    }
+
+    screen.name = trimmedName;
+
+    sendToScreen(screenId, {
+      type: 'RENAME_SCREEN',
+      name: trimmedName
+    });
+
+    renderScreens();
+    renderPlaylist();
+    say('Экран переименован: ' + trimmedName);
+  }
+
+  async function closeScreen(screenId) {
+    const screen = screens.get(screenId);
+    if (!screen) return;
+
+    const name = getScreenName(screenId);
+
+    if (!await askDialog('Закрыть «' + name + '»?',null,'Закрыть')) return;
+
+    if (screen.window && !screen.window.closed) {
+      screen.window.close();
+    }
+
+    screens.delete(screenId);
+
+    if (activeScreenId === screenId) {
+      activeScreenId = 'controller';
+    }
+
+    renderScreens();
+    renderPlaylist();
+    say(name + ' закрыт.');
+  }
+

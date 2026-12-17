@@ -1,0 +1,98 @@
+  // Постоянная медиатека: локальные копии файлов в IndexedDB отдельного профиля Chromium.
+  let libraryDB;
+  let libraryReady = false;
+  let pendingWrites = 0;
+  const fileKeys = new WeakMap();
+  function mediaRecord(file) {
+    if(file.path) return {name:file.name,mime:file.type,path:file.path,size:file.size,lastModified:file.lastModified,kind:mediaKind(file)};
+    return { name: file.name, mime: file.type, lastModified: file.lastModified,
+      kind: mediaKind(file), data: file.slice(0, file.size, file.type) };
+  }
+  async function restoreFile(record) {
+    if(record.path){try{const ref=await window.stagebornFiles.restore(record.path,record.mime);return {...record,...ref,sourceId:ref.id};}catch(e){return {...record,type:record.mime,missing:true,url:"/network/local-media?id=missing"};}}
+    if (record instanceof File) return record;
+    if (!(record.data instanceof Blob)) throw new Error('Некорректная запись медиатеки');
+    const file = new File([record.data], record.name, {type: record.mime || '', lastModified: record.lastModified});
+    if (['audio','image','video'].includes(record.kind)) mediaKinds.set(file, record.kind);
+    return file;
+  }
+  function openLibrary() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('stageborn-library', 2);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        const old = db.objectStoreNames.contains('library')
+          ? req.transaction.objectStore('library') : db.createObjectStore('library');
+        const store = db.createObjectStore('media', {autoIncrement: true});
+        const read = old.get('files');
+        read.onsuccess = () => {
+          for (const file of Array.isArray(read.result) ? read.result : []) {
+            store.add(file);
+          }
+          old.delete('files');
+        };
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+      req.onblocked = () => say('Закрой другие вкладки пульта для обновления медиатеки.');
+    });
+  }
+  function libraryTransaction(mode, action) {
+    return new Promise((resolve, reject) => {
+      const tx = libraryDB.transaction('media', mode);
+      let result;
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(tx.error || new Error('Запись отменена'));
+      try { result = action(tx.objectStore('media')); }
+      catch (error) { tx.abort(); reject(error); }
+    });
+  }
+  window.addEventListener('beforeunload', event => {
+    if (pendingWrites) { event.preventDefault(); event.returnValue = ''; }
+  });
+  async function restoreLibrary() {
+    try {
+      libraryDB = await openLibrary();
+      const result = await libraryTransaction('readonly', store => ({files: store.getAll(), keys: store.getAllKeys()}));
+      files = await Promise.all(result.files.result.map(restoreFile));
+      files.forEach((file, i) => fileKeys.set(file, result.keys.result[i]));
+      selected = -1;
+      libraryReady = true;
+      say('Восстановлено файлов: ' + files.length + ' (изображения: ' + files.filter(isImage).length + ', видео: ' + files.filter(isVideo).length + ', музыка: ' + files.filter(isAudio).length + ')');
+    } catch (error) {
+      console.error(error);
+      say('Не удалось открыть постоянную медиатеку: ' + error.message);
+    }
+    render();
+  }
+  async function changeLibrary(action, apply, message) {
+    if (!libraryReady || pendingWrites) return say('Дождись завершения операции с медиатекой.');
+    pendingWrites++;
+    say('Сохранение медиатеки…');
+    try {
+      const result = await libraryTransaction('readwrite', action);
+      apply(result);
+      render();
+      say(message);
+    } catch (error) {
+      console.error(error);
+      say('Не удалось сохранить медиатеку: ' + error.message);
+    } finally { pendingWrites--; }
+  }
+  async function addFiles(added, folderImport=false, dropTarget=collectionId, scanned=null) {
+    if (!added.length && !scanned?.folders.length) return say('Поддерживаемые файлы не выбраны.');
+    if(!libraryReady || pendingWrites)return say('Дождись завершения операции с медиатекой.');
+    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const paths=new Set(files.map(f=>f.path).filter(Boolean));
+    pendingWrites++;
+    const base=catalog.folders.some(f=>f.id===dropTarget)?dropTarget:null;
+    const makePath=parts=>parts.reduce((parent,part)=>ensureFolder(part,parent),base);
+    for(const parts of scanned?.folders||[])makePath(parts);
+    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=files.find(f=>f.path===ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
+    if(!persistent.length){saveCatalog();render();return say('Импорт завершён. Новых файлов: 0 · Пропущено: '+skipped);}
+    return changeLibrary(store => persistent.map(file => store.add(mediaRecord(file))), requests => {
+      persistent.forEach((file, i) => {fileKeys.set(file, requests[i].result);const target=importedFolders.get(file.path);catalog.meta[keyFor(file)]={folders:target||[],tags:[],favorite:false};});saveCatalog();
+      files = files.concat(persistent);
+      selected = files.length - 1;selection.clear();if(files[selected])selection.add(files[selected]);
+    }, 'Добавлено файлов: ' + persistent.length + ' · Пропущено: '+skipped);
+  }
+

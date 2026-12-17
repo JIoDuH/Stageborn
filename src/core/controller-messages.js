@@ -1,0 +1,135 @@
+  /* Сообщения от экранов */
+
+  function handleMessage(data) {
+
+    if (!data || !data.type || !data.screenId) return;
+
+    const screen = screens.get(data.screenId);
+    if (!screen) return;
+
+    if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
+    if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
+    if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
+    if(data.type==='EFFECT_STATUS'){let set=activeEffects.get(data.screenId);if(!set)activeEffects.set(data.screenId,set=new Set());if(data.playing)set.add(data.effectId);else set.delete(data.effectId);if(data.screenId===activeScreenId)renderEffects();return;}
+    if(data.type==='ATMOSPHERE_STATUS'){screen.atmosphereStatus=data.text;for(const node of document.querySelectorAll('[data-atmosphere-status]'))if(node.dataset.atmosphereStatus===data.screenId)node.textContent=data.text;return;}
+    if (data.type === 'AUDIO_OUTPUT_STATUS') {
+      screen.audioStatus=data.text;
+      for(const node of document.querySelectorAll('[data-audio-status]')) if(node.dataset.audioStatus===data.screenId){node.textContent=audioDeviceError||data.text;node.hidden=!node.textContent||node.textContent==='Микшер активен';}
+      return;
+    }
+    if (data.type === 'READY') {
+      screen.everReady=true;
+      sendAudioSettings(data.screenId,screen);
+      screen.ready = true;
+      visualSettings(data.screenId,screen);
+      sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
+
+      if (screen.name) {
+        sendToScreen(data.screenId, {
+          type: 'RENAME_SCREEN',
+          name: screen.name
+        });
+      }
+
+      renderScreens();renderPlaylist();
+      // Restore only content explicitly assigned to this screen, never library selection.
+      screen.restoring = false;
+      const file = screen.visualFile;
+      if (file && !file.missing) {
+        sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
+      } else {
+        sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});
+        if (file?.missing) say('Оригинальный файл недоступен: '+file.name);
+      }
+      if (data.screenId === activeScreenId && !file?.missing) {
+        say(getScreenName(data.screenId) + ' подключён.');
+      }
+
+      return;
+    }
+
+    if (data.type === 'AUDIO_ENDED') {
+      if (screen.playing && screen.currentTrackId === data.trackId) {
+        playNextTrack(data.screenId);
+      }
+      return;
+    }
+
+    if (data.type === 'AUDIO_INTERRUPTED') {
+      screen.playing = false;
+      screen.paused = false;
+      screen.currentTrackId = null;
+      screen.shuffleBag = [];
+
+      renderMusicTargets();
+      if (data.screenId === musicId) {
+        renderPlaylist();
+        say('Музыка остановлена: на экран запущено видео.');
+      }
+      return;
+    }
+
+    if (data.type === 'AUDIO_BLOCKED') {
+      screen.playing = false;
+      screen.paused = true;
+
+      renderMusicTargets();
+      if (data.screenId === musicId) {
+        renderPlaylist();
+      }
+      return;
+    }
+
+    if (data.type === 'AUDIO_ERROR') {
+      screen.playing = false;
+      screen.paused = false;
+
+      renderMusicTargets();
+      if (data.screenId === musicId) {
+        renderPlaylist();
+        say(data.text || 'Ошибка воспроизведения музыки.');
+      }
+      return;
+    }
+
+    if (data.type === 'AUDIO_PLAYING') {
+      screen.playing = true;
+      screen.paused = false;
+
+      renderMusicTargets();
+      if (data.screenId === musicId) {
+        renderPlaylist();
+      }
+      return;
+    }
+
+    if (data.type === 'AUDIO_PAUSED') {
+      screen.playing = false;
+      screen.paused = true;
+
+      renderMusicTargets();
+      if (data.screenId === musicId) {
+        renderPlaylist();
+      }
+      return;
+    }
+
+    if (data.type === 'AUDIO_STOPPED') {
+      screen.playing = false;
+      screen.paused = false;
+      screen.currentTrackId = null;
+
+      renderMusicTargets();
+      if (data.screenId === musicId) {
+        renderPlaylist();
+      }
+      return;
+    }
+
+    if (data.type === 'STATUS' && data.screenId === activeScreenId) {
+      say(data.text);
+    }
+  }
+  channel.addEventListener('message',event=>handleMessage(event.data));
+  const localAudio=window.createLocalAudio(handleMessage);
+

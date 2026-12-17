@@ -1,0 +1,5 @@
+function emit(p,side,m){const s=p[side];if(s&&!s.destroyed){if(s.writableLength>1048576){s.destroy();return;}s.write('data: '+JSON.stringify(m)+'\n\n');}else{const q=p[side+'Queue'];if(q.length>=128)q.shift();q.push(m);}}
+function presence(p,online){if(p.online===online)return;p.online=online;emit(p,'in',{type:'NETWORK_PRESENCE',screenId:p.id,online});}
+function events(req,res,p,side){const old=p[side];p[side]=res;old?.end();res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');if(side==='out'){p.lastSeen=Date.now();presence(p,true);}for(const m of p[side+'Queue'].splice(0))emit(p,side,m);if(side==='in')emit(p,'in',{type:'NETWORK_PRESENCE',screenId:p.id,online:!!p.online});const timer=setInterval(()=>{res.write(': heartbeat\n\n');if(side==='out'&&Date.now()-p.lastSeen>15000){presence(p,false);res.destroy();}},2000);res.on('close',()=>{clearInterval(timer);if(p[side]===res){p[side]=null;if(side==='out')presence(p,false);}});}
+
+module.exports={emit,events};

@@ -1,0 +1,70 @@
+{
+  "name": "stageborn",
+  "version": "1.1.14.1",
+  "description": "Stageborn \u2014 Tabletop Atmosphere Studio",
+  "author": "JIoDuH",
+  "license": "AGPL-3.0-only",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win",
+    "prestart": "npm run build:renderers && node ensure-electron.cjs",
+    "postinstall": "node ensure-electron.cjs",
+    "predist": "npm run build:renderers && node ensure-electron.cjs",
+    "predist:linux": "npm run build:renderers && node ensure-electron.cjs",
+    "predist:win": "npm run build:renderers && node ensure-electron.cjs",
+    "build:renderers": "node scripts/build-renderers.cjs",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "39.8.10",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "io.github.jioduh.stageborn",
+    "productName": "Stageborn",
+    "files": [
+      "index.html",
+      "screen.html",
+      "assets/**/*",
+      "Stageborn.ico",
+      "LICENSE*",
+      "THIRD_PARTY_NOTICES.md",
+      "TRADEMARKS.md",
+      "README.md",
+      "CHANGELOG.md",
+      "ensure-electron.cjs",
+      "WINDOWS-10.md",
+      "src/**/*",
+      "controller.js",
+      "controller.css",
+      "screen.js",
+      "screen.css",
+      "theme.js",
+      "ARCHITECTURE.md"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "assets/branding/icon.png",
+      "category": "AudioVideo"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "Stageborn.ico"
+    }
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

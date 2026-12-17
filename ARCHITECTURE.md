@@ -1,0 +1,7 @@
+# Stageborn — Modular Architecture
+
+The Electron entry point is `src/main/main.cjs`; the sandboxed preload is `src/preload/preload.cjs`. The loopback server serves the controller and local screens on port 8765. The LAN server on port 8766 serves remote screens, SSE events and token-scoped media. The public URL paths are unchanged. Only explicitly allowed browser resources are served; main/preload source is not exposed by the HTTP allowlists.
+
+`src/network` contains HTTP routing, JSON commands, SSE, interface discovery and the browser client. `src/media` contains file import and HTTP range streaming. `src/audio`, `src/screens`, `src/atmosphere`, `src/storage`, `src/core`, `src/ui` contain ordered renderer source sections. The renderer manifest defines concatenation order. These sections retain the original lexical scope and initialization order; they are not independent ES modules yet. Edit source sections, not generated root JS/CSS. Run `npm run build:renderers` to regenerate; prestart and predist also regenerate. CSS is served at the root to preserve asset URL resolution.
+
+Storage keys, IndexedDB schema, Electron application ID, IPC channels, screen tokens and media references are retained. No new dependencies or migration. Environment is a release vision, not implemented here. Future work: explicit renderer state interfaces, isolated modules, event/command contracts and broader regression coverage.

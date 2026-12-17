@@ -1,0 +1,47 @@
+// Copyright (c) 2026 JIoDuH
+// SPDX-License-Identifier: AGPL-3.0-only
+const {app,BrowserWindow,dialog,shell,session,ipcMain}=require('electron');
+const path=require('node:path');
+const {startServer}=require('../network/desktop-server.cjs');
+const root=path.resolve(__dirname,'../..');
+const origin='http://127.0.0.1:8765';
+let controller,server;
+const children=new Set();
+const prefs={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'};
+function local(url){try{return new URL(url).origin===origin;}catch{return false;}}
+function screenURL(url){try{const u=new URL(url);return u.origin===origin&&u.pathname==='/screen.html'&&/^screen-\d+$/.test(u.searchParams.get('id')||'');}catch{return false;}}
+function guard(win,isController=false){
+  win.webContents.on('will-navigate',(e,url)=>{if(!local(url))e.preventDefault();});
+  win.webContents.on('will-redirect',(e,url)=>{if(!local(url))e.preventDefault();});
+  win.webContents.setWindowOpenHandler(({url})=>{
+    if(isController&&screenURL(url))return {action:'allow',overrideBrowserWindowOptions:{width:960,height:540,show:false,backgroundColor:"#000000",autoHideMenuBar:true,icon:path.join(root,'assets/branding/icon.png'),webPreferences:prefs}};
+    if(['https://github.com/JIoDuH/Stageborn','https://boosty.to/jioduh'].includes(url))shell.openExternal(url).catch(console.error);
+    return {action:'deny'};
+  });
+}
+if(!app.requestSingleInstanceLock())app.quit();
+else {
+ app.on('second-instance',()=>{if(controller&&!controller.isDestroyed()){if(controller.isMinimized())controller.restore();controller.focus();}});
+ app.whenReady().then(async()=>{
+   server=await startServer(root);
+   session.defaultSession.setPermissionRequestHandler((wc,permission,callback,details)=>callback(local(details.requestingUrl||wc.getURL())&&permission==='speaker-selection'));
+   session.defaultSession.setPermissionCheckHandler((wc,permission,requestingOrigin)=>local(requestingOrigin)&&permission==='speaker-selection');
+   controller=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:600,frame:false,autoHideMenuBar:true,icon:path.join(root,'assets/branding/icon.png'),webPreferences:{...prefs,preload:path.join(root,"src/preload/preload.cjs")}});
+   ipcMain.handle("stageborn-register-file",(event,file,type)=>{if(event.sender!==controller.webContents||event.senderFrame?.url!==controller.webContents.getURL())throw Error("Unauthorized");return require("../network/network.cjs").register(file,type);});
+   const authorize=event=>{if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');};
+   ipcMain.handle('stageborn-scan-drop',async(event,roots)=>{authorize(event);return require('../media/drop-import.cjs').scan(roots);});
+   ipcMain.handle('stageborn-reveal',(event,file)=>{authorize(event);if(typeof file==='string'&&path.isAbsolute(file))shell.showItemInFolder(file);});
+   ipcMain.handle('stageborn-window-action',(event,action)=>{
+     if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');
+     if(action==='minimize')controller.minimize();
+     else if(action==='maximize'){if(controller.isMaximized())controller.unmaximize();else controller.maximize();}
+     else if(action==='close')controller.close();
+   });
+   guard(controller,true);
+   controller.webContents.on('did-create-window',win=>{children.add(win);guard(win);win.once("ready-to-show",()=>{if(!win.isDestroyed())win.show();});win.on('closed',()=>children.delete(win));});
+   controller.on('closed',()=>{for(const win of children)if(!win.isDestroyed())win.destroy();app.quit();});
+   await controller.loadURL(origin+'/?v=stageborn-media-engine-1');
+ }).catch(err=>{dialog.showErrorBox('Stageborn',`Не удалось запустить приложение. Закройте браузерную версию Stageborn, если порт 8765 занят.\n${err.message}`);app.quit();});
+ app.on('window-all-closed',()=>app.quit());
+ app.on('will-quit',()=>{require('../network/network.cjs').close();if(server)server.close();});
+}

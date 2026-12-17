@@ -1,0 +1,54 @@
+  /* Список экранов */
+
+  let audioDevices = [];
+  let audioDeviceError = '';
+  let audioPreferences = {};
+  try { audioPreferences = JSON.parse(localStorage.getItem('stageborn.audio.v1') || '{}') || {}; } catch (_) {}
+  function audioSettings(id, screen) {
+    const settings=screen.audioSettings ||= {output:'default', volume:100, muted:false, ...audioPreferences[id]};
+    settings.channels ||= {};
+    for(const name of ['music','atmosphere','effects','video']) settings.channels[name] ||= {volume:100,muted:false};
+    return settings;
+  }
+  function sendAudioSettings(id, screen) {
+    const settings = audioSettings(id, screen);
+    audioPreferences[id] = {...settings};
+    try { localStorage.setItem('stageborn.audio.v1', JSON.stringify(audioPreferences)); } catch (_) {}
+    sendToScreen(id, {type:'SET_AUDIO_OUTPUT', settings:{...settings}});
+  }
+  async function refreshAudioDevices() {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) throw new Error('API аудиоустройств недоступен');
+      audioDevices = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput' && d.deviceId && d.deviceId!=='default');
+      audioDeviceError = '';
+    } catch(e) { audioDeviceError = e.message; }
+    renderScreens();
+  }
+  navigator.mediaDevices?.addEventListener('devicechange', refreshAudioDevices);
+  function renderAudioPanel(id, screen) {
+    const settings=audioSettings(id,screen), panel=document.createElement('div'); panel.className='audioPanel';
+    const label=document.createElement('label'); label.textContent='Аудиовыход';
+    const select=document.createElement('select'); select.setAttribute('aria-label','Аудиовыход '+getScreenName(id));
+    const options=[['default','По умолчанию'],...(id==='controller'?[]:[['cast','Web — звук вкладки']]),...audioDevices.map((d,i)=>[d.deviceId,d.label||'Аудиовыход '+(i+1)])];
+    if(!options.some(o=>o[0]===settings.output)) options.push([settings.output,'Сохранённое устройство (недоступно)']);
+    for(const [value,text] of options) select.add(new Option(text,value));
+    select.value=settings.output; select.onchange=()=>{settings.output=select.value;sendAudioSettings(id,screen);};
+    const refresh=document.createElement('button'); refresh.type='button';refresh.textContent='↻';refresh.title='Обновить список аудиоустройств';refresh.setAttribute('aria-label',refresh.title);refresh.onclick=refreshAudioDevices;
+    const permit=document.createElement('button');permit.type='button';permit.textContent='Разрешить аудиовыход';
+    permit.hidden=typeof navigator.mediaDevices?.selectAudioOutput!=='function';
+    permit.onclick=async()=>{try{const d=await navigator.mediaDevices.selectAudioOutput();settings.output=d.deviceId;sendAudioSettings(id,screen);await refreshAudioDevices();}catch(e){status.textContent=e.message;status.hidden=false;}};
+    const volume=document.createElement('label');volume.textContent='Общая громкость';
+    const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=settings.volume;range.setAttribute('aria-label','Громкость '+getScreenName(id));
+    const value=document.createElement('span');value.textContent=range.value+'%';range.oninput=()=>{settings.volume=Number(range.value);value.textContent=range.value+'%';sendAudioSettings(id,screen);};volume.append(range,value);
+    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);};mute.append(check,'Без звука');
+    const status=document.createElement('small');status.dataset.audioStatus=id;status.textContent=audioDeviceError||screen.audioStatus||'';status.hidden=!status.textContent||status.textContent==='Микшер активен';
+    const tools=document.createElement("div");tools.className="audioTools";tools.append(permit);tools.hidden=permit.hidden;
+    const outputRow=document.createElement('div');outputRow.className='audioOutputRow';outputRow.append(select,refresh);
+    panel.append(label,outputRow,volume,mute,tools,status);
+    for(const [key,name] of [['music','Музыка'],['atmosphere','Атмосфера'],['effects','Звуки'],['video','Видео']]){
+      if(id==='controller'&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
+      const row=document.createElement('label'), title=document.createElement('strong');title.textContent=name;
+      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label','Без звука: '+name);mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);};row.append(title,mute,'Без звука');
+      const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',name);value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);
+    }return panel;
+  }

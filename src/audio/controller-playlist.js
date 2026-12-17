@@ -1,0 +1,267 @@
+  /* Отрисовка плейлиста */
+
+  function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;renderPlaylist();};root.append(b);}}
+  function renderPlaylist() {
+    if(!screens.has(musicId)){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
+    playlistElement.replaceChildren();
+
+    const screen = getMusicScreen();
+    const playlist = screen ? screen.playlist : [];
+
+    playlistScreenName.textContent = screen
+      ? getScreenName(musicId)
+      : 'Экран не выбран';
+
+    if (!screen) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-playlist';
+      empty.textContent = 'Сначала открой экран телевизора и выбери его.';
+      playlistElement.append(empty);
+      playlistState.textContent = 'Выберите экран, чтобы настроить его музыкальное сопровождение.';
+      updateButtons();
+      return;
+    }
+
+    if (!playlist.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-playlist';
+      empty.textContent = 'Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.';
+      playlistElement.append(empty);
+    }
+
+    playlist.forEach((track, index) => {
+      const row = document.createElement('div');
+      row.className = 'playlist-item';
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
+      row.classList.toggle('selected', index === selectedPlaylistIndex);
+
+      const number = document.createElement('span');
+      number.className = 'playlist-number';
+      number.textContent = String(index + 1);
+
+      const name = document.createElement('span');
+      name.className = 'playlist-track-name';
+      name.textContent = track.name;
+
+      const state = document.createElement('span');
+      state.className = 'playlist-track-state';
+
+      if (screen.currentTrackId === track.id && screen.playing) {
+        state.textContent = '♫ играет';
+      } else if (screen.currentTrackId === track.id && screen.paused) {
+        state.textContent = 'Ⅱ пауза';
+      }
+
+      row.append(number, name, state);
+
+      const choose = () => {
+        selectedPlaylistIndex = index;
+        renderPlaylist();
+      };
+
+      row.addEventListener('click', choose);
+        row.addEventListener('dblclick',()=>previewMaterial(file));
+      row.addEventListener('dblclick',()=>{if(screen.ready)playNextTrack(musicId,track);});
+      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track'))e.preventDefault();};row.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
+      row.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose();
+        }
+      });
+
+      playlistElement.append(row);
+    });
+
+    if (screen.playing) {
+      const current = getActiveTrack();
+      playlistState.textContent = current
+        ? '♫ Сейчас играет: ' + current.name
+        : '♫ Музыка воспроизводится.';
+    } else if (screen.paused) {
+      const current = getActiveTrack();
+      playlistState.textContent = current
+        ? 'Пауза: ' + current.name
+        : 'Воспроизведение приостановлено.';
+    } else {
+      playlistState.textContent = playlist.length
+        ? 'Готов к воспроизведению.'
+        : 'Плейлист пуст.';
+    }
+
+    updateButtons();
+  }
+
+  /* Добавить выбранную композицию */
+
+  function addSelectedToPlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    const chosen=chosenFiles().filter(isAudio);
+    for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
+    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say('Добавлено: '+chosen.length);
+  }
+
+  /* Старт / следующий трек */
+
+  function playNextTrack(screenId, chosen = null) {
+    const screen = screens.get(screenId);
+    if (!screen || !screen.ready) return;
+
+    const track = chosen || getNextTrack(screen);
+
+    if (!track) {
+      screen.playing = false;
+      screen.paused = false;
+      screen.currentTrackId = null;
+      renderPlaylist();
+      return;
+    }
+
+    screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
+    screen.currentTrackId = track.id;
+    screen.playing = true;
+    screen.paused = false;
+
+    sendToScreen(screenId, {
+      type: 'PLAY_AUDIO',
+      file: track.file,
+      name: track.name,
+      trackId: track.id
+    });
+
+    renderMusicTargets();
+    if (screenId === musicId) {
+      renderPlaylist();
+    }
+  }
+
+  function startPlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    if (!screen.playlist.length) {
+      say('Сначала добавь музыку в плейлист.');
+      return;
+    }
+
+    screen.shuffleBag = [];
+    playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
+    say('Запущен плейлист: ' + getScreenName(musicId));
+  }
+
+  function pausePlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    if (!screen.playing) return;
+
+    sendToScreen(musicId, { type: 'PAUSE_AUDIO' });
+
+    screen.playing = false;
+    screen.paused = true;
+
+    renderPlaylist();
+    say('Музыка приостановлена.');
+  }
+
+  function resumePlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    if (!screen.paused || !screen.currentTrackId) return;
+
+    sendToScreen(musicId, { type: 'RESUME_AUDIO' });
+
+    screen.playing = true;
+    screen.paused = false;
+
+    renderPlaylist();
+    say('Воспроизведение продолжено.');
+  }
+
+  function stopPlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    sendToScreen(musicId, { type: 'STOP_AUDIO' });
+
+    screen.playing = false;
+    screen.paused = false;
+    screen.currentTrackId = null;
+    screen.shuffleBag = [];
+
+    renderPlaylist();
+    say('Плейлист остановлен на ' + getScreenName(musicId) + '.');
+  }
+
+  function shufflePlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    makeShuffleBag(screen);
+
+    if (screen.playing && screen.currentTrackId) {
+      screen.shuffleBag = screen.shuffleBag.filter(
+        id => id !== screen.currentTrackId
+      );
+    }
+
+    renderPlaylist();
+    say('Случайный порядок плейлиста обновлён.');
+  }
+
+  function removePlaylistTrack() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    const index = selectedPlaylistIndex;
+    const track = screen.playlist[index];
+
+    if (!track) return;
+
+    const wasCurrent = screen.currentTrackId === track.id;
+
+    screen.playlist.splice(index, 1);
+    screen.shuffleBag = screen.shuffleBag.filter(id => id !== track.id);
+
+    selectedPlaylistIndex = screen.playlist.length
+      ? Math.min(index, screen.playlist.length - 1)
+      : -1;
+
+    if (wasCurrent) {
+      if (screen.playing) {
+        playNextTrack(musicId);
+      } else {
+        sendToScreen(musicId, { type: 'STOP_AUDIO' });
+        screen.currentTrackId = null;
+        screen.paused = false;
+      }
+    }
+
+    renderPlaylist();
+    say('Удалено из плейлиста: ' + track.name);
+  }
+
+  async function clearPlaylist() {
+    const screen = getConnectedMusicScreen();
+    if (!screen) return;
+
+    if (!await askDialog('Очистить музыкальный плейлист этого экрана?',null,'Очистить')) return;
+
+    sendToScreen(musicId, { type: 'STOP_AUDIO' });
+
+    screen.playlist = [];
+    screen.shuffleBag = [];
+    screen.currentTrackId = null;
+    screen.playing = false;
+    screen.paused = false;
+
+    selectedPlaylistIndex = -1;
+
+    renderPlaylist();
+    say('Плейлист очищен.');
+  }
+

@@ -1,0 +1,110 @@
+/* Сообщения от панели управления */
+
+channel.onmessage = event => {
+  const data = event.data;
+
+  if (!data || !data.type) return;
+  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent="Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…";return;}
+  if (data.screenId !== screenId) return;
+
+  switch (data.type) {
+
+    case 'SET_AUDIO_OUTPUT':
+      updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
+      break;
+
+    case 'SET_FRAME':
+      if (['original','dwarven','gothic','amber','imperial','none'].includes(data.frameId)) { frameTheme=data.frameId; applyFrame(); }
+      break;
+
+    case 'TEST_ATMOSPHERE':
+      if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
+    case 'SET_VISUAL':
+      visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'OPEN_FILE':
+      transitionFile(data.file, data.kind, data.name,data.profile);
+      break;
+
+    case 'PLAY_EFFECT': {
+      if([...effectPlayers].some(a=>a.effectId===data.effectId))break;
+      const url=mediaURL(data.file),a=new Audio(url);a.effectId=data.effectId;a.effectVolume=clampVolume(data.volume);a.loop=!!data.loop;effectPlayers.add(a);
+      const status=playing=>channel.postMessage({type:'EFFECT_STATUS',screenId,effectId:a.effectId,playing});
+      const cleanup=()=>{if(!effectPlayers.delete(a))return;a.pause();detachMedia(a);a.removeAttribute('src');a.load();URL.revokeObjectURL(url);status(false);};a.effectCleanup=cleanup;a.addEventListener('ended',cleanup,{once:true});a.addEventListener('error',cleanup,{once:true});status(true);routeMedia(a).then(()=>{if(effectPlayers.has(a))a.play().catch(cleanup);});break;
+    }
+    case 'STOP_EFFECT': for(const a of [...effectPlayers])if(a.effectId===data.effectId)a.effectCleanup();break;
+    case 'STOP_EFFECTS': for(const a of [...effectPlayers])a.effectCleanup();break;
+    case 'SEEK_AUDIO': if(currentAudio&&currentAudioTrackId===data.trackId&&Number.isFinite(currentAudio.duration))currentAudio.currentTime=Math.max(0,Math.min(currentAudio.duration,Number(data.position)||0));break;
+    case 'PLAY_AUDIO':
+      playAudio(data.file, data.name, data.trackId);
+      break;
+
+    case 'PAUSE_AUDIO':
+      pauseAudio();
+      break;
+
+    case 'RESUME_AUDIO':
+      resumeAudio();
+      break;
+
+    case 'STOP_AUDIO':
+      stopAudio(true);
+      break;
+
+    case 'CLEAR_SCREEN':
+      clearScreen();
+      break;
+
+    case 'RENAME_SCREEN':
+      if (typeof data.name === 'string' && data.name.trim()) {
+        screenName = data.name.trim();
+        document.title = 'Stageborn — ' + screenName;
+      }
+      break;
+
+    case 'TOGGLE_PLAY':
+      togglePlay();
+      break;
+
+    case 'TOGGLE_MUTE':
+      toggleMute();
+      break;
+
+    case 'FULLSCREEN':
+      toggleFullscreen();
+      break;
+  }
+};
+
+/* Горячие клавиши */
+
+document.addEventListener('keydown', event => {
+  if (event.key.toLowerCase() === 'f') {
+    toggleFullscreen();
+  }
+
+  if (event.key === 'Escape' && document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  if (event.code === 'Space') event.preventDefault();
+});
+
+/* Освобождение медиаресурсов при закрытии окна экрана */
+
+window.addEventListener('beforeunload', () => {
+  stopAtmosphere();
+  cancelTransition();
+  stopAudio(false, false);
+
+  if (currentMedia && currentMedia.tagName === 'VIDEO') {
+    currentMedia.pause();
+  }
+
+  revokeCurrentURL();
+});
+
+/* Сообщаем панели о готовности */
+setTimeout(()=>{if(initialVisual&&!pendingMedia&&visualGeneration===0)transitionPlaceholder();},2000);
+
+if(window.stagebornNetwork?.token){const q=new URLSearchParams(location.search);if(q.get("debug")==="1"){const panel=document.createElement("pre");panel.style.cssText="position:fixed;top:8px;left:8px;z-index:9999;background:#000b;color:#9f9;padding:8px;font:12px monospace;pointer-events:none";document.body.append(panel);setInterval(async()=>{const t=performance.now();try{await window.stagebornNetwork.request(window.stagebornNetwork.endpoint("/remote/ping",window.stagebornNetwork.token));panel.textContent=`HTTP RTT: ${Math.round(performance.now()-t)} ms\nEffect FPS: ${Math.round(window.stagebornEffectFPS||0)}\nQuality: ${q.get("quality")||"auto"}`;}catch{panel.textContent="Disconnected";}},2000);}}
+if(!window.stagebornNetwork?.token)channel.postMessage({type:'READY',screenId});

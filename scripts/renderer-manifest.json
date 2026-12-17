@@ -1,0 +1,42 @@
+{
+  "controller.js": [
+    "src/ui/controller-bootstrap.js",
+    "src/media/media-kind.js",
+    "src/audio/playlist-state.js",
+    "src/screens/controller-routing.js",
+    "src/ui/controller-buttons.js",
+    "src/audio/controller-mixer.js",
+    "src/screens/controller-inspector.js",
+    "src/audio/controller-playlist.js",
+    "src/screens/controller-actions.js",
+    "src/media/controller-selection.js",
+    "src/audio/controller-soundboard.js",
+    "src/media/controller-catalog.js",
+    "src/storage/controller-library.js",
+    "src/media/controller-import.js",
+    "src/screens/controller-windows.js",
+    "src/storage/controller-sessions.js",
+    "src/ui/controller-actions.js",
+    "src/core/controller-messages.js",
+    "src/core/controller-startup.js"
+  ],
+  "controller.css": [
+    "src/ui/controller.css"
+  ],
+  "theme.js": [
+    "src/ui/theme.js"
+  ],
+  "screen.js": [
+    "src/screens/renderer-bootstrap.js",
+    "src/screens/renderer-frame.js",
+    "src/audio/renderer-playback.js",
+    "src/screens/renderer-clear.js",
+    "src/atmosphere/renderer-atmosphere.js",
+    "src/screens/renderer-transitions.js",
+    "src/screens/renderer-controls.js",
+    "src/core/renderer-messages.js"
+  ],
+  "screen.css": [
+    "src/ui/screen.css"
+  ]
+}

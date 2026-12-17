@@ -1,0 +1,2 @@
+
+(()=>{const select=document.getElementById('uiTheme');function apply(value){document.documentElement.dataset.theme=value;select.value=value;}const key='stageborn-ui-theme';let saved='classic';try{saved=localStorage.getItem(key)||'classic';}catch(e){}apply(saved==='relic'?'relic':'classic');select.addEventListener('change',()=>{apply(select.value);try{localStorage.setItem(key,select.value);}catch(e){}});})();

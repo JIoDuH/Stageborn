@@ -1,0 +1,19 @@
+  /* Синхронизация списка после закрытия окон */
+
+  window.addEventListener('focus', pruneClosedScreens);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) pruneClosedScreens();
+  });
+
+  /* Начальное состояние */
+  screens.set('controller',{ready:true,name:'Пульт',playlist:[],shuffleBag:[],playlistMode:'shuffle',currentTrackId:null,playing:false,paused:false,visualSettings:{...visualDefaults}});
+  sendAudioSettings('controller',screens.get('controller'));
+
+  render();
+  renderScreens();
+  refreshAudioDevices();
+  renderPlaylist();
+  restoreLibrary();
+
+})();

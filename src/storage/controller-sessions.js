@@ -1,0 +1,67 @@
+  const sessionSelect = document.querySelector('#sessionSelect');
+  const sessionKey = 'stageborn.sessions.v1';
+  let sessions = [];
+  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; } catch (_) {}
+  function renderSessions(id = sessionSelect.value) {
+    sessionSelect.replaceChildren(new Option('Выбери сессию', ''));
+    for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
+    sessionSelect.value = sessions.some(x=>x.id===id) ? id : '';
+  }
+  function commitSessions(next,id) {
+    try { localStorage.setItem(sessionKey,JSON.stringify(next)); }
+    catch(e) { say('Не удалось сохранить сессии: '+e.message); return false; }
+    sessions=next; renderSessions(id); return true;
+  }
+  async function saveSession(asNew) {
+    if (!libraryReady || pendingWrites) return say('Дождись готовности медиатеки.');
+    pruneClosedScreens();
+
+    const existing = !asNew && sessions.find(x=>x.id===sessionSelect.value);
+    const name = existing ? existing.name : await askDialog('Название игровой сессии:','','Сохранить');
+    if (!name?.trim()) return;
+    const id = existing ? existing.id : crypto.randomUUID();
+    const key = file => files.includes(file) ? fileKeys.get(file) : null;
+    let missing=0;
+    const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
+      visualSettings:{...visualDefaults,...screen.visualSettings},
+      visual:screen.visualFile ? key(screen.visualFile) : null,
+      playlistMode:screen.playlistMode, tracks:screen.playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;})}));
+    for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
+    if(missing && !await askDialog('Некоторые файлы удалены из медиатеки ('+missing+'). Сохранить без них?',null,'Сохранить')) return;
+    const local=screens.get('controller');const controller={audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:local.playlist.map(t=>key(t.file)).filter(k=>k!=null)};
+    const item={id,name:name.trim(),controller,screens:saved,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
+    if(commitSessions([...sessions.filter(x=>x.id!==id),item],id)) say('Сессия сохранена: '+item.name);
+  }
+  document.querySelector('#sessionSave').onclick=()=>saveSession(false);
+  document.querySelector('#sessionNew').onclick=()=>saveSession(true);
+  document.querySelector('#sessionDelete').onclick=async()=>{
+    const item=sessions.find(x=>x.id===sessionSelect.value);
+    if(item && await askDialog('Удалить сессию «'+item.name+'»?',null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')) say('Сессия удалена. Медиатека сохранена.');
+  };
+  document.querySelector('#sessionLoad').onclick=async()=>{
+    if(!libraryReady || pendingWrites) return say('Дождись готовности медиатеки.');
+    const item=sessions.find(x=>x.id===sessionSelect.value);
+    if(!item) return say('Выбери сессию.');
+    if(screens.size && !await askDialog('Заменить текущие экраны сохранённой сессией?',null,'Восстановить')) return;
+    const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
+    const old=[...screens].filter(([id])=>id!=='controller'); const opened=[]; let missing=0;
+    for(const saved of item.screens) {
+      const visual=lookup.get(saved.visual)||null;
+      if(saved.visual!=null && !visual) missing++;
+      const tracks=saved.tracks.map(k=>lookup.get(k)).filter(f=>{if(!f)missing++;return !!f;});
+      let id;try{const existing=old.find(([sid,s])=>s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;Object.assign(s,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(sid,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:sid});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}catch(e){say(e.message);}
+      if(!id) {
+        for(const sid of opened){if(old.some(([oid])=>oid===sid))continue;screens.get(sid).window.close();screens.delete(sid);}
+        activeScreenId=old[0]?.[0]||'controller'; renderScreens();renderPlaylist();
+        return say('Восстановление отменено: разреши всплывающие окна и повтори.');
+      }
+      opened.push(id);
+    }
+    for(const [id,screen] of old){if(opened.includes(id))continue;screen.window?.close();screens.delete(id);}
+    const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=(item.controller?.tracks||[]).map(k=>lookup.get(k)).filter(Boolean).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
+    activeScreenId=opened[item.active]||'controller'; selected=-1;selectedPlaylistIndex=-1;
+    render();renderScreens();renderPlaylist();
+    say('Сессия восстановлена: '+item.name+(missing?' — отсутствует файлов: '+missing:''));
+  };
+  renderSessions();
+
