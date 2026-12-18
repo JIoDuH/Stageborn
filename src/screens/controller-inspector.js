@@ -50,7 +50,7 @@
     }).catch(()=>{});
     const config=iconButton('Web Source: адрес','<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
     const battle=screen.webMode==='battle';
-    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<path d="m3 3 5 1 12 12-4 4L4 8 3 3zM14 18l4-4M16 20l3 3M21 3l-5 1-5 5M9 11l-5 5 4 4 5-5M6 14l4 4M8 20l-3 3"/>',true);
+    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
     toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     config.disabled=!!screen.webBusy||screen.webMode==='battle';
     config.onclick=async()=>{
@@ -66,7 +66,7 @@
       catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    const retry=iconButton('Переподключить Web Source','<path d="M20 7v5h-5M4 17v-5h5M5 9a8 8 0 0 1 13-4l2 3M19 15a8 8 0 0 1-13 4l-2-3"/>');
+    const retry=iconButton('Переподключить Web Source','<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
     retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     retry.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
