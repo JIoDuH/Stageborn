@@ -324,13 +324,21 @@
     return panel;
   }
   function webSourcePanel(id,screen){
-    const panel=document.createElement('div');panel.className='frameField';
+    const panel=document.createElement('div');panel.className='webSourceToolbar';
+    const iconButton=(label,paths,primary=false)=>{
+      const button=document.createElement('button');
+      button.type='button';button.className='webSourceIcon'+(primary?' primary webSourceSwitch':'');
+      button.title=label;button.setAttribute('aria-label',label);
+      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
+      return button;
+    };
     if(!screen.webBusy&&screen.ready)window.stagebornWebSource.command(id,'status').then(result=>{
       if(screens.get(id)!==screen||screen.webBusy||!panel.isConnected)return;
       if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
     }).catch(()=>{});
-    const config=document.createElement('button');config.textContent='Web Source: адрес';
-    const toggle=document.createElement('button');toggle.textContent=screen.webMode==='battle'?'Мир':'Бой';
+    const config=iconButton('Web Source: адрес','<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
+    const battle=screen.webMode==='battle';
+    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<path d="M2 19 9 7l5 8 3-5 5 9H2z"/><circle cx="17" cy="5" r="2"/>':'<path d="m3 3 5 1 12 12-4 4L4 8 3 3zM14 18l4-4M16 20l3 3M21 3l-5 1-5 5M9 11l-5 5 4 4 5-5M6 14l4 4M8 20l-3 3"/>',true);
     toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     config.disabled=!!screen.webBusy||screen.webMode==='battle';
     config.onclick=async()=>{
@@ -346,7 +354,7 @@
       catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    const retry=document.createElement('button');retry.textContent='Переподключить Web Source';
+    const retry=iconButton('Переподключить Web Source','<path d="M20 7v5h-5M4 17v-5h5M5 9a8 8 0 0 1 13-4l2 3M19 15a8 8 0 0 1-13 4l-2-3"/>');
     retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     retry.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
@@ -355,7 +363,7 @@
       catch(e){screen.webMode='world';say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    const control=document.createElement('button');control.textContent='Управление Web Source';
+    const control=iconButton('Управление Web Source','<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
     control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     control.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
@@ -364,7 +372,7 @@
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    panel.append(config,toggle,retry,control);return panel;
+    panel.append(toggle,config,retry,control);return panel;
   }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
@@ -397,7 +405,7 @@
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
   function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||'Нет визуального материала';}
   function renderScreens() {
-    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();document.querySelector("#mixerDock").replaceChildren();renderEffects();
+    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();renderEffects();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
     const isController=activeScreenId==='controller';
     applyInspectorCollapse();
@@ -501,7 +509,7 @@
       if(active){
         const visual=visualPanel(screenId,screen), atmosphere=atmospherePanel(screenId,screen), audio=renderAudioPanel(screenId,screen);
         for(const [el,tab] of [[frameLabel,'visual'],[visual,'visual'],[atmosphere,'atmosphere'],[profileButtons(screenId,screen),'visual'],[profileButtons(screenId,screen),'atmosphere']]){el.dataset.tab=tab;inspector.append(el);}
-        if(!screen.remote&&window.stagebornWebSource){const web=webSourcePanel(screenId,screen);web.dataset.tab='visual';inspector.append(web);}
+        if(!screen.remote&&window.stagebornWebSource){webDock.append(webSourcePanel(screenId,screen));webDock.hidden=false;}
         document.querySelector("#mixerDock").append(audio);visual.open=true; atmosphere.open=true;
         showInspectorTab();
       }
