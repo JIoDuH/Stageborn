@@ -13,16 +13,17 @@ test('allow configured origin including websocket',()=>{
 
 const {EventEmitter}=require('node:events');
 const {createWebSources}=require('../src/main/web-source.cjs');
-function fixture(fail=false){
+function fixture(fail=false,snapshot=false){
   const popups=[];
   class Popup extends EventEmitter{constructor(){super();this.contentView={addChildView:v=>{this.view=v;},removeChildView:v=>{if(this.view===v)this.view=null;}};popups.push(this);}isDestroyed(){return !!this.dead;}getContentSize(){return [800,600];}show(){}focus(){}close(){this.emit('close');this.destroy();}destroy(){this.dead=true;this.emit('closed');}}
   const views=[];
   class View{
-    constructor(options){this.options=options;this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.executeJavaScript=async code=>{(this.scripts??=[]).push(code);};wc.focus=()=>{};wc.capturePage=async()=>({isEmpty:()=>true});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
+    constructor(options){this.options=options;this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.executeJavaScript=async code=>{(this.scripts??=[]).push(code);(this.layers??=[]).push([...win.children]);};wc.focus=()=>{};wc.capturePage=async()=>({isEmpty:()=>!snapshot,toDataURL:()=> 'data:image/png;base64,AA=='});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
     setVisible(v){this.visible=v;}setBounds(){}setBackgroundColor(){}
   }
   const ses=new EventEmitter();ses.setPermissionRequestHandler=()=>{};ses.setPermissionCheckHandler=()=>{};ses.webRequest={onBeforeRequest(){}};
-  const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.children=new Set();win.contentView={addChildView(v){win.children.add(v);},removeChildView(v){win.children.delete(v);}};
+  const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.children=new Set();win.contentView={addChildView(v){win.children.delete(v);win.children.add(v);},removeChildView(v){win.children.delete(v);}};
+  win.webContents={capturePage:async()=>({isEmpty:()=>!snapshot,toDataURL:()=> 'data:image/png;base64,AA=='})};
   return {win,views,popups,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>({isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:1200,height:800})})})};
 }
 test('switching preserves the live page and closes it with its screen',async()=>{
@@ -106,4 +107,21 @@ test('missing settings animate with default duration and fade capture fallback',
   await api.command(win,'battle','http://localhost:30000');
   assert.deepEqual(views[1].scripts,['phase("shadow",0,.5,1500)','phase("shadow",.5,1,1500)']);
   assert.equal((await api.command(win,'status')).mode,'battle');
+});
+
+for(const mode of ['shadow','radiance','mist','sunblind','fade'])test('curtain stays topmost in both directions: '+mode,async()=>{
+ const {win,views,api}=fixture(false,mode==='fade');
+ const settings={transition:mode,duration:.5};
+ await api.command(win,'battle','http://localhost:30000',settings);
+ const live=views[0],incoming=views[1];
+ assert.equal(incoming.layers.at(-1).at(-1),incoming);
+ assert.equal(incoming.layers.at(-1).includes(live),true);
+ assert.deepEqual([...win.children],[live]);
+ await api.command(win,'world',undefined,settings);
+ const outgoing=views[2];
+ assert.equal(outgoing.layers.at(-1).at(-1),outgoing);
+ assert.equal(outgoing.layers.at(-1).includes(live),false);
+ assert.equal(win.children.size,0);
+ assert.equal(incoming.closed,true);assert.equal(outgoing.closed,true);
+ if(mode==='fade')for(const curtain of [incoming,outgoing]){assert.match(curtain.scripts[0],/requestAnimationFrame/);assert.match(curtain.scripts[0],/opacity 500ms linear/);}
 });

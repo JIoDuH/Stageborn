@@ -95,7 +95,9 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
       if(!snapshot)await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',0,.5,'+duration/2+')'),duration+2000);
       if(win.isDestroyed())throw Error('Screen closed');
       await apply();applied=true;
-      if(snapshot){await deadline(wc.executeJavaScript("document.getElementById('veil').style.transition='opacity "+duration+"ms linear';document.getElementById('veil').style.opacity='0'"),3000);await wait(duration);}
+      // Re-adding an existing Electron child moves it to the top.
+      win.contentView.addChildView(curtain);
+      if(snapshot){await deadline(wc.executeJavaScript("new Promise(resolve=>{const veil=document.getElementById('veil');veil.style.opacity='1';veil.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>{veil.style.transition='opacity "+duration+"ms linear';veil.style.opacity='0';resolve();}));})"),3000);await wait(duration);}
       else await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',.5,1,'+duration/2+')'),duration+2000);
     }catch(error){if(win.isDestroyed())throw error;if(!applied)await apply();}
     finally{
