@@ -13,6 +13,13 @@ function allowedRequest(value,origin){
     return parseSource(u.href).origin===origin;
   }catch{return false;}
 }
+function normalizeTransition(settings){
+  const requested=settings?.transition;
+  const mode=requested==='mist'?'fog':['fade','shadow','radiance','sunblind','fog','none'].includes(requested)?requested:'fade';
+  const seconds=Number(settings?.duration);
+  const duration=Math.max(500,Math.min(8000,(Number.isFinite(seconds)&&seconds>0?seconds:3)*1000));
+  return {mode,duration};
+}
 function createWebSources({WebContentsView,session,BrowserWindow,getController,diagnostics=()=>{}}){
   const states=new Map(),configured=new Set();
   function report(event,s){
@@ -69,9 +76,8 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   function deadline(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Web Source timeout')),ms);})]).finally(()=>clearTimeout(timer));}
   async function transition(win,settings,apply){
     if(win.isDestroyed())throw Error('Screen closed');
-    if(!settings||settings.transition==='none')return apply();
-    const duration=Math.max(500,Math.min(8000,(Number(settings.duration)||3)*1000));
-    const mode=['fade','shadow','radiance','sunblind','fog'].includes(settings.transition)?settings.transition:'shadow';
+    const {mode,duration}=normalizeTransition(settings);
+    if(mode==='none')return apply();
     let snapshot=null;if(mode==='fade'){try{const source=states.get(win);const wc=source?.visible?source.view.webContents:win.webContents;const image=await deadline(wc.capturePage(),1500);if(!image.isEmpty())snapshot=image.toDataURL();}catch{}}
     const curtain=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
     const wc=curtain.webContents;
@@ -149,4 +155,4 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   }
   return {command,dispose};
 }
-module.exports={parseSource,allowedRequest,createWebSources};
+module.exports={parseSource,allowedRequest,createWebSources,normalizeTransition};
