@@ -24,8 +24,10 @@ function createWebSources({WebContentsView,session}){
     if(!s.view.webContents.isDestroyed())s.view.webContents.close();
   }
   const switching=new Set();
+  function deadline(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Web Source timeout')),ms);})]).finally(()=>clearTimeout(timer));}
   async function transition(win,settings,apply){
-    if(!settings||settings.transition==='none'||win.isDestroyed())return apply();
+    if(win.isDestroyed())throw Error('Screen closed');
+    if(!settings||settings.transition==='none')return apply();
     const duration=Math.max(500,Math.min(8000,(Number(settings.duration)||3)*1000));
     const color=['radiance','sunblind'].includes(settings.transition)?'#fff':'#000';
     const curtain=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
@@ -36,23 +38,26 @@ function createWebSources({WebContentsView,session}){
     curtain.setBackgroundColor('#00000000');
     const resize=()=>{if(!win.isDestroyed()){const [width,height]=win.getContentSize();curtain.setBounds({x:0,y:0,width,height});}};
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    let attached=false,applied=false;
     try{
-      await wc.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:transparent"><div id="veil" style="position:fixed;inset:0;background:'+color+';opacity:0;transition:opacity '+duration/2+'ms linear"></div>'));
+      await deadline(wc.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:transparent"><div id="veil" style="position:fixed;inset:0;background:'+color+';opacity:0;transition:opacity '+duration/2+'ms linear"></div>')),5000);
       if(win.isDestroyed())throw Error('Screen closed');
-      resize();win.on('resize',resize);win.contentView.addChildView(curtain);
+      resize();win.on('resize',resize);win.contentView.addChildView(curtain);attached=true;
       await wc.executeJavaScript("document.getElementById('veil').style.opacity='1'");
       await wait(duration/2);
       if(win.isDestroyed())throw Error('Screen closed');
-      await apply();
+      await apply();applied=true;
       await wc.executeJavaScript("document.getElementById('veil').style.opacity='0'");
       await wait(duration/2);
-    }finally{
+    }catch(error){if(win.isDestroyed())throw error;if(!applied)await apply();}
+    finally{
       win.removeListener('resize',resize);
-      if(!win.isDestroyed())win.contentView.removeChildView(curtain);
+      if(attached&&!win.isDestroyed())win.contentView.removeChildView(curtain);
       if(!wc.isDestroyed())wc.close();
     }
   }
   async function command(win,action,value,settings){
+    if(action==='status')return {mode:states.get(win)?.visible?'battle':'world'};
     if(switching.has(win))throw Error('Source switch in progress');
     switching.add(win);
     try{return await change(win,action,value,settings);}finally{switching.delete(win);}
@@ -62,7 +67,7 @@ function createWebSources({WebContentsView,session}){
     if(action==='reset'){dispose(win);return;}
     if(action==='status')return {mode:s?.visible?'battle':'world'};
     if(action==='world'){
-      if(s)await transition(win,settings,()=>{s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);});
+      if(s?.visible)await transition(win,settings,()=>{if(states.get(win)!==s)return;s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);});
       return;
     }
     if(action!=='battle')throw Error('Invalid source mode');
@@ -85,18 +90,17 @@ function createWebSources({WebContentsView,session}){
       for(const event of ['will-navigate','will-redirect','will-frame-navigate'])wc.on(event,(e,target)=>{if(!allowedRequest(typeof target==='string'?target:target?.url||e.url,url.origin))e.preventDefault();});
       view.setVisible(false);wc.setAudioMuted(true);
       win.contentView.addChildView(view);
-      s={view,url:url.href,visible:true};states.set(win,s);
+      s={view,url:url.href,visible:false};states.set(win,s);
       s.resize=()=>{if(states.get(win)!==s||win.isDestroyed())return;const [width,height]=win.getContentSize();view.setBounds({x:0,y:0,width,height});};
       s.close=()=>dispose(win);
       win.on('resize',s.resize);win.once('closed',s.close);
       s.resize();
-      s.loading=wc.loadURL(url.href);
+      s.loading=deadline(wc.loadURL(url.href),30000);
     }
-    s.visible=true;
     try{await s.loading;}catch{if(states.get(win)===s)dispose(win);throw Error('Web Source failed to load');}
     if(states.get(win)!==s||win.isDestroyed())throw Error('Screen closed');
     if(s.failed){dispose(win);throw Error('Web Source failed to load');}
-    if(s.visible)await transition(win,settings,()=>{if(states.get(win)!==s||s.failed)throw Error('Web Source unavailable');s.view.setVisible(true);s.view.webContents.setAudioMuted(false);});
+    if(!s.visible)await transition(win,settings,()=>{if(states.get(win)!==s||s.failed)throw Error('Web Source unavailable');s.view.setVisible(true);s.view.webContents.setAudioMuted(false);s.visible=true;});
   }
   return {command,dispose};
 }
