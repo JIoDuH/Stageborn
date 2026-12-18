@@ -23,6 +23,10 @@
       screen.visualSettings = {...visualDefaults,...saved.visualSettings};
       screen.visualFile = saved.visual;
       screen.restoring = true;
+      // Restore configuration, not a live external page. Explicitly select Battle.
+      if(window.stagebornWebSource&&typeof saved.webSource?.url==='string'){
+        try{const u=new URL(saved.webSource.url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.port!=='8765')screen.webURL=u.href;}catch{}
+      }
       screen.playlist = saved.tracks.map(file => ({id:nextTrackId++,file,name:file.name}));
     }
     screens.set(screenId,screen);

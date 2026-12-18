@@ -1323,6 +1323,10 @@
       screen.visualSettings = {...visualDefaults,...saved.visualSettings};
       screen.visualFile = saved.visual;
       screen.restoring = true;
+      // Restore configuration, not a live external page. Explicitly select Battle.
+      if(window.stagebornWebSource&&typeof saved.webSource?.url==='string'){
+        try{const u=new URL(saved.webSource.url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.port!=='8765')screen.webURL=u.href;}catch{}
+      }
       screen.playlist = saved.tracks.map(file => ({id:nextTrackId++,file,name:file.name}));
     }
     screens.set(screenId,screen);
@@ -1391,6 +1395,7 @@
     let missing=0;
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
+      webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.visualFile ? key(screen.visualFile) : null,
       playlistMode:screen.playlistMode, tracks:screen.playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;})}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
