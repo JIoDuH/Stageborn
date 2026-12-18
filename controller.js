@@ -325,6 +325,10 @@
   }
   function webSourcePanel(id,screen){
     const panel=document.createElement('div');panel.className='frameField';
+    if(!screen.webBusy&&screen.ready)window.stagebornWebSource.command(id,'status').then(result=>{
+      if(screens.get(id)!==screen||screen.webBusy||!panel.isConnected)return;
+      if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
+    }).catch(()=>{});
     const config=document.createElement('button');config.textContent='Web Source: адрес';
     const toggle=document.createElement('button');toggle.textContent=screen.webMode==='battle'?'Мир':'Бой';
     toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
@@ -339,11 +343,11 @@
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
       try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
-      catch(e){say('Web Source: '+e.message);}
+      catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
     const retry=document.createElement('button');retry.textContent='Переподключить Web Source';
-    retry.disabled=!screen.webURL||!!screen.webBusy;
+    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     retry.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();
