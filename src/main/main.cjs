@@ -30,12 +30,12 @@ else {
    controller=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:600,frame:false,autoHideMenuBar:true,icon:path.join(root,'assets/branding/icon.png'),webPreferences:{...prefs,preload:path.join(root,"src/preload/preload.cjs")}});
    ipcMain.handle("stageborn-register-file",(event,file,type)=>{if(event.sender!==controller.webContents||event.senderFrame?.url!==controller.webContents.getURL())throw Error("Unauthorized");return require("../network/network.cjs").register(file,type);});
    const authorize=event=>{if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');};
-   ipcMain.handle('stageborn-web-source',async(event,id,action,url)=>{
+   ipcMain.handle('stageborn-web-source',async(event,id,action,url,settings)=>{
      authorize(event);
      if(typeof id!=='string'||!/^screen-\d+$/.test(id))throw Error('Invalid screen');
      const win=[...children].find(w=>!w.isDestroyed()&&screenURL(w.webContents.getURL())&&new URL(w.webContents.getURL()).searchParams.get('id')===id);
      if(!win)throw Error('Локальный экран недоступен');
-     return webSources.command(win,action,url);
+     return webSources.command(win,action,url,settings);
    });
    ipcMain.handle('stageborn-scan-drop',async(event,roots)=>{authorize(event);return require('../media/drop-import.cjs').scan(roots);});
    ipcMain.handle('stageborn-reveal',(event,file)=>{authorize(event);if(typeof file==='string'&&path.isAbsolute(file))shell.showItemInFolder(file);});

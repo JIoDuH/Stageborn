@@ -338,7 +338,7 @@
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
-      try{await window.stagebornWebSource.command(id,mode,screen.webURL);screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
+      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };

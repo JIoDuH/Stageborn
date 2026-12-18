@@ -23,12 +23,43 @@ function createWebSources({WebContentsView,session}){
     if(!win.isDestroyed())win.contentView.removeChildView(s.view);
     if(!s.view.webContents.isDestroyed())s.view.webContents.close();
   }
-  async function command(win,action,value){
+  const switching=new Set();
+  async function transition(win,settings,apply){
+    if(!settings||settings.transition==='none'||win.isDestroyed())return apply();
+    const duration=Math.max(500,Math.min(8000,(Number(settings.duration)||3)*1000));
+    const color=['radiance','sunblind'].includes(settings.transition)?'#fff':'#000';
+    const curtain=new WebContentsView({webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
+    const wc=curtain.webContents;
+    curtain.setBackgroundColor('#00000000');
+    const resize=()=>{if(!win.isDestroyed()){const [width,height]=win.getContentSize();curtain.setBounds({x:0,y:0,width,height});}};
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    try{
+      await wc.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:transparent"><div id="veil" style="position:fixed;inset:0;background:'+color+';opacity:0;transition:opacity '+duration/2+'ms linear"></div>'));
+      if(win.isDestroyed())throw Error('Screen closed');
+      resize();win.on('resize',resize);win.contentView.addChildView(curtain);
+      await wc.executeJavaScript("document.getElementById('veil').style.opacity='1'");
+      await wait(duration/2);
+      if(win.isDestroyed())throw Error('Screen closed');
+      await apply();
+      await wc.executeJavaScript("document.getElementById('veil').style.opacity='0'");
+      await wait(duration/2);
+    }finally{
+      win.removeListener('resize',resize);
+      if(!win.isDestroyed())win.contentView.removeChildView(curtain);
+      if(!wc.isDestroyed())wc.close();
+    }
+  }
+  async function command(win,action,value,settings){
+    if(switching.has(win))throw Error('Source switch in progress');
+    switching.add(win);
+    try{return await change(win,action,value,settings);}finally{switching.delete(win);}
+  }
+  async function change(win,action,value,settings){
     let s=states.get(win);
     if(action==='reset'){dispose(win);return;}
     if(action==='status')return {mode:s?.visible?'battle':'world'};
     if(action==='world'){
-      if(s){s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}
+      if(s)await transition(win,settings,()=>{s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);});
       return;
     }
     if(action!=='battle')throw Error('Invalid source mode');
@@ -62,7 +93,7 @@ function createWebSources({WebContentsView,session}){
     try{await s.loading;}catch{if(states.get(win)===s)dispose(win);throw Error('Web Source failed to load');}
     if(states.get(win)!==s||win.isDestroyed())throw Error('Screen closed');
     if(s.failed){dispose(win);throw Error('Web Source failed to load');}
-    if(s.visible){s.view.setVisible(true);s.view.webContents.setAudioMuted(false);}
+    if(s.visible)await transition(win,settings,()=>{if(states.get(win)!==s||s.failed)throw Error('Web Source unavailable');s.view.setVisible(true);s.view.webContents.setAudioMuted(false);});
   }
   return {command,dispose};
 }
