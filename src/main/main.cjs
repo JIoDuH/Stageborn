@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'../..');
 const origin='http://127.0.0.1:8765';
 let controller,server;
 const children=new Set();
-const webSources=require('./web-source.cjs').createWebSources({WebContentsView,session});
+const webSources=require('./web-source.cjs').createWebSources({WebContentsView,session,BrowserWindow,getController:()=>controller});
 const prefs={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'};
 function local(url){try{return new URL(url).origin===origin;}catch{return false;}}
 function screenURL(url){try{const u=new URL(url);return u.origin===origin&&u.pathname==='/screen.html'&&/^screen-\d+$/.test(u.searchParams.get('id')||'');}catch{return false;}}

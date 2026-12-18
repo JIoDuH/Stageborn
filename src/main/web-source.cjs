@@ -13,15 +13,42 @@ function allowedRequest(value,origin){
     return parseSource(u.href).origin===origin;
   }catch{return false;}
 }
-function createWebSources({WebContentsView,session}){
+function createWebSources({WebContentsView,session,BrowserWindow,getController}){
   const states=new Map(),configured=new Set();
   function dispose(win){
     const s=states.get(win);if(!s)return;
     states.delete(win);
     win.removeListener('resize',s.resize);
     win.removeListener('closed',s.close);
-    if(!win.isDestroyed())win.contentView.removeChildView(s.view);
+    if(s.control&&!s.control.isDestroyed()){s.control.contentView.removeChildView(s.view);s.control.destroy();}
+    else if(!win.isDestroyed())win.contentView.removeChildView(s.view);
     if(!s.view.webContents.isDestroyed())s.view.webContents.close();
+  }
+  function openControl(win,s){
+    if(!BrowserWindow||!getController)throw Error('Control unavailable');
+    if(s.control&&!s.control.isDestroyed()){s.control.focus();return;}
+    const parent=getController();
+    if(!parent||parent.isDestroyed())throw Error('Controller closed');
+    const bounds=parent.getBounds(),width=Math.min(1100,bounds.width-40),height=Math.min(760,bounds.height-40);
+    const popup=new BrowserWindow({parent,modal:true,show:false,width,height,x:Math.round(bounds.x+(bounds.width-width)/2),y:Math.round(bounds.y+(bounds.height-height)/2),title:'Stageborn — Web Source Control',autoHideMenuBar:true,backgroundColor:'#17110d',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+    const wc=s.view.webContents;
+    const resize=()=>{if(!popup.isDestroyed()){const [width,height]=popup.getContentSize();s.view.setBounds({x:0,y:0,width,height});}};
+    const key=(event,input)=>{if(input.type==='keyDown'&&input.key==='Escape'){event.preventDefault();popup.close();}};
+    function restore(){
+      if(s.control!==popup)return;
+      s.control=null;wc.removeListener('before-input-event',key);
+      if(states.get(win)!==s||win.isDestroyed()||wc.isDestroyed())return;
+      if(!popup.isDestroyed())popup.contentView.removeChildView(s.view);
+      win.contentView.addChildView(s.view);s.resize();s.view.setVisible(s.visible&&!s.failed);wc.setAudioMuted(!s.visible||!!s.failed);
+    }
+    popup.on('close',restore);popup.on('closed',restore);
+    popup.on('resize',resize);
+    s.control=popup;
+    try{
+      win.contentView.removeChildView(s.view);popup.contentView.addChildView(s.view);
+      resize();s.view.setVisible(true);wc.setAudioMuted(true);wc.on('before-input-event',key);
+      popup.show();wc.focus();
+    }catch(error){restore();if(!popup.isDestroyed())popup.destroy();throw error;}
   }
   const switching=new Set();
   function deadline(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Web Source timeout')),ms);})]).finally(()=>clearTimeout(timer));}
@@ -57,13 +84,15 @@ function createWebSources({WebContentsView,session}){
     }
   }
   async function command(win,action,value,settings){
-    if(action==='status')return {mode:states.get(win)?.visible?'battle':'world'};
+    if(action==='status')return {mode:states.get(win)?.visible?'battle':'world',control:!!states.get(win)?.control};
     if(switching.has(win))throw Error('Source switch in progress');
     switching.add(win);
     try{return await change(win,action,value,settings);}finally{switching.delete(win);}
   }
   async function change(win,action,value,settings){
     let s=states.get(win);
+    if(s?.control){if(action==='control'){s.control.focus();return;}throw Error('Close Web Source Control first');}
+    if(action==='control'){if(!s||s.failed||s.url!==parseSource(value).href){await change(win,'battle',value);s=states.get(win);if(!s)throw Error('Web Source unavailable');s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}openControl(win,s);return;}
     if(action==='reset'){dispose(win);return;}
     if(action==='status')return {mode:s?.visible?'battle':'world'};
     if(action==='world'){
@@ -91,7 +120,7 @@ function createWebSources({WebContentsView,session}){
       view.setVisible(false);wc.setAudioMuted(true);
       win.contentView.addChildView(view);
       s={view,url:url.href,visible:false};states.set(win,s);
-      s.resize=()=>{if(states.get(win)!==s||win.isDestroyed())return;const [width,height]=win.getContentSize();view.setBounds({x:0,y:0,width,height});};
+      s.resize=()=>{if(states.get(win)!==s||win.isDestroyed()||s.control)return;const [width,height]=win.getContentSize();view.setBounds({x:0,y:0,width,height});};
       s.close=()=>dispose(win);
       win.on('resize',s.resize);win.once('closed',s.close);
       s.resize();

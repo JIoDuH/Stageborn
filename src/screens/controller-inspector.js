@@ -67,7 +67,16 @@
       catch(e){screen.webMode='world';say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    panel.append(config,toggle,retry);return panel;
+    const control=document.createElement('button');control.textContent='Управление Web Source';
+    control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    control.onclick=async()=>{
+      if(screen.webBusy||screens.get(id)!==screen)return;
+      screen.webBusy=true;renderScreens();
+      try{await window.stagebornWebSource.command(id,'control',screen.webURL);}
+      catch(e){say('Web Source: '+e.message);}
+      finally{screen.webBusy=false;renderScreens();}
+    };
+    panel.append(config,toggle,retry,control);return panel;
   }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
