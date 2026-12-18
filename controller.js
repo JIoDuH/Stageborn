@@ -323,6 +323,27 @@
     const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=screen.atmosphereStatus||'Выберите атмосферу';if(!editing)panel.append(status);
     return panel;
   }
+  function webSourcePanel(id,screen){
+    const panel=document.createElement('div');panel.className='frameField';
+    const config=document.createElement('button');config.textContent='Web Source: адрес';
+    const toggle=document.createElement('button');toggle.textContent=screen.webMode==='battle'?'Мир':'Бой';
+    toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    config.disabled=!!screen.webBusy||screen.webMode==='battle';
+    config.onclick=async()=>{
+      const value=await askDialog('Адрес веб-клиента (HTTP/HTTPS):',screen.webURL||'','Сохранить');
+      if(value===null||screens.get(id)!==screen)return;
+      try{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port==='8765')throw Error();screen.webURL=u.href;renderScreens();}catch{say('Недопустимый адрес Web Source');}
+    };
+    toggle.onclick=async()=>{
+      if(screen.webBusy||screens.get(id)!==screen)return;
+      screen.webBusy=true;renderScreens();
+      const mode=screen.webMode==='battle'?'world':'battle';
+      try{await window.stagebornWebSource.command(id,mode,screen.webURL);screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
+      catch(e){say('Web Source: '+e.message);}
+      finally{screen.webBusy=false;renderScreens();}
+    };
+    panel.append(config,toggle);return panel;
+  }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
   let inspectorCollapsed=false;
@@ -458,6 +479,7 @@
       if(active){
         const visual=visualPanel(screenId,screen), atmosphere=atmospherePanel(screenId,screen), audio=renderAudioPanel(screenId,screen);
         for(const [el,tab] of [[frameLabel,'visual'],[visual,'visual'],[atmosphere,'atmosphere'],[profileButtons(screenId,screen),'visual'],[profileButtons(screenId,screen),'atmosphere']]){el.dataset.tab=tab;inspector.append(el);}
+        if(!screen.remote&&window.stagebornWebSource){const web=webSourcePanel(screenId,screen);web.dataset.tab='visual';inspector.append(web);}
         document.querySelector("#mixerDock").append(audio);visual.open=true; atmosphere.open=true;
         showInspectorTab();
       }
