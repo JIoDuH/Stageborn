@@ -80,7 +80,7 @@
     }
     for(const [id,screen] of old){if(opened.includes(id))continue;screen.window?.close();screens.delete(id);}
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=(item.controller?.tracks||[]).map(k=>lookup.get(k)).filter(Boolean).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
-    activeScreenId=opened[item.active]||'controller'; selected=-1;selectedPlaylistIndex=-1;
+    activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
     render();renderScreens();renderPlaylist();
     say('Сессия восстановлена: '+item.name+(missing?' — отсутствует файлов: '+missing:''));
   };
