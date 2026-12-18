@@ -11,3 +11,7 @@ Security review: the curtain uses a separate in-memory partition and generated s
 ## Cinematic transitions and Control
 
 The native overlay now renders the existing shadow, radiance, sunblind and fog algorithms; fade uses an outgoing still image (shadow fallback). None switches immediately. Control temporarily reparents the same live view into a modal child window centered on the controller. Battle retains an in-memory still when capture succeeds; World retains media. Closing or Escape restores the previous mode. Foundry audio is muted while controlling. No credentials are read. Native composition, capture, WebGL retention and timing require real Electron validation; mocked tests do not prove them.
+
+## Performance experiment
+
+World detaches the hidden external view without closing its page; Battle and Control reattach it. Chromium background throttling is enabled for the external view only. The media renderer and audio policy are unchanged. Actual timer throttling, GPU use and session retention require native validation. With STAGEBORN_WEB_DIAGNOSTICS=1, lifecycle events log Electron process CPU/memory snapshots and GPU feature status to stdout; no URLs or credentials are logged. These are point-in-time process metrics, not per-view GPU utilization or a benchmark. Compare sustained OS metrics in World, Battle and Control after warm-up.

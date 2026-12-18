@@ -18,11 +18,11 @@ function fixture(fail=false){
   class Popup extends EventEmitter{constructor(){super();this.contentView={addChildView:v=>{this.view=v;},removeChildView:v=>{if(this.view===v)this.view=null;}};popups.push(this);}isDestroyed(){return !!this.dead;}getContentSize(){return [800,600];}show(){}focus(){}close(){this.emit('close');this.destroy();}destroy(){this.dead=true;this.emit('closed');}}
   const views=[];
   class View{
-    constructor(){this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.focus=()=>{};wc.capturePage=async()=>({isEmpty:()=>true});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
+    constructor(options){this.options=options;this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.focus=()=>{};wc.capturePage=async()=>({isEmpty:()=>true});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
     setVisible(v){this.visible=v;}setBounds(){}
   }
   const ses=new EventEmitter();ses.setPermissionRequestHandler=()=>{};ses.setPermissionCheckHandler=()=>{};ses.webRequest={onBeforeRequest(){}};
-  const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.contentView={addChildView(){},removeChildView(){}};
+  const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.children=new Set();win.contentView={addChildView(v){win.children.add(v);},removeChildView(v){win.children.delete(v);}};
   return {win,views,popups,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>({isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:1200,height:800})})})};
 }
 test('switching preserves the live page and closes it with its screen',async()=>{
@@ -61,4 +61,19 @@ test('control from World returns to hidden state',async()=>{
   assert.equal((await api.command(win,'status')).mode,'world');
   popups[0].close();assert.equal(views[0].visible,false);
   await api.command(win,'battle','http://localhost:30000');assert.equal(views[0].loads,1);
+});
+
+test('hidden Web Source detaches without reload and enables Chromium throttling',async()=>{
+ const {win,views,api}=fixture();
+ await api.command(win,'battle','http://localhost:30000');
+ assert.equal(views[0].options.webPreferences.backgroundThrottling,true);
+ assert.equal(win.children.has(views[0]),true);
+ await api.command(win,'world');assert.equal(win.children.has(views[0]),false);
+ await api.command(win,'battle','http://localhost:30000');assert.equal(win.children.has(views[0]),true);assert.equal(views[0].loads,1);
+ await api.command(win,'reset');assert.equal(win.children.size,0);
+});
+test('control from World leaves no attached hidden view',async()=>{
+ const {win,views,popups,api}=fixture();
+ await api.command(win,'control','http://localhost:30000');assert.equal(win.children.size,0);
+ popups[0].close();assert.equal(win.children.size,0);assert.equal(views[0].loads,1);
 });
