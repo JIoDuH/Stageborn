@@ -33,31 +33,31 @@ Stageborn — бесплатное приложение с открытым ис
 
 ## Установка
 
-**[Stageborn 1.0.0 — первый публичный релиз](https://github.com/JIoDuH/Stageborn/releases/tag/v1.0.0)**, опубликован 17 декабря 2026 года.
+**Stageborn 1.1.0 — Web Source & Multi-Screen Selection.** Пакеты версии 1.1.0 будут доступны после публикации релиза. До этого доступен [последний опубликованный релиз](https://github.com/JIoDuH/Stageborn/releases/latest).
 
 | Платформа | Скачать |
 | --- | --- |
-| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-Setup-1.0.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-Portable-1.0.0.exe) |
-| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/stageborn_1.0.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-1.0.0-x86_64.AppImage) |
+| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-Setup-1.1.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-Portable-1.1.0.exe) |
+| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/stageborn_1.1.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-1.1.0-x86_64.AppImage) |
 
-[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
+[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
 
 Для готовых пакетов не требуется отдельно устанавливать Node.js, npm, Python или Chromium.
 
 Скачайте подходящий пакет из Releases. На Windows запустите EXE. На Debian установите DEB через графический менеджер пакетов или командой:
 
 ```bash
-sudo apt install ./stageborn_1.0.0_amd64.deb
+sudo apt install ./stageborn_1.1.0_amd64.deb
 ```
 
 Для AppImage предоставьте разрешение на выполнение и запустите файл:
 
 ```bash
-chmod +x Stageborn-1.0.0-x86_64.AppImage
-./Stageborn-1.0.0-x86_64.AppImage
+chmod +x Stageborn-1.1.0-x86_64.AppImage
+./Stageborn-1.1.0-x86_64.AppImage
 ```
 
-AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Установка и запуск проверены на Windows и Linux; не все сочетания версий ОС и форматов пакетов проверены вручную.
+AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Для версии 1.1.0 ведущий разработчик подтвердил запуск на Windows и Linux и отображение версии в Classic и Relic. Не все сочетания версий ОС и форматов пакетов проверены вручную.
 
 ## Быстрый старт
 
