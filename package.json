@@ -99,7 +99,7 @@
     }
   },
   "allowScripts": {
-    "electron@39.8.10": true
+    "electron@45.8.1": true
   },
   "dependencies": {
     "qrcode": "^1.5.4"

@@ -1,4 +1,4 @@
-# 1.0.0 — First Public Release (release candidate)
+# 1.0.0 — First Public Release — 2026-12-17
 
 - Prepare Windows NSIS and portable packages, Debian DEB and AppImage packages.
 - Add cross-platform package build workflow and checksum artifacts.

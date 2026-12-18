@@ -1,0 +1,3 @@
+# Media Recovery — initial scope
+
+IndexedDB media keys are stable identities used by catalog metadata and saved sessions. Restore currently creates a missing placeholder when disk registration fails. Recovery must update the same record, not delete/reimport. Use explicit file selection, reject unsupported or different media kinds and duplicate paths, preserve catalog keys and existing metadata. Commit before changing in-memory state. Existing playback is not automatically restarted. Batch relocation, content hashing and soundboard recovery are out of scope. Test cancellation, invalid selection, duplicate, failed transaction, restart and saved session restoration. Never modify original files.
