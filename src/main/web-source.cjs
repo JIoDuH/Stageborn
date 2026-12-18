@@ -13,6 +13,13 @@ function allowedRequest(value,origin){
     return parseSource(u.href).origin===origin;
   }catch{return false;}
 }
+function normalizeTransition(settings){
+  const requested=settings?.transition;
+  const mode=requested==='mist'?'fog':['fade','shadow','radiance','sunblind','fog','none'].includes(requested)?requested:'fade';
+  const seconds=Number(settings?.duration);
+  const duration=Math.max(500,Math.min(8000,(Number.isFinite(seconds)&&seconds>0?seconds:3)*1000));
+  return {mode,duration};
+}
 function createWebSources({WebContentsView,session,BrowserWindow,getController,diagnostics=()=>{}}){
   const states=new Map(),configured=new Set();
   function report(event,s){
@@ -69,9 +76,8 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   function deadline(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Web Source timeout')),ms);})]).finally(()=>clearTimeout(timer));}
   async function transition(win,settings,apply){
     if(win.isDestroyed())throw Error('Screen closed');
-    if(!settings||settings.transition==='none')return apply();
-    const duration=Math.max(500,Math.min(8000,(Number(settings.duration)||3)*1000));
-    const mode=['fade','shadow','radiance','sunblind','fog'].includes(settings.transition)?settings.transition:'shadow';
+    const {mode,duration}=normalizeTransition(settings);
+    if(mode==='none')return apply();
     let snapshot=null;if(mode==='fade'){try{const source=states.get(win);const wc=source?.visible?source.view.webContents:win.webContents;const image=await deadline(wc.capturePage(),1500);if(!image.isEmpty())snapshot=image.toDataURL();}catch{}}
     const curtain=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
     const wc=curtain.webContents;
@@ -81,16 +87,25 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
     curtain.setBackgroundColor('#00000000');
     const resize=()=>{if(!win.isDestroyed()){const [width,height]=win.getContentSize();curtain.setBounds({x:0,y:0,width,height});}};
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const frames=()=>deadline(wc.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'),3000);
     let attached=false,applied=false;
     try{
       await deadline(wc.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(snapshot?'<body style="margin:0;background:transparent"><img id="veil" style="width:100vw;height:100vh;object-fit:fill" src="'+snapshot+'"></body>':require('./web-transition.cjs'))),5000);
       if(win.isDestroyed())throw Error('Screen closed');
+      if(snapshot)await deadline(wc.executeJavaScript("document.getElementById('veil').decode()"),3000);
       resize();win.on('resize',resize);win.contentView.addChildView(curtain);attached=true;
+      await frames();
       if(!snapshot)await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',0,.5,'+duration/2+')'),duration+2000);
+      // Let the opaque midpoint (or decoded snapshot) reach the compositor.
+      await frames();
       if(win.isDestroyed())throw Error('Screen closed');
       await apply();applied=true;
-      if(snapshot){await deadline(wc.executeJavaScript("document.getElementById('veil').style.transition='opacity "+duration+"ms linear';document.getElementById('veil').style.opacity='0'"),3000);await wait(duration);}
+      // Re-adding an existing Electron child moves it to the top.
+      win.contentView.addChildView(curtain);
+      await frames();
+      if(snapshot){await deadline(wc.executeJavaScript("new Promise(resolve=>{const veil=document.getElementById('veil');veil.style.opacity='1';veil.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>{veil.style.transition='opacity "+duration+"ms linear';veil.style.opacity='0';resolve();}));})"),3000);await wait(duration);}
       else await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',.5,1,'+duration/2+')'),duration+2000);
+      await frames();
     }catch(error){if(win.isDestroyed())throw error;if(!applied)await apply();}
     finally{
       win.removeListener('resize',resize);
@@ -149,4 +164,4 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   }
   return {command,dispose};
 }
-module.exports={parseSource,allowedRequest,createWebSources};
+module.exports={parseSource,allowedRequest,createWebSources,normalizeTransition};

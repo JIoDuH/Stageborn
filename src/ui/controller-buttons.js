@@ -9,8 +9,9 @@
     const playlist = screen ? screen.playlist : [];
     const hasPlaylist = playlist.length > 0;
 
+    playButton.textContent=sendLabel();
     playButton.disabled =
-      chosen.length!==1 || !visualConnected || !selectedFile || selectedFile.missing || isAudio(selectedFile);
+      chosen.length!==1 || !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
     clearScreenButton.disabled = !visualConnected;
 

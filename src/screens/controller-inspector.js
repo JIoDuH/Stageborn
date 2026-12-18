@@ -117,6 +117,8 @@
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
   function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||'Нет визуального материала';}
   function renderScreens() {
+    for(const id of selectedScreenIds)if(!screens.has(id)||screens.get(id).window?.closed)selectedScreenIds.delete(id);
+    if(!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
     const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();renderEffects();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
     const isController=activeScreenId==='controller';
@@ -145,12 +147,13 @@
 
       const active = screenId === activeScreenId;
       card.classList.toggle('active', active);
+      card.classList.toggle('multiSelected',selectedScreenIds.has(screenId)&&!active);
       card.classList.toggle('connected', screen.ready);
 
       const selectButton = document.createElement('button');
       selectButton.type = 'button';
       selectButton.className = 'screenSelect';
-      selectButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+      selectButton.setAttribute('aria-pressed', String(selectedScreenIds.has(screenId)));
       
       selectButton.title='Выбрать экран';
 
@@ -174,11 +177,11 @@
       selectButton.setAttribute('aria-label', statusText);
       selectButton.append(dot, title);
 
-      selectButton.addEventListener('click', () => {
+      selectButton.addEventListener('click', event => {
         pruneClosedScreens();
         if (!screens.has(screenId)) return;
 
-        selectScreen(screenId);
+        selectScreen(screenId,event);
       });
 
       const actions = document.createElement('div');
@@ -231,16 +234,20 @@
     updateButtons();
   }
 
-  function selectScreen(screenId) {
+  function selectScreen(screenId,event={}) {
     const screen = screens.get(screenId);
     if (!screen) return;
 
-    activeScreenId = screenId;
+    const next=screenSelection([...screens.keys()].filter(id=>id!=='controller'&&!screens.get(id).window?.closed),selectedScreenIds,screenAnchor,screenId,event);
+    selectedScreenIds.clear();for(const id of next.ids)selectedScreenIds.add(id);
+    screenAnchor=next.anchor;activeScreenId=next.active;
     if(screenId!=='controller')inspectorTab='visual';
 
     renderScreens();
     renderPlaylist();
 
+    if(selectedScreenIds.size>1){say('Выбрано экранов: '+selectedScreenIds.size);return;}
+    if(!selectedScreenIds.size&&screenId!=='controller'){say('Экраны не выбраны.');return;}
     if (screen.ready) {
       say(getScreenName(screenId) + ' выбран для отправки.');
     } else {

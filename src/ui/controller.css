@@ -1118,3 +1118,6 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 .webSourceToolbar .webSourceSwitch{grid-column:1/-1;height:44px;background:linear-gradient(var(--burgundy-light),var(--burgundy));color:var(--parchment-light)}
 .webSourceToolbar .webSourceSwitch svg{width:24px;height:24px}
 .webSourceToolbar .webSourceSwitch:hover:not(:disabled){background:var(--burgundy-light)}
+
+.screenCard.multiSelected { outline:2px solid var(--gold); outline-offset:-2px; }
+.screenCard.multiSelected .screenSelect { color:var(--gold-light); }
