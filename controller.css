@@ -1112,9 +1112,9 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 
 /* Persistent Web Source controls, independent of inspector collapse. */
 #webSourceDock{flex:none;margin:4px 0 6px}
-.webSourceToolbar{display:flex;align-items:center;gap:6px}
+.webSourceToolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px}
 .webSourceToolbar .webSourceIcon{display:inline-flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:32px;padding:4px;color:var(--gold-light)}
 .webSourceToolbar .webSourceIcon svg{width:18px;height:18px;flex:none}
-.webSourceToolbar .webSourceSwitch{flex:3 1 0;height:40px;background:linear-gradient(var(--burgundy-light),var(--burgundy));color:var(--parchment-light)}
+.webSourceToolbar .webSourceSwitch{grid-column:1/-1;height:44px;background:linear-gradient(var(--burgundy-light),var(--burgundy));color:var(--parchment-light)}
 .webSourceToolbar .webSourceSwitch svg{width:24px;height:24px}
 .webSourceToolbar .webSourceSwitch:hover:not(:disabled){background:var(--burgundy-light)}
