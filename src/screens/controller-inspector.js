@@ -50,7 +50,7 @@
     }).catch(()=>{});
     const config=iconButton('Web Source: адрес','<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
     const battle=screen.webMode==='battle';
-    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<path d="M2 19 9 7l5 8 3-5 5 9H2z"/><circle cx="17" cy="5" r="2"/>':'<path d="m3 3 5 1 12 12-4 4L4 8 3 3zM14 18l4-4M16 20l3 3M21 3l-5 1-5 5M9 11l-5 5 4 4 5-5M6 14l4 4M8 20l-3 3"/>',true);
+    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<path d="m3 3 5 1 12 12-4 4L4 8 3 3zM14 18l4-4M16 20l3 3M21 3l-5 1-5 5M9 11l-5 5 4 4 5-5M6 14l4 4M8 20l-3 3"/>',true);
     toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     config.disabled=!!screen.webBusy||screen.webMode==='battle';
     config.onclick=async()=>{
