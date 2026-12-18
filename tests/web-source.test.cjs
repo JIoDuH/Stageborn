@@ -14,14 +14,16 @@ test('allow configured origin including websocket',()=>{
 const {EventEmitter}=require('node:events');
 const {createWebSources}=require('../src/main/web-source.cjs');
 function fixture(fail=false){
+  const popups=[];
+  class Popup extends EventEmitter{constructor(){super();this.contentView={addChildView:v=>{this.view=v;},removeChildView:v=>{if(this.view===v)this.view=null;}};popups.push(this);}isDestroyed(){return !!this.dead;}getContentSize(){return [800,600];}show(){}focus(){}close(){this.emit('close');this.destroy();}destroy(){this.dead=true;this.emit('closed');}}
   const views=[];
   class View{
-    constructor(){this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
+    constructor(){this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.focus=()=>{};wc.capturePage=async()=>({isEmpty:()=>true});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
     setVisible(v){this.visible=v;}setBounds(){}
   }
   const ses=new EventEmitter();ses.setPermissionRequestHandler=()=>{};ses.setPermissionCheckHandler=()=>{};ses.webRequest={onBeforeRequest(){}};
   const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.contentView={addChildView(){},removeChildView(){}};
-  return {win,views,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses}})};
+  return {win,views,popups,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>({isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:1200,height:800})})})};
 }
 test('switching preserves the live page and closes it with its screen',async()=>{
   const {win,views,api}=fixture();
@@ -42,4 +44,21 @@ test('renderer crash returns to World',async()=>{
   await api.command(win,'battle','http://localhost:30000');
   views[0].webContents.emit('render-process-gone');
   assert.equal((await api.command(win,'status')).mode,'world');
+});
+
+test('control reuses existing view and restores Battle without reload',async()=>{
+  const {win,views,popups,api}=fixture();
+  await api.command(win,'battle','http://localhost:30000');
+  await api.command(win,'control','http://localhost:30000');
+  assert.equal(popups[0].view,views[0]);assert.equal(views[0].muted,true);
+  await assert.rejects(api.command(win,'world'));
+  popups[0].close();
+  assert.equal(views[0].visible,true);assert.equal(views[0].muted,false);assert.equal(views[0].loads,1);
+});
+test('control from World returns to hidden state',async()=>{
+  const {win,views,popups,api}=fixture();
+  await api.command(win,'control','http://localhost:30000');
+  assert.equal((await api.command(win,'status')).mode,'world');
+  popups[0].close();assert.equal(views[0].visible,false);
+  await api.command(win,'battle','http://localhost:30000');assert.equal(views[0].loads,1);
 });

@@ -7,3 +7,7 @@ Experimental native curtain transitions use the configured duration and black or
 Saved sessions restore the configured URL in World mode. Reconnect explicitly recreates the view using its persistent origin partition. Main-frame load failures hide the external view; renderer crashes dispose it. Controller status synchronization and animated transitions still require validation and further work.
 
 Security review: the curtain uses a separate in-memory partition and generated static markup, not external page content. Origin filtering is not a complete network isolation boundary (for example DNS changes and browser networking outside request interception require further assessment). Test against a trusted Foundry server only. URLs are stored in saved sessions; do not include secret tokens or passwords in them. Persistent browser storage is shared per origin. No runtime security verification has been performed.
+
+## Cinematic transitions and Control
+
+The native overlay now renders the existing shadow, radiance, sunblind and fog algorithms; fade uses an outgoing still image (shadow fallback). None switches immediately. Control temporarily reparents the same live view into a modal child window centered on the controller. Battle retains an in-memory still when capture succeeds; World retains media. Closing or Escape restores the previous mode. Foundry audio is muted while controlling. No credentials are read. Native composition, capture, WebGL retention and timing require real Electron validation; mocked tests do not prove them.

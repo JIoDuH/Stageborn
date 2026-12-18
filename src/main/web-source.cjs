@@ -33,7 +33,7 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController})
     const popup=new BrowserWindow({parent,modal:true,show:false,width,height,x:Math.round(bounds.x+(bounds.width-width)/2),y:Math.round(bounds.y+(bounds.height-height)/2),title:'Stageborn — Web Source Control',autoHideMenuBar:true,backgroundColor:'#17110d',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
     const wc=s.view.webContents;
     let still;
-    if(s.visible){try{const image=await deadline(wc.capturePage(),1500);if(!image.isEmpty()){still=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false}});await deadline(still.webContents.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:black"><img style="width:100vw;height:100vh;object-fit:contain" src="'+image.toDataURL()+'"></body>')),3000);}}catch{if(still&&!still.webContents.isDestroyed())still.webContents.close();still=null;}}
+    if(s.visible){try{const image=await deadline(wc.capturePage(),1500);if(!image.isEmpty()){still=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false}});still.webContents.setWindowOpenHandler(()=>({action:'deny'}));still.webContents.on('will-navigate',e=>e.preventDefault());still.webContents.on('will-redirect',e=>e.preventDefault());await deadline(still.webContents.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:black"><img style="width:100vw;height:100vh;object-fit:contain" src="'+image.toDataURL()+'"></body>')),3000);}}catch{if(still&&!still.webContents.isDestroyed())still.webContents.close();still=null;}}
     if(states.get(win)!==s||win.isDestroyed()||popup.isDestroyed()){if(still&&!still.webContents.isDestroyed())still.webContents.close();if(!popup.isDestroyed())popup.destroy();throw Error('Screen closed');}
     const clearStill=()=>{if(!still)return;win.removeListener('resize',resizeStill);if(!win.isDestroyed())win.contentView.removeChildView(still);if(!still.webContents.isDestroyed())still.webContents.close();still=null;};
     const resizeStill=()=>{if(still&&!win.isDestroyed()){const [width,height]=win.getContentSize();still.setBounds({x:0,y:0,width,height});}};
@@ -80,7 +80,7 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController})
       if(!snapshot)await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',0,.5,'+duration/2+')'),duration+2000);
       if(win.isDestroyed())throw Error('Screen closed');
       await apply();applied=true;
-      if(snapshot){await wc.executeJavaScript("document.getElementById('veil').style.transition='opacity "+duration+"ms linear';document.getElementById('veil').style.opacity='0'");await wait(duration);}
+      if(snapshot){await deadline(wc.executeJavaScript("document.getElementById('veil').style.transition='opacity "+duration+"ms linear';document.getElementById('veil').style.opacity='0'"),3000);await wait(duration);}
       else await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',.5,1,'+duration/2+')'),duration+2000);
     }catch(error){if(win.isDestroyed())throw error;if(!applied)await apply();}
     finally{
@@ -91,6 +91,7 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController})
   }
   async function command(win,action,value,settings){
     if(action==='status')return {mode:states.get(win)?.visible?'battle':'world',control:!!states.get(win)?.control};
+    if(!['world','battle','reset','control'].includes(action))throw Error('Invalid source action');
     if(switching.has(win))throw Error('Source switch in progress');
     switching.add(win);
     try{return await change(win,action,value,settings);}finally{switching.delete(win);}
@@ -98,14 +99,14 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController})
   async function change(win,action,value,settings){
     let s=states.get(win);
     if(s?.control){if(action==='control'){s.control.focus();return;}throw Error('Close Web Source Control first');}
-    if(action==='control'){if(!s||s.failed||s.url!==parseSource(value).href){await change(win,'battle',value);s=states.get(win);if(!s)throw Error('Web Source unavailable');s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}await openControl(win,s);return;}
+    if(action==='control'){if(!s||s.failed||s.url!==parseSource(value).href){await change(win,'prepare',value);s=states.get(win);if(!s)throw Error('Web Source unavailable');s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}await openControl(win,s);return;}
     if(action==='reset'){dispose(win);return;}
     if(action==='status')return {mode:s?.visible?'battle':'world'};
     if(action==='world'){
       if(s?.visible)await transition(win,settings,()=>{if(states.get(win)!==s)return;s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);});
       return;
     }
-    if(action!=='battle')throw Error('Invalid source mode');
+    if(action!=='battle'&&action!=='prepare')throw Error('Invalid source mode');
     const url=parseSource(value);
     if(s&&(s.url!==url.href||s.failed)){dispose(win);s=null;}
     if(!s){
@@ -135,6 +136,7 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController})
     try{await s.loading;}catch{if(states.get(win)===s)dispose(win);throw Error('Web Source failed to load');}
     if(states.get(win)!==s||win.isDestroyed())throw Error('Screen closed');
     if(s.failed){dispose(win);throw Error('Web Source failed to load');}
+    if(action==='prepare')return;
     if(!s.visible)await transition(win,settings,()=>{if(states.get(win)!==s||s.failed)throw Error('Web Source unavailable');s.view.setVisible(true);s.view.webContents.setAudioMuted(false);s.visible=true;});
   }
   return {command,dispose};
