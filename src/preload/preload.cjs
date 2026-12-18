@@ -4,3 +4,5 @@ contextBridge.exposeInMainWorld('stagebornFiles',{register(file){const path=webU
 contextBridge.exposeInMainWorld('stagebornWindow',{action:action=>ipcRenderer.invoke('stageborn-window-action',action)});
 
 contextBridge.exposeInMainWorld('stagebornWebSource',{command:(id,action,url,settings)=>ipcRenderer.invoke('stageborn-web-source',id,action,url,settings)});
+
+contextBridge.exposeInMainWorld('stagebornApp',{version:()=>ipcRenderer.invoke('stageborn-app-version')});
