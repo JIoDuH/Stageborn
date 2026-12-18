@@ -1,11 +1,11 @@
   /* Отправка изображения или видео */
 
   function sendSelected() {
-    if(activeScreenId==='controller')return;
-    const screen = getConnectedActiveScreen();
-    if (!screen) return;
+    pruneClosedScreens();
+    const targets=visualTargets(),ready=readyVisualTargets();
+    if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
-    if (selected < 0 || !files[selected]) return;
+    if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
 
     const file = files[selected];
     if(file.missing)return say("Оригинальный файл недоступен: "+file.name);
@@ -20,15 +20,18 @@
       return;
     }
 
-    screen.visualFile = file;applyProfile(screen,file);renderScreens();
-    sendToScreen(activeScreenId, {
+    for(const id of ready){const screen=screens.get(id);
+    screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
+    sendToScreen(id, {
       type: 'OPEN_FILE',
       file,
       kind: isImage(file) ? 'image' : 'video',
       name: file.name, profile:{frameId:screen.frameId,visualSettings:{...screen.visualSettings}}
     });
 
-    say('Отправлено на ' + getScreenName(activeScreenId) + ': ' + file.name);
+    }
+    renderScreens();
+    say('Отправлено на экраны: '+ready.length+' из '+targets.length+' · '+file.name+(ready.length<targets.length?' (неподключённые пропущены)':''));
   }
 
   /* Выбор файлов */
