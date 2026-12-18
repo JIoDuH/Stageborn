@@ -33,6 +33,7 @@ else {
    controller=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:600,frame:false,autoHideMenuBar:true,icon:path.join(root,'assets/branding/icon.png'),webPreferences:{...prefs,preload:path.join(root,"src/preload/preload.cjs")}});
    ipcMain.handle("stageborn-register-file",(event,file,type)=>{if(event.sender!==controller.webContents||event.senderFrame?.url!==controller.webContents.getURL())throw Error("Unauthorized");return require("../network/network.cjs").register(file,type);});
    const authorize=event=>{if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');};
+   ipcMain.handle('stageborn-app-version',event=>{authorize(event);return app.getVersion();});
    ipcMain.handle('stageborn-web-source',async(event,id,action,url,settings)=>{
      authorize(event);
      if(typeof id!=='string'||!/^screen-\d+$/.test(id))throw Error('Invalid screen');
