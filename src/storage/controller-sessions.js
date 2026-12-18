@@ -24,6 +24,7 @@
     let missing=0;
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
+      webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.visualFile ? key(screen.visualFile) : null,
       playlistMode:screen.playlistMode, tracks:screen.playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;})}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;

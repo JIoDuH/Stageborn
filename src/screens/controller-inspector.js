@@ -35,6 +35,57 @@
     const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=screen.atmosphereStatus||'Выберите атмосферу';if(!editing)panel.append(status);
     return panel;
   }
+  function webSourcePanel(id,screen){
+    const panel=document.createElement('div');panel.className='webSourceToolbar';
+    const iconButton=(label,paths,primary=false)=>{
+      const button=document.createElement('button');
+      button.type='button';button.className='webSourceIcon'+(primary?' primary webSourceSwitch':'');
+      button.title=label;button.setAttribute('aria-label',label);
+      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
+      return button;
+    };
+    if(!screen.webBusy&&screen.ready)window.stagebornWebSource.command(id,'status').then(result=>{
+      if(screens.get(id)!==screen||screen.webBusy||!panel.isConnected)return;
+      if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
+    }).catch(()=>{});
+    const config=iconButton('Web Source: адрес','<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
+    const battle=screen.webMode==='battle';
+    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
+    toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    config.disabled=!!screen.webBusy||screen.webMode==='battle';
+    config.onclick=async()=>{
+      const value=await askDialog('Адрес веб-клиента (HTTP/HTTPS):',screen.webURL||'','Сохранить');
+      if(value===null||screens.get(id)!==screen)return;
+      try{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port==='8765')throw Error();screen.webURL=u.href;renderScreens();}catch{say('Недопустимый адрес Web Source');}
+    };
+    toggle.onclick=async()=>{
+      if(screen.webBusy||screens.get(id)!==screen)return;
+      screen.webBusy=true;renderScreens();
+      const mode=screen.webMode==='battle'?'world':'battle';
+      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
+      catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
+      finally{screen.webBusy=false;renderScreens();}
+    };
+    const retry=iconButton('Переподключить Web Source','<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
+    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    retry.onclick=async()=>{
+      if(screen.webBusy||screens.get(id)!==screen)return;
+      screen.webBusy=true;renderScreens();
+      try{await window.stagebornWebSource.command(id,'reset');await window.stagebornWebSource.command(id,'battle',screen.webURL);screen.webMode='battle';say('Web Source подключён');}
+      catch(e){screen.webMode='world';say('Web Source: '+e.message);}
+      finally{screen.webBusy=false;renderScreens();}
+    };
+    const control=iconButton('Управление Web Source','<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
+    control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    control.onclick=async()=>{
+      if(screen.webBusy||screens.get(id)!==screen)return;
+      screen.webBusy=true;renderScreens();
+      try{await window.stagebornWebSource.command(id,'control',screen.webURL);}
+      catch(e){say('Web Source: '+e.message);}
+      finally{screen.webBusy=false;renderScreens();}
+    };
+    panel.append(toggle,config,retry,control);return panel;
+  }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
   let inspectorCollapsed=false;
@@ -66,7 +117,7 @@
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
   function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||'Нет визуального материала';}
   function renderScreens() {
-    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();document.querySelector("#mixerDock").replaceChildren();renderEffects();
+    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();renderEffects();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
     const isController=activeScreenId==='controller';
     applyInspectorCollapse();
@@ -170,6 +221,7 @@
       if(active){
         const visual=visualPanel(screenId,screen), atmosphere=atmospherePanel(screenId,screen), audio=renderAudioPanel(screenId,screen);
         for(const [el,tab] of [[frameLabel,'visual'],[visual,'visual'],[atmosphere,'atmosphere'],[profileButtons(screenId,screen),'visual'],[profileButtons(screenId,screen),'atmosphere']]){el.dataset.tab=tab;inspector.append(el);}
+        if(!screen.remote&&window.stagebornWebSource){webDock.append(webSourcePanel(screenId,screen));webDock.hidden=false;}
         document.querySelector("#mixerDock").append(audio);visual.open=true; atmosphere.open=true;
         showInspectorTab();
       }
