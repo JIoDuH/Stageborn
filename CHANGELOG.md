@@ -1,3 +1,15 @@
+# 1.1.0 — Web Source & Multi-Screen Selection (release candidate)
+
+- Recover missing media references without replacing library identity.
+- Display trusted local Web Sources, including Foundry VTT player clients, on local screens; switch between World and Battle with cinematic transitions.
+- Control the existing Web Source from the controller; detach inactive views to reduce background rendering.
+- Preserve matching live Web Source clients during session restoration; signing in again after a full restart may be necessary.
+- Select multiple local and network screens with Ctrl/Shift and send visual media using existing controls.
+- Fix transition layering and reduce switching flicker; guard SSE writes during network shutdown.
+- Add regression tests and streamline development builds.
+
+Validation: Linux AppImage functionality reported working by the maintainer; Windows and Debian 12/13 automated checks passed for the feature candidate. Full release packages and platform-specific runtime checks remain pending.
+
 # 1.0.0 — First Public Release — 2026-12-17
 
 - Prepare Windows NSIS and portable packages, Debian DEB and AppImage packages.
