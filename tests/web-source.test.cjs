@@ -96,7 +96,7 @@ test('mist reaches native fog animation in both directions',async()=>{
   await api.command(win,'battle','http://localhost:30000',settings);
   await api.command(win,'world',undefined,settings);
   for(const curtain of views.slice(1)){
-    assert.deepEqual(curtain.scripts,['phase("fog",0,.5,1000)','phase("fog",.5,1,1000)']);
+    assert.deepEqual(curtain.scripts.filter(code=>code.startsWith('phase(')),['phase("fog",0,.5,1000)','phase("fog",.5,1,1000)']);
     assert.equal(curtain.closed,true);
   }
   assert.equal(views.length,3);
@@ -105,7 +105,7 @@ test('mist reaches native fog animation in both directions',async()=>{
 test('missing settings animate with default duration and fade capture fallback',async()=>{
   const {win,views,api}=fixture();
   await api.command(win,'battle','http://localhost:30000');
-  assert.deepEqual(views[1].scripts,['phase("shadow",0,.5,1500)','phase("shadow",.5,1,1500)']);
+  assert.deepEqual(views[1].scripts.filter(code=>code.startsWith('phase(')),['phase("shadow",0,.5,1500)','phase("shadow",.5,1,1500)']);
   assert.equal((await api.command(win,'status')).mode,'battle');
 });
 
@@ -123,5 +123,24 @@ for(const mode of ['shadow','radiance','mist','sunblind','fade'])test('curtain s
  assert.equal(outgoing.layers.at(-1).includes(live),false);
  assert.equal(win.children.size,0);
  assert.equal(incoming.closed,true);assert.equal(outgoing.closed,true);
- if(mode==='fade')for(const curtain of [incoming,outgoing]){assert.match(curtain.scripts[0],/requestAnimationFrame/);assert.match(curtain.scripts[0],/opacity 500ms linear/);}
+ if(mode==='fade')for(const curtain of [incoming,outgoing]){const fade=curtain.scripts.find(code=>code.includes('opacity 500ms linear'));assert.match(fade,/requestAnimationFrame/);assert.match(fade,/opacity 500ms linear/);}
+});
+
+for(const mode of ['fade','shadow','radiance','mist','sunblind'])test('frame barriers surround source swap and cleanup: '+mode,async()=>{
+ const {win,views,api}=fixture(false,mode==='fade');
+ const settings={transition:mode,duration:.5};
+ await api.command(win,'battle','http://localhost:30000',settings);
+ await api.command(win,'world',undefined,settings);
+ const barrier='new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))';
+ for(const curtain of views.slice(1)){
+  const scripts=curtain.scripts;
+  assert.equal(scripts.filter(code=>code===barrier).length,4);
+  assert.equal(scripts.at(-1),barrier);
+  const reveal=scripts.findIndex(code=>mode==='fade'?code.includes('opacity 500ms linear'):code.includes(', .5,1,')||code.includes(',.5,1,'));
+  assert.ok(reveal>0);assert.equal(scripts[reveal-1],barrier);
+  if(mode==='fade')assert.equal(scripts[0],"document.getElementById('veil').decode()");
+  else {const cover=scripts.findIndex(code=>code.includes(',0,.5,'));assert.equal(scripts[cover+1],barrier);}
+  assert.equal(curtain.closed,true);
+ }
+ assert.equal(win.children.size,0);
 });

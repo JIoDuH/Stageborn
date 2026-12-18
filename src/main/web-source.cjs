@@ -87,18 +87,25 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
     curtain.setBackgroundColor('#00000000');
     const resize=()=>{if(!win.isDestroyed()){const [width,height]=win.getContentSize();curtain.setBounds({x:0,y:0,width,height});}};
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const frames=()=>deadline(wc.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))'),3000);
     let attached=false,applied=false;
     try{
       await deadline(wc.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(snapshot?'<body style="margin:0;background:transparent"><img id="veil" style="width:100vw;height:100vh;object-fit:fill" src="'+snapshot+'"></body>':require('./web-transition.cjs'))),5000);
       if(win.isDestroyed())throw Error('Screen closed');
+      if(snapshot)await deadline(wc.executeJavaScript("document.getElementById('veil').decode()"),3000);
       resize();win.on('resize',resize);win.contentView.addChildView(curtain);attached=true;
+      await frames();
       if(!snapshot)await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',0,.5,'+duration/2+')'),duration+2000);
+      // Let the opaque midpoint (or decoded snapshot) reach the compositor.
+      await frames();
       if(win.isDestroyed())throw Error('Screen closed');
       await apply();applied=true;
       // Re-adding an existing Electron child moves it to the top.
       win.contentView.addChildView(curtain);
+      await frames();
       if(snapshot){await deadline(wc.executeJavaScript("new Promise(resolve=>{const veil=document.getElementById('veil');veil.style.opacity='1';veil.style.transition='none';requestAnimationFrame(()=>requestAnimationFrame(()=>{veil.style.transition='opacity "+duration+"ms linear';veil.style.opacity='0';resolve();}));})"),3000);await wait(duration);}
       else await deadline(wc.executeJavaScript('phase('+JSON.stringify(mode==='fade'?'shadow':mode)+',.5,1,'+duration/2+')'),duration+2000);
+      await frames();
     }catch(error){if(win.isDestroyed())throw error;if(!applied)await apply();}
     finally{
       win.removeListener('resize',resize);
