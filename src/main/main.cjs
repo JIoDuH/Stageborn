@@ -1,12 +1,13 @@
 // Copyright (c) 2026 JIoDuH
 // SPDX-License-Identifier: AGPL-3.0-only
-const {app,BrowserWindow,dialog,shell,session,ipcMain}=require('electron');
+const {app,BrowserWindow,dialog,shell,session,ipcMain,WebContentsView}=require('electron');
 const path=require('node:path');
 const {startServer}=require('../network/desktop-server.cjs');
 const root=path.resolve(__dirname,'../..');
 const origin='http://127.0.0.1:8765';
 let controller,server;
 const children=new Set();
+const webSources=require('./web-source.cjs').createWebSources({WebContentsView,session});
 const prefs={nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'};
 function local(url){try{return new URL(url).origin===origin;}catch{return false;}}
 function screenURL(url){try{const u=new URL(url);return u.origin===origin&&u.pathname==='/screen.html'&&/^screen-\d+$/.test(u.searchParams.get('id')||'');}catch{return false;}}
@@ -29,6 +30,13 @@ else {
    controller=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:600,frame:false,autoHideMenuBar:true,icon:path.join(root,'assets/branding/icon.png'),webPreferences:{...prefs,preload:path.join(root,"src/preload/preload.cjs")}});
    ipcMain.handle("stageborn-register-file",(event,file,type)=>{if(event.sender!==controller.webContents||event.senderFrame?.url!==controller.webContents.getURL())throw Error("Unauthorized");return require("../network/network.cjs").register(file,type);});
    const authorize=event=>{if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');};
+   ipcMain.handle('stageborn-web-source',async(event,id,action,url)=>{
+     authorize(event);
+     if(typeof id!=='string'||!/^screen-\d+$/.test(id))throw Error('Invalid screen');
+     const win=[...children].find(w=>!w.isDestroyed()&&screenURL(w.webContents.getURL())&&new URL(w.webContents.getURL()).searchParams.get('id')===id);
+     if(!win)throw Error('Локальный экран недоступен');
+     return webSources.command(win,action,url);
+   });
    ipcMain.handle('stageborn-scan-drop',async(event,roots)=>{authorize(event);return require('../media/drop-import.cjs').scan(roots);});
    ipcMain.handle('stageborn-reveal',(event,file)=>{authorize(event);if(typeof file==='string'&&path.isAbsolute(file))shell.showItemInFolder(file);});
    ipcMain.handle('stageborn-window-action',(event,action)=>{
