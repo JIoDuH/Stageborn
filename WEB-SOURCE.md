@@ -2,6 +2,8 @@
 
 Local Electron screens only. A separate sandboxed WebContentsView overlays the existing media renderer; World hides and mutes it without destroying the page. Same-origin persistent browser storage is shared by screens configured for that origin; live page instances are separate. HTTP(S) and same-origin WebSocket requests only. External assets and cross-origin login are not supported by this initial policy. Stageborn port 8765 is blocked. No preload or privileged IPC in the external view.
 
-Initial switching is immediate. Existing visual transition integration, saved-session URL restoration, failure recovery, and real Foundry WebGL/runtime validation remain outstanding. Not release-ready. Never enter GM credentials on a player display.
+Experimental native curtain transitions use the configured duration and black or white fade; none switches immediately. Existing complex visual effects are not reproduced. Saved-session URL restoration and explicit reconnect are implemented. Real Foundry WebGL/runtime validation remains outstanding. Not release-ready. Never enter GM credentials on a player display.
 
 Saved sessions restore the configured URL in World mode. Reconnect explicitly recreates the view using its persistent origin partition. Main-frame load failures hide the external view; renderer crashes dispose it. Controller status synchronization and animated transitions still require validation and further work.
+
+Security review: the curtain uses a separate in-memory partition and generated static markup, not external page content. Origin filtering is not a complete network isolation boundary (for example DNS changes and browser networking outside request interception require further assessment). Test against a trusted Foundry server only. URLs are stored in saved sessions; do not include secret tokens or passwords in them. Persistent browser storage is shared per origin. No runtime security verification has been performed.

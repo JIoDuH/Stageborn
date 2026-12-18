@@ -28,8 +28,11 @@ function createWebSources({WebContentsView,session}){
     if(!settings||settings.transition==='none'||win.isDestroyed())return apply();
     const duration=Math.max(500,Math.min(8000,(Number(settings.duration)||3)*1000));
     const color=['radiance','sunblind'].includes(settings.transition)?'#fff':'#000';
-    const curtain=new WebContentsView({webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
+    const curtain=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
     const wc=curtain.webContents;
+    wc.setWindowOpenHandler(()=>({action:'deny'}));
+    wc.on('will-navigate',e=>e.preventDefault());
+    wc.on('will-redirect',e=>e.preventDefault());
     curtain.setBackgroundColor('#00000000');
     const resize=()=>{if(!win.isDestroyed()){const [width,height]=win.getContentSize();curtain.setBounds({x:0,y:0,width,height});}};
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
