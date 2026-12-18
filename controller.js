@@ -342,7 +342,16 @@
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    panel.append(config,toggle);return panel;
+    const retry=document.createElement('button');retry.textContent='Переподключить Web Source';
+    retry.disabled=!screen.webURL||!!screen.webBusy;
+    retry.onclick=async()=>{
+      if(screen.webBusy||screens.get(id)!==screen)return;
+      screen.webBusy=true;renderScreens();
+      try{await window.stagebornWebSource.command(id,'reset');await window.stagebornWebSource.command(id,'battle',screen.webURL);screen.webMode='battle';say('Web Source подключён');}
+      catch(e){screen.webMode='world';say('Web Source: '+e.message);}
+      finally{screen.webBusy=false;renderScreens();}
+    };
+    panel.append(config,toggle,retry);return panel;
   }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';

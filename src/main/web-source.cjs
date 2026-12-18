@@ -25,13 +25,15 @@ function createWebSources({WebContentsView,session}){
   }
   async function command(win,action,value){
     let s=states.get(win);
+    if(action==='reset'){dispose(win);return;}
+    if(action==='status')return {mode:s?.visible?'battle':'world'};
     if(action==='world'){
       if(s){s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}
       return;
     }
     if(action!=='battle')throw Error('Invalid source mode');
     const url=parseSource(value);
-    if(s&&s.url!==url.href){dispose(win);s=null;}
+    if(s&&(s.url!==url.href||s.failed)){dispose(win);s=null;}
     if(!s){
       const ses=session.fromPartition('persist:stageborn-web-'+Buffer.from(url.origin).toString('hex'));
       if(!configured.has(ses)){
@@ -43,6 +45,8 @@ function createWebSources({WebContentsView,session}){
       }
       const view=new WebContentsView({webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false}});
       const wc=view.webContents;
+      wc.on('render-process-gone',()=>{if(states.get(win)?.view===view)dispose(win);});
+      wc.on('did-fail-load',(_event,code,_description,_url,isMainFrame)=>{if(isMainFrame&&code!==-3&&states.get(win)?.view===view){const failed=states.get(win);failed.visible=false;view.setVisible(false);wc.setAudioMuted(true);failed.failed=true;}});
       wc.setWindowOpenHandler(()=>({action:'deny'}));
       for(const event of ['will-navigate','will-redirect','will-frame-navigate'])wc.on(event,(e,target)=>{if(!allowedRequest(typeof target==='string'?target:target?.url||e.url,url.origin))e.preventDefault();});
       view.setVisible(false);wc.setAudioMuted(true);
@@ -57,6 +61,7 @@ function createWebSources({WebContentsView,session}){
     s.visible=true;
     try{await s.loading;}catch{if(states.get(win)===s)dispose(win);throw Error('Web Source failed to load');}
     if(states.get(win)!==s||win.isDestroyed())throw Error('Screen closed');
+    if(s.failed){dispose(win);throw Error('Web Source failed to load');}
     if(s.visible){s.view.setVisible(true);s.view.webContents.setAudioMuted(false);}
   }
   return {command,dispose};
