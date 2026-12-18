@@ -190,8 +190,9 @@
     const playlist = screen ? screen.playlist : [];
     const hasPlaylist = playlist.length > 0;
 
+    playButton.textContent=sendLabel();
     playButton.disabled =
-      chosen.length!==1 || !visualConnected || !selectedFile || selectedFile.missing || isAudio(selectedFile);
+      chosen.length!==1 || !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
     clearScreenButton.disabled = !visualConnected;
 
@@ -405,6 +406,8 @@
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
   function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||'Нет визуального материала';}
   function renderScreens() {
+    for(const id of selectedScreenIds)if(!screens.has(id)||screens.get(id).window?.closed)selectedScreenIds.delete(id);
+    if(!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
     const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();renderEffects();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
     const isController=activeScreenId==='controller';
@@ -433,12 +436,13 @@
 
       const active = screenId === activeScreenId;
       card.classList.toggle('active', active);
+      card.classList.toggle('multiSelected',selectedScreenIds.has(screenId)&&!active);
       card.classList.toggle('connected', screen.ready);
 
       const selectButton = document.createElement('button');
       selectButton.type = 'button';
       selectButton.className = 'screenSelect';
-      selectButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+      selectButton.setAttribute('aria-pressed', String(selectedScreenIds.has(screenId)));
       
       selectButton.title='Выбрать экран';
 
@@ -462,11 +466,11 @@
       selectButton.setAttribute('aria-label', statusText);
       selectButton.append(dot, title);
 
-      selectButton.addEventListener('click', () => {
+      selectButton.addEventListener('click', event => {
         pruneClosedScreens();
         if (!screens.has(screenId)) return;
 
-        selectScreen(screenId);
+        selectScreen(screenId,event);
       });
 
       const actions = document.createElement('div');
@@ -519,16 +523,20 @@
     updateButtons();
   }
 
-  function selectScreen(screenId) {
+  function selectScreen(screenId,event={}) {
     const screen = screens.get(screenId);
     if (!screen) return;
 
-    activeScreenId = screenId;
+    const next=screenSelection([...screens.keys()].filter(id=>id!=='controller'&&!screens.get(id).window?.closed),selectedScreenIds,screenAnchor,screenId,event);
+    selectedScreenIds.clear();for(const id of next.ids)selectedScreenIds.add(id);
+    screenAnchor=next.anchor;activeScreenId=next.active;
     if(screenId!=='controller')inspectorTab='visual';
 
     renderScreens();
     renderPlaylist();
 
+    if(selectedScreenIds.size>1){say('Выбрано экранов: '+selectedScreenIds.size);return;}
+    if(!selectedScreenIds.size&&screenId!=='controller'){say('Экраны не выбраны.');return;}
     if (screen.ready) {
       say(getScreenName(screenId) + ' выбран для отправки.');
     } else {
@@ -858,6 +866,19 @@
     say('Плейлист очищен.');
   }
 
+  const selectedScreenIds=new Set();let screenAnchor=null;
+  function screenSelection(order,current,anchor,id,event={}){
+    const ids=new Set([...current].filter(x=>order.includes(x)));
+    if(id==='controller')return {ids:new Set(),anchor:null,active:'controller'};
+    if(!order.includes(id))return {ids,anchor,active:[...ids].at(-1)||'controller'};
+    if(event.shiftKey){const a=order.indexOf(anchor),b=order.indexOf(id);if(!event.ctrlKey)ids.clear();for(const x of a<0?[id]:order.slice(Math.min(a,b),Math.max(a,b)+1))ids.add(x);if(a<0)anchor=id;}
+    else if(event.ctrlKey){if(ids.has(id))ids.delete(id);else ids.add(id);anchor=id;}
+    else{ids.clear();ids.add(id);anchor=id;}
+    return {ids,anchor,active:ids.has(id)?id:[...ids].at(-1)||'controller'};
+  }
+  function visualTargets(){return [...selectedScreenIds].filter(id=>id!=='controller'&&screens.has(id)&&!screens.get(id).window?.closed);}
+  function sendLabel(){return visualTargets().length>1?'Отправить на выбранные экраны':'Отправить на экран';}
+  function readyVisualTargets(){return visualTargets().filter(id=>screens.get(id).ready);}
   /* Выбранный экран */
 
   function getConnectedActiveScreen() {
@@ -1004,7 +1025,7 @@
     if(isImage(file)){media.alt=file.name;media.onload=()=>details(media.naturalWidth+' × '+media.naturalHeight);media.onclick=()=>media.classList.toggle('zoomed');}
     else{media.controls=true;media.preload='metadata';media.volume=0.5;media.onloadedmetadata=()=>{const t=Number.isFinite(media.duration)?Math.floor(media.duration):null;details(...(isVideo(file)?[media.videoWidth+' × '+media.videoHeight]:[]),...(t===null?[]:[Math.floor(t/60)+':'+String(t%60).padStart(2,'0')]));};}
     media.onerror=()=>{details('Не удалось открыть материал: формат или кодек не поддерживается, либо файл недоступен');};
-    if(!isAudio(file)){const send=document.createElement('button');send.textContent='Отправить на экран';send.disabled=!getConnectedActiveScreen()||activeScreenId==='controller';send.onclick=()=>{selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();d.close();sendSelected();};tools.append(send);}
+    if(!isAudio(file)){const send=document.createElement('button');send.textContent=sendLabel();send.disabled=!readyVisualTargets().length;send.onclick=()=>{selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();d.close();sendSelected();};tools.append(send);}
     tools.append(close);stage.append(media);d.append(h,stage,info,tools);document.body.append(d);
     d.addEventListener('close',()=>{if(media instanceof HTMLMediaElement){media.pause();media.removeAttribute('src');media.load();}else media.removeAttribute('src');if(owned)URL.revokeObjectURL(url);d.remove();},{once:true});
     d.showModal();media.src=url;
@@ -1014,7 +1035,7 @@
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
   function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent='Оформление: '+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,t] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t,v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append('Рамка',select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [t,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
   function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [t,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t;b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send','Отправить на экран',sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=folderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent='Отмена';b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function materialMenu(file,event){if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=folderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent='Отмена';b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent='Коллекции: '+f.name;form.append(h);const m=metaFor(f);const checks=[];for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(folderPath(folder.id)));form.append(label);}for(const [v,t] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t;form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
@@ -1271,11 +1292,11 @@
   /* Отправка изображения или видео */
 
   function sendSelected() {
-    if(activeScreenId==='controller')return;
-    const screen = getConnectedActiveScreen();
-    if (!screen) return;
+    pruneClosedScreens();
+    const targets=visualTargets(),ready=readyVisualTargets();
+    if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
-    if (selected < 0 || !files[selected]) return;
+    if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
 
     const file = files[selected];
     if(file.missing)return say("Оригинальный файл недоступен: "+file.name);
@@ -1290,15 +1311,18 @@
       return;
     }
 
-    screen.visualFile = file;applyProfile(screen,file);renderScreens();
-    sendToScreen(activeScreenId, {
+    for(const id of ready){const screen=screens.get(id);
+    screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
+    sendToScreen(id, {
       type: 'OPEN_FILE',
       file,
       kind: isImage(file) ? 'image' : 'video',
       name: file.name, profile:{frameId:screen.frameId,visualSettings:{...screen.visualSettings}}
     });
 
-    say('Отправлено на ' + getScreenName(activeScreenId) + ': ' + file.name);
+    }
+    renderScreens();
+    say('Отправлено на экраны: '+ready.length+' из '+targets.length+' · '+file.name+(ready.length<targets.length?' (неподключённые пропущены)':''));
   }
 
   /* Выбор файлов */
@@ -1481,7 +1505,7 @@
     }
     for(const [id,screen] of old){if(opened.includes(id))continue;screen.window?.close();screens.delete(id);}
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=(item.controller?.tracks||[]).map(k=>lookup.get(k)).filter(Boolean).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
-    activeScreenId=opened[item.active]||'controller'; selected=-1;selectedPlaylistIndex=-1;
+    activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
     render();renderScreens();renderPlaylist();
     say('Сессия восстановлена: '+item.name+(missing?' — отсутствует файлов: '+missing:''));
   };
