@@ -17,4 +17,4 @@ Download the relevant platform artifact and checksums using the existing downloa
 
 Local source execution remains optional: npm ci, then npm start. Reuse installed dependencies when unchanged. Do not run stable and development instances against the same profile.
 
-The new workflow requires integration into the default branch before normal manual dispatch. Existing branches must incorporate the workflow change before their PR updates stop triggering native packages.
+This workflow is integrated into main. Older branches may need to incorporate the current workflow. Manual QA guidelines: documentation 0, cosmetic changes 1–2, fixes 1–3, features 3–5, architecture 5–10 scenarios; expand for data loss, security and releases. These are guidelines, not limits.

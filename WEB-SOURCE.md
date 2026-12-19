@@ -2,9 +2,9 @@
 
 Local Electron screens only. A separate sandboxed WebContentsView overlays the existing media renderer; World hides and mutes it without destroying the page. Same-origin persistent browser storage is shared by screens configured for that origin; live page instances are separate. HTTP(S) and same-origin WebSocket requests only. External assets and cross-origin login are not supported by this initial policy. Stageborn port 8765 is blocked. No preload or privileged IPC in the external view.
 
-Experimental native curtain transitions use the configured duration and black or white fade; none switches immediately. Existing complex visual effects are not reproduced. Saved-session URL restoration and explicit reconnect are implemented. Real Foundry WebGL/runtime validation remains outstanding. Not release-ready. Never enter GM credentials on a player display.
+Released in 1.1.0. Native transitions support fade, shadow, radiance, sunblind, mist/fog and none. Saved-session URL restoration and explicit reconnect are implemented. The maintainer reported successful Foundry use on Debian 13; broader runtime and security validation remain open. Never enter GM credentials on a player display.
 
-Saved sessions restore the configured URL in World mode. Reconnect explicitly recreates the view using its persistent origin partition. Main-frame load failures hide the external view; renderer crashes dispose it. Controller status synchronization and animated transitions still require validation and further work.
+Saved sessions restore the configured URL in World mode. Reconnect explicitly recreates the view using its persistent origin partition. Main-frame load failures hide the external view; renderer crashes dispose it. Matching live views are reused during session restoration where possible. A full application restart may require signing in again. Controller status synchronization and failure cases still require broader validation.
 
 Security review: the curtain uses a separate in-memory partition and generated static markup, not external page content. Origin filtering is not a complete network isolation boundary (for example DNS changes and browser networking outside request interception require further assessment). Test against a trusted Foundry server only. URLs are stored in saved sessions; do not include secret tokens or passwords in them. Persistent browser storage is shared per origin. No runtime security verification has been performed.
 
@@ -15,3 +15,7 @@ The native overlay now renders the existing shadow, radiance, sunblind and fog a
 ## Performance experiment
 
 World detaches the hidden external view without closing its page; Battle and Control reattach it. Chromium background throttling is enabled for the external view only. The media renderer and audio policy are unchanged. Actual timer throttling, GPU use and session retention require native validation. With STAGEBORN_WEB_DIAGNOSTICS=1, lifecycle events log Electron process CPU/memory snapshots and GPU feature status to stdout; no URLs or credentials are logged. These are point-in-time process metrics, not per-view GPU utilization or a benchmark. Compare sustained OS metrics in World, Battle and Control after warm-up.
+
+## Release validation
+
+The maintainer reported all six transitions working in both directions before the additional anti-flicker fix, and accepted re-login after a full restart. Final multi-screen testing was reported successful. No comprehensive security or GPU benchmark is claimed.

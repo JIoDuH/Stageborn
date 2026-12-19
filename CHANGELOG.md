@@ -1,4 +1,4 @@
-# 1.1.0 — Web Source & Multi-Screen Selection
+# 1.1.0 — Web Source & Multi-Screen Selection — 2026-12-18
 
 - Recover missing media references without replacing library identity.
 - Display trusted local Web Sources, including Foundry VTT player clients, on local screens; switch between World and Battle with cinematic transitions.
@@ -9,7 +9,7 @@
 - Display the application version dynamically through Electron.
 - Add regression tests and streamline development builds.
 
-Validation: Windows and Debian 12/13 automated checks passed (CI run 50314546670). Full Windows and Linux packages and checksum generation succeeded (Native packages run 50314832781, commit b2117e1). The maintainer reported 4/4 final smoke checks passed: Linux launch, Classic and Relic version display, and Windows launch. Not every OS/package combination was manually tested. Publication and independent binary checksum verification remain pending.
+Validation: Windows and Debian 12/13 automated checks passed (CI run 50314546670). Full Windows and Linux packages and checksum generation succeeded (Native packages run 50314832781, commit b2117e1). The maintainer reported 4/4 final smoke checks passed: Linux launch, Classic and Relic version display, and Windows launch. Not every OS/package combination was manually tested. Published on 2026-12-18. All four binary SHA-256 checks passed; production npm audit reported zero findings. Tag-triggered workflow 50334250093 passed all five jobs and preserved the original release assets. This is not a full security or platform validation.
 
 # 1.0.0 — First Public Release — 2026-12-17
 
