@@ -33,7 +33,7 @@ Stageborn — бесплатное приложение с открытым ис
 
 ## Установка
 
-**Stageborn 1.1.0 — Web Source & Multi-Screen Selection.** Пакеты версии 1.1.0 будут доступны после публикации релиза. До этого доступен [последний опубликованный релиз](https://github.com/JIoDuH/Stageborn/releases/latest).
+**Stageborn 1.1.0 — Web Source & Multi-Screen Selection.** Стабильный релиз опубликован 18 декабря 2026 года. [Последний опубликованный релиз](https://github.com/JIoDuH/Stageborn/releases/latest).
 
 | Платформа | Скачать |
 | --- | --- |
@@ -80,6 +80,16 @@ Web Source предназначен для доверенных HTTP(S)-исто
 
 Stageborn не является VTT: он дополняет игровой стол атмосферой, а не заменяет игровые правила или виртуальную карту.
 
+## План развития
+
+Следующий приоритет — Internationalization & Reliability Update: английский и русский интерфейс, единые настройки и улучшения надёжности. Сейчас интерфейс преимущественно русскоязычный.
+
+Далее: Battlemap Engine для физических игровых столов, Scene Director, распространение в каталогах Linux, модульная архитектура, Atmosphere Engine, Cinematic Engine, Chromecast Engine, Player Companion и Stageborn Workshop. Это планы, а не доступные функции или обещания сроков. [Полная дорожная карта](ROADMAP.md).
+
+## Сообщество
+
+[Техно-Анархизм — ВКонтакте](https://vk.ru/techno_anarchism) · [Boosty](https://boosty.to/jioduh) · [Обратная связь](https://github.com/JIoDuH/Stageborn/issues)
+
 ## Разработка
 
 Для запуска из исходников нужны Node.js 22 и npm; на Linux также bash и unzip.
@@ -93,7 +103,7 @@ npm start
 
 Проверки: `npm run build:renderers` и `npm test`. Сборка пакетов: `npm run dist:win` или `npm run dist:linux` на соответствующей платформе.
 
-[Архитектура](ARCHITECTURE.md) · [Дорожная карта](ROADMAP.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md) · [Windows 10](WINDOWS-10.md)
+[Архитектура](ARCHITECTURE.md) · [Дорожная карта](ROADMAP.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md) · [Windows 10](WINDOWS-10.md) · [Compatibility](COMPATIBILITY.md) · [Development workflow](DEVELOPMENT-WORKFLOW.md)
 
 ## Автор и лицензия
 
