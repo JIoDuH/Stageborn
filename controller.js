@@ -157,8 +157,38 @@
 
   /* Отправка команды экрану */
 
+  function sendRemoteCommand(remote, message) {
+    const network = window.stagebornNetwork;
+    const direct = !(message.file instanceof Blob) &&
+      ['SET_VISUAL', 'SET_FRAME', 'SET_AUDIO_OUTPUT'].includes(message.type);
+
+    if (direct) {
+      network.request(network.endpoint('/network/send', remote.token), message)
+        .catch(error => say(error.message));
+      return;
+    }
+
+    remote.queue = remote.queue.catch(() => {}).then(async () =>
+      network.request(
+        network.endpoint('/network/send', remote.token),
+        await network.encode(message, remote.token)
+      )
+    ).catch(error => say(error.message));
+  }
+
   function sendToScreen(screenId, message) {
-    if(screenId==='controller') localAudio(message); else if(screens.get(screenId)?.remote){const r=screens.get(screenId).remote;if(!(message.file instanceof Blob)&&["SET_VISUAL","SET_FRAME","SET_AUDIO_OUTPUT"].includes(message.type)){window.stagebornNetwork.request(window.stagebornNetwork.endpoint("/network/send",r.token),message).catch(e=>say(e.message));return;}r.queue=r.queue.catch(()=>{}).then(async()=>window.stagebornNetwork.request(window.stagebornNetwork.endpoint('/network/send',r.token),await window.stagebornNetwork.encode(message,r.token))).catch(e=>say(e.message));} else channel.postMessage({ ...message, screenId });
+    if (screenId === 'controller') {
+      localAudio(message);
+      return;
+    }
+
+    const remote = screens.get(screenId)?.remote;
+    if (remote) {
+      sendRemoteCommand(remote, message);
+      return;
+    }
+
+    channel.postMessage({ ...message, screenId });
   }
 
   /* Учёт закрытых окон экранов */
