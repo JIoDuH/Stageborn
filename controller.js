@@ -1340,12 +1340,16 @@
   async function addFiles(added, folderImport=false, dropTarget=collectionId, scanned=null) {
     if (!added.length && !scanned?.folders.length) return say('Поддерживаемые файлы не выбраны.');
     if(!libraryReady || pendingWrites)return say('Дождись завершения операции с медиатекой.');
-    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const paths=new Set(files.map(f=>f.path).filter(Boolean));
+    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const existingByPath = new Map();
+    for (const file of files) {
+      if (file.path && !existingByPath.has(file.path)) existingByPath.set(file.path, file);
+    }
+    const paths = new Set(existingByPath.keys());
     pendingWrites++;
     const base=catalog.folders.some(f=>f.id===dropTarget)?dropTarget:null;
     const makePath=parts=>parts.reduce((parent,part)=>ensureFolder(part,parent),base);
     for(const parts of scanned?.folders||[])makePath(parts);
-    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=files.find(f=>f.path===ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
+    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=existingByPath.get(ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
     if(!persistent.length){saveCatalog();render();return say('Импорт завершён. Новых файлов: 0 · Пропущено: '+skipped);}
     return changeLibrary(store => persistent.map(file => store.add(mediaRecord(file))), requests => {
       persistent.forEach((file, i) => {fileKeys.set(file, requests[i].result);const target=importedFolders.get(file.path);catalog.meta[keyFor(file)]={folders:target||[],tags:[],favorite:false};});saveCatalog();
