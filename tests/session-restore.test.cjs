@@ -18,7 +18,7 @@ function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0}={}) {
     say:m=>notices.push(m), libraryReady:true,pendingWrites:0,screens,files:[file],fileKeys:new Map([[file,'track']]),
     askDialog:async()=>confirm,window:{},URL,visualDefaults:{},nextTrackId:1,activeScreenId:'old',
     openScreen(saved){opens++;if(opens===failOpenAt)return null;const id='new'+opens;screens.set(id,{...saved,window:{close:()=>closed.push(id)}});return id;},
-    sendToScreen:(id,m)=>messages.push([id,m.type]),sendAudioSettings(){},visualSettings(){},
+    sendToScreen:(id,m)=>messages.push([id,m.type]),sendAudioSettings(){},visualSettings(){},handleMessage(){},
     musicId:'controller',selectedScreenIds:new Set(),screenAnchor:null,selected:0,selectedPlaylistIndex:0,
     render(){},renderScreens(){},renderPlaylist(){}
   });
@@ -59,4 +59,15 @@ test('successful restore replaces old windows and resolves saved media keys',asy
   assert.equal(h.screens.get('new1').tracks[0],h.file);
   assert.equal(h.controller.playlist[0].file,h.file);assert.equal(h.controller.playing,false);
 });
-test.todo('failed restore preserves reused network screen state');
+test('failed restore preserves reused network screen state',async()=>{
+  const saved={...item,screens:[{...item.screens[0],type:'network',token:'remote-token'},item.screens[1]]};
+  const h=setup({stored:JSON.stringify([saved]),failOpenAt:1});
+  Object.assign(h.old,{remote:{token:'remote-token'},name:'Existing',playing:true,paused:false,frameId:'original'});
+  const before={...h.old};
+  await load(h);
+  assert.deepEqual(h.old,before);
+  assert.equal(h.screens.get('old'),h.old);
+  assert.equal(h.messages.length,0);
+  assert.equal(h.closed.length,0);
+  assert.match(h.notices.at(-1),/Восстановление отменено/);
+});
