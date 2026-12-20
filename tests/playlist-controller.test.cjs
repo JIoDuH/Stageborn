@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const read = name => fs.readFileSync(path.join(__dirname, '../src/audio', name), 'utf8');
 const source = read('playlist-state.js') + '\n' + read('controller-playlist.js');
-function setup({ ready = true, missing = false, empty = false } = {}) {
+function setup({ ready = true, missing = false, empty = false, confirm = true } = {}) {
   const track = { id: 1, name: 'test.wav', file: { missing } };
   const screen = { ready, playlist: empty ? [] : [track], playlistMode: 'sequence',
     currentTrackId: null, shuffleBag: [], playing: false, paused: false };
@@ -16,9 +16,10 @@ function setup({ ready = true, missing = false, empty = false } = {}) {
     selectedPlaylistIndex: 0, getScreenName: () => 'Controller',
     sendToScreen: (id, message) => messages.push({ id, ...message }),
     say: message => notices.push(message),
+    askDialog: async () => confirm,
     document: { querySelector: () => ({ replaceChildren() {} }) }
   });
-  const api = vm.runInContext(source + '\nrenderPlaylist = () => {}; renderMusicTargets = () => {};\n;({startPlaylist, playNextTrack, pausePlaylist, resumePlaylist, stopPlaylist})', context);
+  const api = vm.runInContext(source + '\nrenderPlaylist = () => {}; renderMusicTargets = () => {};\n;({startPlaylist, playNextTrack, pausePlaylist, resumePlaylist, stopPlaylist, clearPlaylist})', context);
   return { api, screen, messages, notices };
 }
 
@@ -71,4 +72,40 @@ test('starting a playlist with a missing original must not overwrite the error w
   assert.equal(screen.currentTrackId, null);
   assert.equal(notices.length, 1);
   assert.match(notices[0], /недоступен/);
+});
+
+test('single mode completion resets playback without starting another track', () => {
+  const { api, screen, messages } = setup();
+  screen.playlistMode = 'single';
+  api.startPlaylist();
+  api.playNextTrack('controller');
+  assert.equal(screen.playing, false);
+  assert.equal(screen.paused, false);
+  assert.equal(screen.currentTrackId, null);
+  assert.deepEqual(messages.map(m => m.type), ['PLAY_AUDIO']);
+});
+
+test('confirmed clear resets playback, playlist and shuffle queue', async () => {
+  const { api, screen, messages } = setup();
+  api.startPlaylist();
+  screen.shuffleBag = [1];
+  await api.clearPlaylist();
+  assert.equal(screen.playlist.length, 0);
+  assert.equal(screen.shuffleBag.length, 0);
+  assert.equal(screen.currentTrackId, null);
+  assert.equal(screen.playing, false);
+  assert.equal(screen.paused, false);
+  assert.deepEqual(messages.map(m => m.type), ['PLAY_AUDIO', 'STOP_AUDIO']);
+});
+
+test('cancelled clear preserves playback and playlist', async () => {
+  const { api, screen, messages } = setup({ confirm: false });
+  api.startPlaylist();
+  screen.shuffleBag = [1];
+  await api.clearPlaylist();
+  assert.equal(screen.playlist.length, 1);
+  assert.equal(screen.shuffleBag.length, 1);
+  assert.equal(screen.currentTrackId, 1);
+  assert.equal(screen.playing, true);
+  assert.deepEqual(messages.map(m => m.type), ['PLAY_AUDIO']);
 });
