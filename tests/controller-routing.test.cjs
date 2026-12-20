@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/screens/controller-routing.js'), 'utf8');
-function setup() {
+function setup({ failType = null } = {}) {
   const calls = [], notices = [];
   const remote = { token: 'token', queue: Promise.resolve() };
   const ctx = vm.createContext({
@@ -16,7 +16,7 @@ function setup() {
     window: { stagebornNetwork: {
       endpoint: (route, token) => route + '/' + token,
       encode: async message => { calls.push(['encode', message.type]); return message; },
-      request: async (url, message) => { calls.push(['request', url, message.type]); }
+      request: async (url, message) => { calls.push(['request', url, message.type]); if (message.type === failType) throw new Error('network failure'); }
     } }
   });
   vm.runInContext(source, ctx);
@@ -51,4 +51,35 @@ test('remote media commands are encoded and delivered in queue order', async () 
     ['encode', 'STOP_AUDIO'], ['request', '/network/send/token', 'STOP_AUDIO']
   ]);
   assert.equal(h.notices.length, 0);
+});
+
+test('failed remote command reports error and does not block the next command', async () => {
+  const h = setup({ failType: 'PLAY_AUDIO' });
+  h.send('remote', { type: 'PLAY_AUDIO' });
+  h.send('remote', { type: 'STOP_AUDIO' });
+  await h.remote.queue;
+  assert.deepEqual(h.notices, ['network failure']);
+  assert.deepEqual(h.calls, [
+    ['encode', 'PLAY_AUDIO'], ['request', '/network/send/token', 'PLAY_AUDIO'],
+    ['encode', 'STOP_AUDIO'], ['request', '/network/send/token', 'STOP_AUDIO']
+  ]);
+});
+
+test('remote visual with a Blob uses the media queue', async () => {
+  const h = setup();
+  h.send('remote', { type: 'SET_VISUAL', file: new Blob(['image']) });
+  await h.remote.queue;
+  assert.deepEqual(h.calls, [
+    ['encode', 'SET_VISUAL'], ['request', '/network/send/token', 'SET_VISUAL']
+  ]);
+});
+
+test('previously rejected queue recovers before sending next command', async () => {
+  const h = setup();
+  h.remote.queue = Promise.reject(new Error('previous failure'));
+  h.send('remote', { type: 'STOP_AUDIO' });
+  await h.remote.queue;
+  assert.deepEqual(h.calls, [
+    ['encode', 'STOP_AUDIO'], ['request', '/network/send/token', 'STOP_AUDIO']
+  ]);
 });
