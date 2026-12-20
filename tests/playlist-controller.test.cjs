@@ -63,4 +63,12 @@ test('pause resume and stop issue commands in order', () => {
   assert.equal(screen.currentTrackId, null);
   assert.deepEqual(messages.map(m => m.type), ['PLAY_AUDIO', 'PAUSE_AUDIO', 'RESUME_AUDIO', 'STOP_AUDIO']);
 });
-test.todo('starting a playlist with a missing original must not overwrite the error with a success notice');
+test('starting a playlist with a missing original must not overwrite the error with a success notice', () => {
+  const { api, messages, screen, notices } = setup({ missing: true });
+  api.startPlaylist();
+  assert.deepEqual(messages.map(m => m.type), ['STOP_AUDIO']);
+  assert.equal(screen.playing, false);
+  assert.equal(screen.currentTrackId, null);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0], /недоступен/);
+});
