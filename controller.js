@@ -756,7 +756,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
   }
 
   function pausePlaylist() {
