@@ -1014,11 +1014,28 @@
   function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();syncSelection();updateButtons();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
   const naturalOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-  function collectionDeletion(id,mode){
-    const ids=new Set([id]);
-    if(mode!=='single'){let n;do{n=ids.size;for(const f of catalog.folders)if(ids.has(f.parent))ids.add(f.id);}while(n!==ids.size);}
-    const removed=mode==='all'?files.filter(f=>{const m=metaFor(f);return m.folders.some(x=>ids.has(x))&&m.folders.every(x=>ids.has(x));}):[];
-    return {ids,removed};
+  function collectionDeletion(id, mode) {
+    const ids = new Set([id]);
+    if (mode !== 'single') {
+      const children = new Map();
+      for (const folder of catalog.folders) {
+        if (!children.has(folder.parent)) children.set(folder.parent, []);
+        children.get(folder.parent).push(folder.id);
+      }
+      const pending = [id];
+      while (pending.length) {
+        for (const child of children.get(pending.pop()) || []) {
+          if (ids.has(child)) continue;
+          ids.add(child);
+          pending.push(child);
+        }
+      }
+    }
+    const removed = mode === 'all' ? files.filter(file => {
+      const folders = metaFor(file).folders;
+      return folders.some(id => ids.has(id)) && folders.every(id => ids.has(id));
+    }) : [];
+    return { ids, removed };
   }
   function deleteCollection(id){
     const folder=catalog.folders.find(f=>f.id===id);if(!folder)return;
