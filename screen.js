@@ -417,7 +417,9 @@ async function tickAmbient(){
 }
 function playThunder(){if(!thunderAudio||atmosphereMode!=='storm'||!visualSettings.atmosphereSound)return;const audio=thunderAudio;audio.pause();audio.src=`assets/audio/thunder-${Math.floor(Math.random()*3)}.ogg`;startAtmosphereAudio(audio);}
 window.addEventListener('pointerdown',()=>{if(ambientAudio?.paused&&visualSettings.atmosphereSound)startAtmosphereAudio(ambientAudio);});
-function stopAtmosphere(){clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
+let atmosphereWorker=null;
+function stopAtmosphere(){
+  atmosphereWorker?.terminate();atmosphereWorker=null;clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
 function syncAtmosphere(){
   const mode=visualSettings.atmosphere;
   if(!currentMedia||!['rain','storm','snow','fog','fireflies','embers','leaves','magic'].includes(mode)||Number(visualSettings.atmosphereIntensity)<=0){stopAtmosphere();atmosphereStatus('Ожидание изображения или активной атмосферы');return;}
@@ -490,10 +492,8 @@ function syncAtmosphere(){
   const fc=fogField.getContext('2d'), fw=fogField.width,fh=fogField.height;
   const fogImage=fc.createImageData(fw,fh);let fogTime=0,fogLast=-1;
   const grids=Array.from({length:3},()=>Array.from({length:4},()=>Float32Array.from({length:256},()=>Math.random())));
+  function computeFog(data,fw,fh,grids,fogTime){
   function fogNoise(g,x,y){const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const x0=ix&15,x1=(ix+1)&15,y0=(iy&15)*16,y1=((iy+1)&15)*16;return (g[y0+x0]*(1-a)+g[y0+x1]*a)*(1-b)+(g[y1+x0]*(1-a)+g[y1+x1]*a)*b;}
-  function drawFog(dt,speed,intensity){
-    fogTime+=dt*speed;
-    if(fogTime-fogLast>=.065||fogLast<0){fogLast=fogTime;const data=fogImage.data;
       for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){
         const u=x/fw,v=y/fh;let opacity=0;
         for(let l=0;l<3;l++){
@@ -504,7 +504,27 @@ function syncAtmosphere(){
           const a=Math.max(0,Math.min(.72,(f-.22)*1.45))*height*[.66,.72,.85][l];opacity=1-(1-opacity)*(1-a);
         }
         const i=(y*fw+x)*4;data[i]=205;data[i+1]=215;data[i+2]=224;data[i+3]=Math.round(255*opacity);
-      }fc.putImageData(fogImage,0,0);
+      }
+}
+
+  let fogWorker=null,fogBusy=false;
+  if(mode==='fog'&&typeof Worker==='function'){
+    let url;
+    try{
+      url=URL.createObjectURL(new Blob([computeFog.toString(), '\\nself.onmessage=({data:m})=>{const data=new Uint8ClampedArray(m.fw*m.fh*4);computeFog(data,m.fw,m.fh,m.grids,m.time);self.postMessage(data,[data.buffer]);};'],{type:'text/javascript'}));
+      fogWorker=new Worker(url);
+      atmosphereWorker=fogWorker;
+      fogWorker.onmessage=({data})=>{fogBusy=false;if(atmosphereCanvas!==c)return;fogImage.data.set(data);fc.putImageData(fogImage,0,0);};
+      fogWorker.onerror=()=>{fogWorker?.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;fogLast=-1;};
+    }catch(e){fogWorker?.terminate();fogWorker=null;console.warn('Fog worker unavailable',e);}
+    finally{if(url)URL.revokeObjectURL(url);}
+  }
+  function drawFog(dt,speed,intensity){
+    fogTime+=dt*speed;
+    if(!fogBusy&&(fogTime-fogLast>=.065||fogLast<0)){
+      fogLast=fogTime;
+      if(fogWorker){fogBusy=true;try{fogWorker.postMessage({fw,fh,grids,time:fogTime});}catch(e){fogWorker.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;}}
+      if(!fogWorker){computeFog(fogImage.data,fw,fh,grids,fogTime);fc.putImageData(fogImage,0,0);}
     }
     ctx.save();ctx.globalAlpha=Math.min(1,intensity*1.5);ctx.imageSmoothingEnabled=true;ctx.drawImage(fogField,0,0,W,H);ctx.restore();
   }
