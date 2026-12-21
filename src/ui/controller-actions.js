@@ -40,7 +40,8 @@
 
   document.querySelector('#remove').addEventListener('click', () => {
     const removed=chosenFiles();if(!removed.length)return;
-    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removed.includes(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
+    const removedSet=new Set(removed);
+    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removedSet.has(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
   });
 
   /* Очистить медиатеку */
