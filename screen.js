@@ -470,9 +470,9 @@ function syncAtmosphere(){
       else d.v*=Math.exp(-step*5);
       d.y+=d.v*step;d.x+=Math.sin(d.y*.07+d.phase)*d.v*step*.065;
       d.last+=step;if(d.last>.07&&d.v>3){d.trail.push({x:d.x,y:d.y,age:0});d.last=0;}
-      for(const q of d.trail)q.age+=step;d.trail=d.trail.filter(q=>q.age<(storm?8:4)).slice(-110);
+      const lifetime=storm?8:4;let kept=0;for(const q of d.trail){q.age+=step;if(q.age<lifetime)d.trail[kept++]=q;}d.trail.length=kept;if(kept>110)d.trail.splice(0,kept-110);
       if(d.y>H+12){drops[i]=newDrop();continue;}
-      for(let j=0;j<i;j++){const q=drops[j];if(Math.hypot(q.x-d.x,q.y-d.y)<(q.r+d.r)*.75){q.r=Math.min(storm?10:7,Math.hypot(q.r,d.r));q.v=Math.max(q.v,d.v);drops[i]=newDrop();d=null;break;}}
+      for(let j=0;j<i;j++){const q=drops[j];const dx=q.x-d.x,dy=q.y-d.y,limit=(q.r+d.r)*.75;if(dx*dx+dy*dy<limit*limit){q.r=Math.min(storm?10:7,Math.hypot(q.r,d.r));q.v=Math.max(q.v,d.v);drops[i]=newDrop();d=null;break;}}
       if(!d)continue;
       const r=d.r,x=d.x,y=d.y,stretch=1.05+Math.min(.9,d.v/100),ry=r*stretch;
       ctx.globalAlpha=Math.min(1,d.age)*(.7+.3*intensity);
@@ -490,7 +490,7 @@ function syncAtmosphere(){
   const fc=fogField.getContext('2d'), fw=fogField.width,fh=fogField.height;
   const fogImage=fc.createImageData(fw,fh);let fogTime=0,fogLast=-1;
   const grids=Array.from({length:3},()=>Array.from({length:4},()=>Float32Array.from({length:256},()=>Math.random())));
-  function fogNoise(g,x,y){const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const at=(i,j)=>g[((j&15)*16)+(i&15)];return (at(ix,iy)*(1-a)+at(ix+1,iy)*a)*(1-b)+(at(ix,iy+1)*(1-a)+at(ix+1,iy+1)*a)*b;}
+  function fogNoise(g,x,y){const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const x0=ix&15,x1=(ix+1)&15,y0=(iy&15)*16,y1=((iy+1)&15)*16;return (g[y0+x0]*(1-a)+g[y0+x1]*a)*(1-b)+(g[y1+x0]*(1-a)+g[y1+x1]*a)*b;}
   function drawFog(dt,speed,intensity){
     fogTime+=dt*speed;
     if(fogTime-fogLast>=.065||fogLast<0){fogLast=fogTime;const data=fogImage.data;
