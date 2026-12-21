@@ -1311,11 +1311,23 @@
   window.addEventListener('beforeunload', event => {
     if (pendingWrites) { event.preventDefault(); event.returnValue = ''; }
   });
+  async function restoreFilesBounded(records, restore, concurrency=8) {
+    const restored=new Array(records.length);
+    let next=0;
+    async function worker(){
+      while(next<records.length){
+        const index=next++;
+        restored[index]=await restore(records[index]);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(concurrency,records.length)},worker));
+    return restored;
+  }
   async function restoreLibrary() {
     try {
       libraryDB = await openLibrary();
       const result = await libraryTransaction('readonly', store => ({files: store.getAll(), keys: store.getAllKeys()}));
-      files = await Promise.all(result.files.result.map(restoreFile));
+      files = await restoreFilesBounded(result.files.result, restoreFile);
       files.forEach((file, i) => fileKeys.set(file, result.keys.result[i]));
       selected = -1;
       libraryReady = true;
