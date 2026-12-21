@@ -1011,7 +1011,7 @@
   function saveCatalog(){try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
   function folderPath(id){const names=[];const seen=new Set();while(id&&!seen.has(id)){seen.add(id);const f=catalog.folders.find(x=>x.id===id);if(!f)break;names.unshift(f.name);id=f.parent;}return names.join(' / ');}
   function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
-  function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();syncSelection();updateButtons();}
+  function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
   const naturalOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
   function collectionDeletion(id, mode) {
@@ -1053,15 +1053,17 @@
       const apply=()=>{if(mode==='single')for(const f of catalog.folders)if(f.parent===id)f.parent=folder.parent;
         catalog.folders=catalog.folders.filter(f=>!ids.has(f.id));catalog.closed=(catalog.closed||[]).filter(x=>!ids.has(x));
         for(const m of Object.values(catalog.meta))m.folders=m.folders.filter(x=>!ids.has(x));
-        for(const f of removed)delete catalog.meta[keyFor(f)];files=files.filter(f=>!removed.includes(f));
+        for(const f of removed)delete catalog.meta[keyFor(f)];const removedSet=new Set(removed);files=files.filter(f=>!removedSet.has(f));
         if(ids.has(collectionId))collectionId='all';selection.clear();selected=-1;anchor=null;saveCatalog();};
       if(removed.length)changeLibrary(store=>{for(const f of removed)if(fileKeys.has(f))store.delete(fileKeys.get(f));},apply,'Коллекция и материалы удалены из медиатеки.');else{apply();render();}
     };d.showModal();
   }
   function renderTree(){
     const root=document.querySelector('#collectionTree');root.hidden=catalog.collapsed;document.querySelector('#toggleCollections').textContent=catalog.collapsed?'Коллекции ▸':'Коллекции ▾';root.replaceChildren();
+    const byId=new Map(),children=new Map(),closedIds=new Set(catalog.closed||[]);
+    for(const folder of catalog.folders){byId.set(folder.id,folder);if(!children.has(folder.parent))children.set(folder.parent,[]);children.get(folder.parent).push(folder);}
     const add=(id,name,depth=0)=>{
-      const folder=catalog.folders.find(f=>f.id===id),branch=!!folder&&catalog.folders.some(f=>f.parent===id),closed=(catalog.closed||[]).includes(id);
+      const folder=byId.get(id),branch=!!folder&&children.has(id),closed=closedIds.has(id);
       const row=document.createElement('div');row.className='collectionRow';row.style.marginLeft=depth*10+'px';row.dataset.selected=String(collectionId===id);
       if(folder){const toggle=document.createElement('button');toggle.className='collectionToggle';toggle.textContent=branch?(closed?'▸':'▾'):'•';toggle.disabled=!branch;toggle.title=closed?'Развернуть':'Свернуть';if(branch)toggle.setAttribute('aria-expanded',String(!closed));toggle.onclick=()=>{catalog.closed=closed?(catalog.closed||[]).filter(x=>x!==id):[...(catalog.closed||[]),id];saveCatalog();renderTree();};row.append(toggle);}
       const b=document.createElement('button');b.className='collectionName';b.textContent=name;b.title=name;b.setAttribute('aria-pressed',String(collectionId===id));b.onclick=()=>switchCollection(id);row.append(b);
@@ -1074,11 +1076,12 @@
       }root.append(row);
     };
     add('all','Все материалы');add('favorite','★ Избранное');add('recent','Недавние');
-    const walk=(parent,depth)=>{for(const f of catalog.folders.filter(x=>x.parent===parent).sort((a,b)=>naturalOrder.compare(a.name,b.name))){add(f.id,f.name,depth);if(!(catalog.closed||[]).includes(f.id))walk(f.id,depth+1);}};walk(null,0);
+    const walk=(parent,depth)=>{for(const f of (children.get(parent)||[]).sort((a,b)=>naturalOrder.compare(a.name,b.name))){add(f.id,f.name,depth);if(!closedIds.has(f.id))walk(f.id,depth+1);}};walk(null,0);
   }
   document.querySelector('#toggleCollections').onclick=()=>{catalog.collapsed=!catalog.collapsed;saveCatalog();renderTree();};
   document.querySelector('#newCollection').onclick=async()=>{const name=await askDialog('Название коллекции (внутри выбранной коллекции, если она выбрана)','', 'Создать');if(!name?.trim())return;const parent=catalog.folders.some(f=>f.id===collectionId)?collectionId:null;const id=ensureFolder(name.trim(),parent);saveCatalog();switchCollection(id);};
   function matchesMediaSearch(file, meta, terms) {
+    if(!terms.length)return true;
     const name = file.name.toLocaleLowerCase();
     const alias = (meta.alias || file.name).toLocaleLowerCase();
     return terms.every(term => term.startsWith('#')
@@ -1253,7 +1256,7 @@
       });
     });
 
-    renderTree();filterMedia();syncSelection();updateButtons();
+    renderTree();filterMedia();
   }
 
   // Постоянная медиатека: ссылки на оригиналы и устаревшие Blob-записи в IndexedDB.
