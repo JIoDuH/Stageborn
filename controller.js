@@ -1535,7 +1535,7 @@
   const sessionSelect = document.querySelector('#sessionSelect');
   const sessionKey = 'stageborn.sessions.v1';
   let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; } catch (_) {}
+  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))); } catch (_) {}
   function renderSessions(id = sessionSelect.value) {
     sessionSelect.replaceChildren(new Option('Выбери сессию', ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
@@ -1554,7 +1554,8 @@
     const name = existing ? existing.name : await askDialog('Название игровой сессии:','','Сохранить');
     if (!name?.trim()) return;
     const id = existing ? existing.id : crypto.randomUUID();
-    const key = file => files.includes(file) ? fileKeys.get(file) : null;
+    const libraryFiles=new Set(files);
+    const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
@@ -1665,7 +1666,8 @@
 
   document.querySelector('#remove').addEventListener('click', () => {
     const removed=chosenFiles();if(!removed.length)return;
-    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removed.includes(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
+    const removedSet=new Set(removed);
+    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removedSet.has(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
   });
 
   /* Очистить медиатеку */
@@ -1736,9 +1738,7 @@
     }
 
     if (data.type === 'AUDIO_INTERRUPTED') {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
       screen.shuffleBag = [];
 
       renderMusicTargets();
@@ -1795,9 +1795,7 @@
     }
 
     if (data.type === 'AUDIO_STOPPED') {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
 
       renderMusicTargets();
       if (data.screenId === musicId) {
