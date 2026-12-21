@@ -139,27 +139,56 @@
     }
     if (screen.playlistMode === 'single') return null;
 
-    while (screen.shuffleBag.length) {
-      const id = screen.shuffleBag.shift();
-      const track = screen.playlist.find(item => item.id === id);
-      if (track) return track;
-    }
+    const takeQueuedTrack = () => {
+      while (screen.shuffleBag.length) {
+        const id = screen.shuffleBag.shift();
+        const track = screen.playlist.find(item => item.id === id);
+        if (track) return track;
+      }
+      return null;
+    };
+
+    const queued = takeQueuedTrack();
+    if (queued) return queued;
 
     makeShuffleBag(screen);
-
-    while (screen.shuffleBag.length) {
-      const id = screen.shuffleBag.shift();
-      const track = screen.playlist.find(item => item.id === id);
-      if (track) return track;
-    }
-
-    return null;
+    return takeQueuedTrack();
   }
 
   /* Отправка команды экрану */
 
+  function sendRemoteCommand(remote, message) {
+    const network = window.stagebornNetwork;
+    const direct = !(message.file instanceof Blob) &&
+      ['SET_VISUAL', 'SET_FRAME', 'SET_AUDIO_OUTPUT'].includes(message.type);
+
+    if (direct) {
+      network.request(network.endpoint('/network/send', remote.token), message)
+        .catch(error => say(error.message));
+      return;
+    }
+
+    remote.queue = remote.queue.catch(() => {}).then(async () =>
+      network.request(
+        network.endpoint('/network/send', remote.token),
+        await network.encode(message, remote.token)
+      )
+    ).catch(error => say(error.message));
+  }
+
   function sendToScreen(screenId, message) {
-    if(screenId==='controller') localAudio(message); else if(screens.get(screenId)?.remote){const r=screens.get(screenId).remote;if(!(message.file instanceof Blob)&&["SET_VISUAL","SET_FRAME","SET_AUDIO_OUTPUT"].includes(message.type)){window.stagebornNetwork.request(window.stagebornNetwork.endpoint("/network/send",r.token),message).catch(e=>say(e.message));return;}r.queue=r.queue.catch(()=>{}).then(async()=>window.stagebornNetwork.request(window.stagebornNetwork.endpoint('/network/send',r.token),await window.stagebornNetwork.encode(message,r.token))).catch(e=>say(e.message));} else channel.postMessage({ ...message, screenId });
+    if (screenId === 'controller') {
+      localAudio(message);
+      return;
+    }
+
+    const remote = screens.get(screenId)?.remote;
+    if (remote) {
+      sendRemoteCommand(remote, message);
+      return;
+    }
+
+    channel.postMessage({ ...message, screenId });
   }
 
   /* Учёт закрытых окон экранов */
@@ -708,6 +737,12 @@
 
   /* Старт / следующий трек */
 
+  function resetPlaybackState(screen) {
+    screen.playing = false;
+    screen.paused = false;
+    screen.currentTrackId = null;
+  }
+
   function playNextTrack(screenId, chosen = null) {
     const screen = screens.get(screenId);
     if (!screen || !screen.ready) return;
@@ -715,16 +750,14 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
       renderPlaylist();
       return;
     }
 
     if (track.file.missing) {
       sendToScreen(screenId,{type:'STOP_AUDIO'});
-      screen.playing=false; screen.paused=false; screen.currentTrackId=null;
+      resetPlaybackState(screen);
       renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
     }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
@@ -756,7 +789,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -795,9 +828,7 @@
 
     sendToScreen(musicId, { type: 'STOP_AUDIO' });
 
-    screen.playing = false;
-    screen.paused = false;
-    screen.currentTrackId = null;
+    resetPlaybackState(screen);
     screen.shuffleBag = [];
 
     renderPlaylist();
@@ -862,9 +893,7 @@
 
     screen.playlist = [];
     screen.shuffleBag = [];
-    screen.currentTrackId = null;
-    screen.playing = false;
-    screen.paused = false;
+    resetPlaybackState(screen);
 
     selectedPlaylistIndex = -1;
 
@@ -873,14 +902,35 @@
   }
 
   const selectedScreenIds=new Set();let screenAnchor=null;
-  function screenSelection(order,current,anchor,id,event={}){
-    const ids=new Set([...current].filter(x=>order.includes(x)));
-    if(id==='controller')return {ids:new Set(),anchor:null,active:'controller'};
-    if(!order.includes(id))return {ids,anchor,active:[...ids].at(-1)||'controller'};
-    if(event.shiftKey){const a=order.indexOf(anchor),b=order.indexOf(id);if(!event.ctrlKey)ids.clear();for(const x of a<0?[id]:order.slice(Math.min(a,b),Math.max(a,b)+1))ids.add(x);if(a<0)anchor=id;}
-    else if(event.ctrlKey){if(ids.has(id))ids.delete(id);else ids.add(id);anchor=id;}
-    else{ids.clear();ids.add(id);anchor=id;}
-    return {ids,anchor,active:ids.has(id)?id:[...ids].at(-1)||'controller'};
+  function screenSelection(order, current, anchor, id, event = {}) {
+    const ids = new Set([...current].filter(value => order.includes(value)));
+    if (id === 'controller') {
+      return { ids: new Set(), anchor: null, active: 'controller' };
+    }
+    if (!order.includes(id)) {
+      return { ids, anchor, active: [...ids].at(-1) || 'controller' };
+    }
+
+    if (event.shiftKey) {
+      const first = order.indexOf(anchor);
+      const last = order.indexOf(id);
+      if (!event.ctrlKey) ids.clear();
+      const range = first < 0
+        ? [id]
+        : order.slice(Math.min(first, last), Math.max(first, last) + 1);
+      for (const value of range) ids.add(value);
+      if (first < 0) anchor = id;
+    } else if (event.ctrlKey) {
+      if (ids.has(id)) ids.delete(id);
+      else ids.add(id);
+      anchor = id;
+    } else {
+      ids.clear();
+      ids.add(id);
+      anchor = id;
+    }
+
+    return { ids, anchor, active: ids.has(id) ? id : [...ids].at(-1) || 'controller' };
   }
   function visualTargets(){return [...selectedScreenIds].filter(id=>id!=='controller'&&screens.has(id)&&!screens.get(id).window?.closed);}
   function sendLabel(){return visualTargets().length>1?'Отправить на выбранные экраны':'Отправить на экран';}
@@ -932,7 +982,7 @@
     const list=document.querySelector('#effectList'), items=effects.get(activeScreenId)||[], running=activeEffects.get(activeScreenId)||new Set();
     const w=list.clientWidth||220,h=list.clientHeight||180;const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
-    const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h)))),rows=Math.max(1,Math.ceil(shown.length/cols));
+    const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h))));
     const actualCols=Math.max(cols,Math.ceil(shown.length/maxRows));list.style.gridTemplateColumns=`repeat(${actualCols},minmax(0,1fr))`;list.style.gridTemplateRows=`repeat(${Math.max(1,Math.ceil(shown.length/actualCols))},minmax(0,1fr))`;
     list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+' · ПКМ: настройки';b.disabled=!getConnectedActiveScreen();const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
     document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
@@ -964,11 +1014,28 @@
   function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();syncSelection();updateButtons();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
   const naturalOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-  function collectionDeletion(id,mode){
-    const ids=new Set([id]);
-    if(mode!=='single'){let n;do{n=ids.size;for(const f of catalog.folders)if(ids.has(f.parent))ids.add(f.id);}while(n!==ids.size);}
-    const removed=mode==='all'?files.filter(f=>{const m=metaFor(f);return m.folders.some(x=>ids.has(x))&&m.folders.every(x=>ids.has(x));}):[];
-    return {ids,removed};
+  function collectionDeletion(id, mode) {
+    const ids = new Set([id]);
+    if (mode !== 'single') {
+      const children = new Map();
+      for (const folder of catalog.folders) {
+        if (!children.has(folder.parent)) children.set(folder.parent, []);
+        children.get(folder.parent).push(folder.id);
+      }
+      const pending = [id];
+      while (pending.length) {
+        for (const child of children.get(pending.pop()) || []) {
+          if (ids.has(child)) continue;
+          ids.add(child);
+          pending.push(child);
+        }
+      }
+    }
+    const removed = mode === 'all' ? files.filter(file => {
+      const folders = metaFor(file).folders;
+      return folders.some(id => ids.has(id)) && folders.every(id => ids.has(id));
+    }) : [];
+    return { ids, removed };
   }
   function deleteCollection(id){
     const folder=catalog.folders.find(f=>f.id===id);if(!folder)return;
@@ -1011,7 +1078,36 @@
   }
   document.querySelector('#toggleCollections').onclick=()=>{catalog.collapsed=!catalog.collapsed;saveCatalog();renderTree();};
   document.querySelector('#newCollection').onclick=async()=>{const name=await askDialog('Название коллекции (внутри выбранной коллекции, если она выбрана)','', 'Создать');if(!name?.trim())return;const parent=catalog.folders.some(f=>f.id===collectionId)?collectionId:null;const id=ensureFolder(name.trim(),parent);saveCatalog();switchCollection(id);};
-  function filterMedia(){const q=document.querySelector('#mediaSearch').value.trim().toLocaleLowerCase();const terms=q.split(/\s+/).filter(Boolean);const matches=(f,m)=>terms.every(t=>t.startsWith('#')?m.tags.some(tag=>normalizeTag(tag).includes(normalizeTag(t))):(m.alias||f.name).toLocaleLowerCase().includes(t)||f.name.toLocaleLowerCase().includes(t));const recent=new Set(files.slice(-30));for(const [id,cat] of [['filesAudio','audio'],['filesImages','image'],['filesVideo','video']]){const list=document.getElementById(id);list.parentElement.hidden=mediaCategory!=='all'&&mediaCategory!==cat;for(const item of list.querySelectorAll('.item')){const f=files[Number(item.dataset.index)],m=metaFor(f);item.hidden=!(collectionId==='all'||collectionId==='favorite'&&m.favorite||collectionId==='recent'&&recent.has(f)||m.folders.includes(collectionId))||!matches(f,m);if(item.hidden)selection.delete(f);}}selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();}
+  function matchesMediaSearch(file, meta, terms) {
+    const name = file.name.toLocaleLowerCase();
+    const alias = (meta.alias || file.name).toLocaleLowerCase();
+    return terms.every(term => term.startsWith('#')
+      ? meta.tags.some(tag => normalizeTag(tag).includes(normalizeTag(term)))
+      : alias.includes(term) || name.includes(term));
+  }
+
+  function filterMedia() {
+    const query = document.querySelector('#mediaSearch').value.trim().toLocaleLowerCase();
+    const terms = query.split(/\s+/).filter(Boolean);
+    const recent = new Set(files.slice(-30));
+    for (const [id, category] of [['filesAudio','audio'], ['filesImages','image'], ['filesVideo','video']]) {
+      const list = document.getElementById(id);
+      list.parentElement.hidden = mediaCategory !== 'all' && mediaCategory !== category;
+      for (const item of list.querySelectorAll('.item')) {
+        const file = files[Number(item.dataset.index)];
+        const meta = metaFor(file);
+        const inCollection = collectionId === 'all' ||
+          collectionId === 'favorite' && meta.favorite ||
+          collectionId === 'recent' && recent.has(file) ||
+          meta.folders.includes(collectionId);
+        item.hidden = !inCollection || !matchesMediaSearch(file, meta, terms);
+        if (item.hidden) selection.delete(file);
+      }
+    }
+    selected = files.indexOf([...selection].at(-1));
+    syncSelection();
+    updateButtons();
+  }
   const normalizeTag=t=>t.trim().replace(/^#+/,'').toLocaleLowerCase();
   const menuIcons={preview:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',send:'M3 3l18 9-18 9 4-9-4-9m4 9h14',star:'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',tag:'M3 3h8l10 10-8 8L3 11z M7 7h.01',folder:'M3 6h7l2 2h9v12H3z',edit:'M4 16L16 4l4 4L8 20H4z',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',close:'M6 6l12 12M18 6L6 18'};
   function popupMenu(event,groups){document.querySelector('.materialPopup')?.remove();const d=document.createElement('div');d.className='materialPopup';d.setAttribute('role','menu');for(const group of groups){if(d.childElementCount)d.append(document.createElement('hr'));for(const [icon,label,fn,disabled] of group){const b=document.createElement('button');b.type='button';b.disabled=!!disabled;b.setAttribute('role','menuitem');b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${menuIcons[icon]}"/></svg>`;b.dataset.action=icon;const labelEl=document.createElement("span");labelEl.textContent=label;b.append(labelEl);b.onclick=()=>{dismiss();fn();};d.append(b);}}document.body.append(d);const rect=d.getBoundingClientRect();d.style.left=Math.max(4,Math.min(event.clientX,innerWidth-rect.width-4))+'px';d.style.top=Math.max(4,Math.min(event.clientY,innerHeight-rect.height-4))+'px';function dismiss(){d.remove();document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',dismiss);}function outside(e){if(!d.contains(e.target))dismiss();}function escape(e){if(e.key==='Escape'){e.stopPropagation();dismiss();}}document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape,true);window.addEventListener('blur',dismiss);d.querySelector('button:not(:disabled)')?.focus();}
@@ -1244,12 +1340,16 @@
   async function addFiles(added, folderImport=false, dropTarget=collectionId, scanned=null) {
     if (!added.length && !scanned?.folders.length) return say('Поддерживаемые файлы не выбраны.');
     if(!libraryReady || pendingWrites)return say('Дождись завершения операции с медиатекой.');
-    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const paths=new Set(files.map(f=>f.path).filter(Boolean));
+    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const existingByPath = new Map();
+    for (const file of files) {
+      if (file.path && !existingByPath.has(file.path)) existingByPath.set(file.path, file);
+    }
+    const paths = new Set(existingByPath.keys());
     pendingWrites++;
     const base=catalog.folders.some(f=>f.id===dropTarget)?dropTarget:null;
     const makePath=parts=>parts.reduce((parent,part)=>ensureFolder(part,parent),base);
     for(const parts of scanned?.folders||[])makePath(parts);
-    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=files.find(f=>f.path===ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
+    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=existingByPath.get(ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
     if(!persistent.length){saveCatalog();render();return say('Импорт завершён. Новых файлов: 0 · Пропущено: '+skipped);}
     return changeLibrary(store => persistent.map(file => store.add(mediaRecord(file))), requests => {
       persistent.forEach((file, i) => {fileKeys.set(file, requests[i].result);const target=importedFolders.get(file.path);catalog.meta[keyFor(file)]={folders:target||[],tags:[],favorite:false};});saveCatalog();
@@ -1331,18 +1431,21 @@
     say('Отправлено на экраны: '+ready.length+' из '+targets.length+' · '+file.name+(ready.length<targets.length?' (неподключённые пропущены)':''));
   }
 
+  function supportedMediaFiles(items) {
+    return Array.from(items || []).filter(file => mediaKind(file) !== 'unknown');
+  }
+
   /* Выбор файлов */
 
   input.addEventListener('change', () => {
-    const added = Array.from(input.files || [])
-      .filter(file => isImage(file) || isVideo(file) || isAudio(file));
+    const added = supportedMediaFiles(input.files);
 
     addFiles(added);
 
     input.value = '';
   });
 
-  document.querySelector('#folderImport').onchange=e=>{const added=Array.from(e.target.files).filter(f=>isImage(f)||isVideo(f)||isAudio(f));addFiles(added,true);e.target.value='';};
+  document.querySelector('#folderImport').onchange=e=>{const added=supportedMediaFiles(e.target.files);addFiles(added,true);e.target.value='';};
   /* Импорт изображений, видео и аудио перетаскиванием */
 
   let scanningDrop=false;
@@ -1350,7 +1453,7 @@
     const dropped=Array.from(event.dataTransfer.files||[]);
     if(!dropped.length||scanningDrop||pendingWrites)return;
     scanningDrop=true;say('Сканирование каталогов…');
-    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=scanned.entries.filter(f=>isImage(f)||isVideo(f)||isAudio(f));scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say('Ошибка импорта: '+e.message);}finally{scanningDrop=false;}
+    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=supportedMediaFiles(scanned.entries);scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say('Ошибка импорта: '+e.message);}finally{scanningDrop=false;}
   }
   mediaPanel.addEventListener('dragover',event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect='copy';mediaPanel.classList.add('drag-over');});
   mediaPanel.addEventListener('dragleave',event=>{if(!mediaPanel.contains(event.relatedTarget))mediaPanel.classList.remove('drag-over');});
@@ -1432,7 +1535,7 @@
   const sessionSelect = document.querySelector('#sessionSelect');
   const sessionKey = 'stageborn.sessions.v1';
   let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; } catch (_) {}
+  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))); } catch (_) {}
   function renderSessions(id = sessionSelect.value) {
     sessionSelect.replaceChildren(new Option('Выбери сессию', ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
@@ -1451,7 +1554,8 @@
     const name = existing ? existing.name : await askDialog('Название игровой сессии:','','Сохранить');
     if (!name?.trim()) return;
     const id = existing ? existing.id : crypto.randomUUID();
-    const key = file => files.includes(file) ? fileKeys.get(file) : null;
+    const libraryFiles=new Set(files);
+    const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
@@ -1483,12 +1587,12 @@
     if(!item) return say('Выбери сессию.');
     if(screens.size && !await askDialog('Заменить текущие экраны сохранённой сессией?',null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
-    const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[]; let missing=0;
+    const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
     for(const saved of item.screens) {
       const visual=lookup.get(saved.visual)||null;
       if(saved.visual!=null && !visual) missing++;
       const tracks=saved.tracks.map(k=>lookup.get(k)).filter(f=>{if(!f)missing++;return !!f;});
-      let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;Object.assign(s,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(sid,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:sid});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
+      let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
       if(!id) {
         for(const sid of opened){if(old.some(([oid])=>oid===sid))continue;screens.get(sid).window.close();screens.delete(sid);}
         activeScreenId=old[0]?.[0]||'controller'; renderScreens();renderPlaylist();
@@ -1504,6 +1608,9 @@
         renderScreens();renderPlaylist();return say('Восстановление отменено: '+e.message);
       }
       screen.webMode='world';
+    }
+    for(const {id,screen,saved,visual,tracks} of reusedNetwork){
+      Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
     }
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
@@ -1559,7 +1666,8 @@
 
   document.querySelector('#remove').addEventListener('click', () => {
     const removed=chosenFiles();if(!removed.length)return;
-    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removed.includes(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
+    const removedSet=new Set(removed);
+    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removedSet.has(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
   });
 
   /* Очистить медиатеку */
@@ -1630,9 +1738,7 @@
     }
 
     if (data.type === 'AUDIO_INTERRUPTED') {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
       screen.shuffleBag = [];
 
       renderMusicTargets();
@@ -1689,9 +1795,7 @@
     }
 
     if (data.type === 'AUDIO_STOPPED') {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
 
       renderMusicTargets();
       if (data.screenId === musicId) {

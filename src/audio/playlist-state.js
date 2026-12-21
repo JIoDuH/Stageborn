@@ -49,20 +49,19 @@
     }
     if (screen.playlistMode === 'single') return null;
 
-    while (screen.shuffleBag.length) {
-      const id = screen.shuffleBag.shift();
-      const track = screen.playlist.find(item => item.id === id);
-      if (track) return track;
-    }
+    const takeQueuedTrack = () => {
+      while (screen.shuffleBag.length) {
+        const id = screen.shuffleBag.shift();
+        const track = screen.playlist.find(item => item.id === id);
+        if (track) return track;
+      }
+      return null;
+    };
+
+    const queued = takeQueuedTrack();
+    if (queued) return queued;
 
     makeShuffleBag(screen);
-
-    while (screen.shuffleBag.length) {
-      const id = screen.shuffleBag.shift();
-      const track = screen.playlist.find(item => item.id === id);
-      if (track) return track;
-    }
-
-    return null;
+    return takeQueuedTrack();
   }
 

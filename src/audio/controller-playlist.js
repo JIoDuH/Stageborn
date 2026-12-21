@@ -105,6 +105,12 @@
 
   /* Старт / следующий трек */
 
+  function resetPlaybackState(screen) {
+    screen.playing = false;
+    screen.paused = false;
+    screen.currentTrackId = null;
+  }
+
   function playNextTrack(screenId, chosen = null) {
     const screen = screens.get(screenId);
     if (!screen || !screen.ready) return;
@@ -112,16 +118,14 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
       renderPlaylist();
       return;
     }
 
     if (track.file.missing) {
       sendToScreen(screenId,{type:'STOP_AUDIO'});
-      screen.playing=false; screen.paused=false; screen.currentTrackId=null;
+      resetPlaybackState(screen);
       renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
     }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
@@ -153,7 +157,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -192,9 +196,7 @@
 
     sendToScreen(musicId, { type: 'STOP_AUDIO' });
 
-    screen.playing = false;
-    screen.paused = false;
-    screen.currentTrackId = null;
+    resetPlaybackState(screen);
     screen.shuffleBag = [];
 
     renderPlaylist();
@@ -259,9 +261,7 @@
 
     screen.playlist = [];
     screen.shuffleBag = [];
-    screen.currentTrackId = null;
-    screen.playing = false;
-    screen.paused = false;
+    resetPlaybackState(screen);
 
     selectedPlaylistIndex = -1;
 

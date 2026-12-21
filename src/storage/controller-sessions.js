@@ -1,7 +1,7 @@
   const sessionSelect = document.querySelector('#sessionSelect');
   const sessionKey = 'stageborn.sessions.v1';
   let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; } catch (_) {}
+  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))); } catch (_) {}
   function renderSessions(id = sessionSelect.value) {
     sessionSelect.replaceChildren(new Option('Выбери сессию', ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
@@ -20,7 +20,8 @@
     const name = existing ? existing.name : await askDialog('Название игровой сессии:','','Сохранить');
     if (!name?.trim()) return;
     const id = existing ? existing.id : crypto.randomUUID();
-    const key = file => files.includes(file) ? fileKeys.get(file) : null;
+    const libraryFiles=new Set(files);
+    const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
@@ -52,12 +53,12 @@
     if(!item) return say('Выбери сессию.');
     if(screens.size && !await askDialog('Заменить текущие экраны сохранённой сессией?',null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
-    const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[]; let missing=0;
+    const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
     for(const saved of item.screens) {
       const visual=lookup.get(saved.visual)||null;
       if(saved.visual!=null && !visual) missing++;
       const tracks=saved.tracks.map(k=>lookup.get(k)).filter(f=>{if(!f)missing++;return !!f;});
-      let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;Object.assign(s,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(sid,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:sid});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
+      let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
       if(!id) {
         for(const sid of opened){if(old.some(([oid])=>oid===sid))continue;screens.get(sid).window.close();screens.delete(sid);}
         activeScreenId=old[0]?.[0]||'controller'; renderScreens();renderPlaylist();
@@ -73,6 +74,9 @@
         renderScreens();renderPlaylist();return say('Восстановление отменено: '+e.message);
       }
       screen.webMode='world';
+    }
+    for(const {id,screen,saved,visual,tracks} of reusedNetwork){
+      Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
     }
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
