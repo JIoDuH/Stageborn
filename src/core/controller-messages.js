@@ -56,9 +56,7 @@
     }
 
     if (data.type === 'AUDIO_INTERRUPTED') {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
       screen.shuffleBag = [];
 
       renderMusicTargets();
@@ -115,9 +113,7 @@
     }
 
     if (data.type === 'AUDIO_STOPPED') {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
 
       renderMusicTargets();
       if (data.screenId === musicId) {
