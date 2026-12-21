@@ -1,4 +1,10 @@
 (() => {
+  const versionLabel=document.querySelector('#buildVersion');
+  if(versionLabel&&window.stagebornApp){
+    window.stagebornApp.version().then(version=>{
+      if(typeof version==='string'&&version.trim())versionLabel.textContent='Stageborn '+version;
+    }).catch(()=>{});
+  }
   const stageDialog=document.querySelector('#stageDialog');
   let dialogQueue=Promise.resolve();
   function askDialog(message, initial=null, action='Подтвердить') {

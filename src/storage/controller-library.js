@@ -1,4 +1,4 @@
-  // Постоянная медиатека: локальные копии файлов в IndexedDB отдельного профиля Chromium.
+  // Постоянная медиатека: ссылки на оригиналы и устаревшие Blob-записи в IndexedDB.
   let libraryDB;
   let libraryReady = false;
   let pendingWrites = 0;
@@ -82,12 +82,16 @@
   async function addFiles(added, folderImport=false, dropTarget=collectionId, scanned=null) {
     if (!added.length && !scanned?.folders.length) return say('Поддерживаемые файлы не выбраны.');
     if(!libraryReady || pendingWrites)return say('Дождись завершения операции с медиатекой.');
-    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const paths=new Set(files.map(f=>f.path).filter(Boolean));
+    const persistent=[];const importedFolders=new Map();let skipped=scanned?.skipped||0;const existingByPath = new Map();
+    for (const file of files) {
+      if (file.path && !existingByPath.has(file.path)) existingByPath.set(file.path, file);
+    }
+    const paths = new Set(existingByPath.keys());
     pendingWrites++;
     const base=catalog.folders.some(f=>f.id===dropTarget)?dropTarget:null;
     const makePath=parts=>parts.reduce((parent,part)=>ensureFolder(part,parent),base);
     for(const parts of scanned?.folders||[])makePath(parts);
-    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=files.find(f=>f.path===ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
+    try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=existingByPath.get(ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
     if(!persistent.length){saveCatalog();render();return say('Импорт завершён. Новых файлов: 0 · Пропущено: '+skipped);}
     return changeLibrary(store => persistent.map(file => store.add(mediaRecord(file))), requests => {
       persistent.forEach((file, i) => {fileKeys.set(file, requests[i].result);const target=importedFolders.get(file.path);catalog.meta[keyFor(file)]={folders:target||[],tags:[],favorite:false};});saveCatalog();
@@ -96,3 +100,40 @@
     }, 'Добавлено файлов: ' + persistent.length + ' · Пропущено: '+skipped);
   }
 
+
+  // Relink a missing disk reference without changing its persistent library key.
+  async function recoverMaterial(file, replacement) {
+    if (!libraryReady || pendingWrites || !files.includes(file) || !file.missing || !file.path) return false;
+    if (!replacement || !['image','audio','video'].includes(mediaKind(file)) || mediaKind(replacement) !== mediaKind(file)) { say('Выбери файл того же типа.'); return false; }
+    pendingWrites++;
+    try {
+      const ref = await window.stagebornFiles.register(replacement);
+      if (!ref || !ref.path || files.some(f => f !== file && f.path === ref.path)) {
+        say('Файл недоступен или уже есть в медиатеке.'); return false;
+      }
+      const key = fileKeys.get(file);
+      if (key == null) throw new Error('Missing library key');
+      const next = {...ref, name: replacement.name, sourceId: ref.id, missing: false};
+      if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
+      await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
+      Object.assign(file, next);
+      try {
+        for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
+        render(); renderScreens(); renderPlaylist();
+      } catch (error) { console.error(error); say('Оригинал сохранён. Обнови интерфейс перезапуском приложения.'); return true; }
+      say('Оригинал восстановлен: ' + file.name + '. При необходимости отправь материал на экран повторно.');
+      return true;
+    } catch (error) {
+      say('Не удалось восстановить оригинал: ' + error.message);
+      return false;
+    } finally { pendingWrites--; }
+  }
+  function chooseRecoveryFile(file) {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = mediaKind(file) + '/*';
+    picker.addEventListener('change', () => {
+      if (picker.files[0]) recoverMaterial(file, picker.files[0]);
+    }, {once:true});
+    picker.click();
+  }

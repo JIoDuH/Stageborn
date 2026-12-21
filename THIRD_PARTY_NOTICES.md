@@ -6,4 +6,4 @@ The project owner has confirmed permission to distribute the existing bundled br
 
 Branding and Relic UI textures are integral application resources. Sample frames and audio are intended to become optional user-imported content in a future version. No bundled resources are removed for 1.0.0.
 
-Dependency audit: Electron 45.8.1 and electron-builder 26.18.0 were selected following the audit. The production npm audit reported zero findings; the full audit reported 12 moderate and one high finding in build tooling, including tar. These findings remain open; build inputs must be trusted. The dependency license inventory remains pending. Retain upstream notices in distributions.
+Dependency audit: Electron 45.8.1 and electron-builder 26.18.0 were selected following the audit. The production npm audit reported zero findings; the full audit reported 12 moderate and one high finding in build tooling, including tar. These findings remain open; build inputs must be trusted. Declared dependency license metadata is inventoried in DEPENDENCY-LICENSES.md; verification of license texts and distribution obligations remains pending. Retain upstream notices in distributions.

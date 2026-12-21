@@ -1,11 +1,11 @@
   /* Отправка изображения или видео */
 
   function sendSelected() {
-    if(activeScreenId==='controller')return;
-    const screen = getConnectedActiveScreen();
-    if (!screen) return;
+    pruneClosedScreens();
+    const targets=visualTargets(),ready=readyVisualTargets();
+    if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
-    if (selected < 0 || !files[selected]) return;
+    if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
 
     const file = files[selected];
     if(file.missing)return say("Оригинальный файл недоступен: "+file.name);
@@ -20,29 +20,35 @@
       return;
     }
 
-    screen.visualFile = file;applyProfile(screen,file);renderScreens();
-    sendToScreen(activeScreenId, {
+    for(const id of ready){const screen=screens.get(id);
+    screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
+    sendToScreen(id, {
       type: 'OPEN_FILE',
       file,
       kind: isImage(file) ? 'image' : 'video',
       name: file.name, profile:{frameId:screen.frameId,visualSettings:{...screen.visualSettings}}
     });
 
-    say('Отправлено на ' + getScreenName(activeScreenId) + ': ' + file.name);
+    }
+    renderScreens();
+    say('Отправлено на экраны: '+ready.length+' из '+targets.length+' · '+file.name+(ready.length<targets.length?' (неподключённые пропущены)':''));
+  }
+
+  function supportedMediaFiles(items) {
+    return Array.from(items || []).filter(file => mediaKind(file) !== 'unknown');
   }
 
   /* Выбор файлов */
 
   input.addEventListener('change', () => {
-    const added = Array.from(input.files || [])
-      .filter(file => isImage(file) || isVideo(file) || isAudio(file));
+    const added = supportedMediaFiles(input.files);
 
     addFiles(added);
 
     input.value = '';
   });
 
-  document.querySelector('#folderImport').onchange=e=>{const added=Array.from(e.target.files).filter(f=>isImage(f)||isVideo(f)||isAudio(f));addFiles(added,true);e.target.value='';};
+  document.querySelector('#folderImport').onchange=e=>{const added=supportedMediaFiles(e.target.files);addFiles(added,true);e.target.value='';};
   /* Импорт изображений, видео и аудио перетаскиванием */
 
   let scanningDrop=false;
@@ -50,7 +56,7 @@
     const dropped=Array.from(event.dataTransfer.files||[]);
     if(!dropped.length||scanningDrop||pendingWrites)return;
     scanningDrop=true;say('Сканирование каталогов…');
-    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=scanned.entries.filter(f=>isImage(f)||isVideo(f)||isAudio(f));scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say('Ошибка импорта: '+e.message);}finally{scanningDrop=false;}
+    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=supportedMediaFiles(scanned.entries);scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say('Ошибка импорта: '+e.message);}finally{scanningDrop=false;}
   }
   mediaPanel.addEventListener('dragover',event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect='copy';mediaPanel.classList.add('drag-over');});
   mediaPanel.addEventListener('dragleave',event=>{if(!mediaPanel.contains(event.relatedTarget))mediaPanel.classList.remove('drag-over');});

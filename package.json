@@ -1,6 +1,6 @@
 {
   "name": "stageborn",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Stageborn — Tabletop Atmosphere Studio",
   "author": "JIoDuH",
   "license": "AGPL-3.0-only",
@@ -99,7 +99,7 @@
     }
   },
   "allowScripts": {
-    "electron@39.8.10": true
+    "electron@45.8.1": true
   },
   "dependencies": {
     "qrcode": "^1.5.4"

@@ -61,7 +61,6 @@
       };
 
       row.addEventListener('click', choose);
-        row.addEventListener('dblclick',()=>previewMaterial(file));
       row.addEventListener('dblclick',()=>{if(screen.ready)playNextTrack(musicId,track);});
       row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track'))e.preventDefault();};row.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
       row.addEventListener('keydown', event => {
@@ -99,12 +98,18 @@
     const screen = getConnectedMusicScreen();
     if (!screen) return;
 
-    const chosen=chosenFiles().filter(isAudio);
+    const chosen=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
     selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say('Добавлено: '+chosen.length);
   }
 
   /* Старт / следующий трек */
+
+  function resetPlaybackState(screen) {
+    screen.playing = false;
+    screen.paused = false;
+    screen.currentTrackId = null;
+  }
 
   function playNextTrack(screenId, chosen = null) {
     const screen = screens.get(screenId);
@@ -113,13 +118,16 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
-      screen.playing = false;
-      screen.paused = false;
-      screen.currentTrackId = null;
+      resetPlaybackState(screen);
       renderPlaylist();
       return;
     }
 
+    if (track.file.missing) {
+      sendToScreen(screenId,{type:'STOP_AUDIO'});
+      resetPlaybackState(screen);
+      renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
+    }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
     screen.currentTrackId = track.id;
     screen.playing = true;
@@ -149,7 +157,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -188,9 +196,7 @@
 
     sendToScreen(musicId, { type: 'STOP_AUDIO' });
 
-    screen.playing = false;
-    screen.paused = false;
-    screen.currentTrackId = null;
+    resetPlaybackState(screen);
     screen.shuffleBag = [];
 
     renderPlaylist();
@@ -255,9 +261,7 @@
 
     screen.playlist = [];
     screen.shuffleBag = [];
-    screen.currentTrackId = null;
-    screen.playing = false;
-    screen.paused = false;
+    resetPlaybackState(screen);
 
     selectedPlaylistIndex = -1;
 

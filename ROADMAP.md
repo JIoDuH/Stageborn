@@ -1,34 +1,36 @@
 # Stageborn roadmap
 
-Updated 2026-12-17. Priorities, not release commitments.
+Updated 2026-12-19. Ordered priorities, not release or delivery commitments.
 
 ## Current foundation
 
-- Repository foundation: implemented; ongoing CI, dependency maintenance and documentation.
-- Native distribution: 1.0.0 published for Windows x64 (NSIS/Portable) and Debian amd64 (DEB/AppImage). Debian 13 is the primary Linux target, with Debian 12 compatibility; Ubuntu and Linux Mint are secondary targets. Clean-machine and package-specific runtime validation remain open.
-- Media Recovery: single-file relinking is implemented in PR #9; automated CI and package builds passed. Manual GUI, persistence, saved-session and network playback checks remain release gates. Preserve existing library keys and user data.
+Stageborn 1.1.0 — Web Source & Multi-Screen Selection is the current stable release. Windows x64 (NSIS/Portable) and Debian amd64 (DEB/AppImage) packages are available. Debian 13 is the primary manual test environment; Debian 12 compatibility is covered by CI. Ubuntu and Linux Mint remain secondary targets requiring runtime validation.
 
-## Next user-facing feature: Web Source / Foundry
+Media Recovery, independent local and network displays, multi-screen visual selection, media profiles, sessions, playlists, mixer, soundboard, frames and transitions are implemented. Web Source supports local displays with isolated web content and manual World/Battle switching; Foundry remains responsible for game rules and permissions. A full application restart may require signing in again. Network Web Source and native Chromecast are not implemented.
 
-- Configure two sources per selected screen: World (a library image) and Battle (the URL of a shared Foundry VTT player client).
-- Switch manually using existing transition effects, without changing other screens. Video as a World source is a possible extension.
-- Prefer a reusable Web Source rather than a Foundry-specific integration; explore configurable mode names, persistent authenticated sessions and preloading.
-- Foundry remains responsible for player permissions and fog of war. No Foundry module, automated combat or Event Engine is required for the first iteration.
-- Validate untrusted web-content isolation from Electron privileges and IPC, session isolation, network failure recovery, transitions and screen independence. Never store plaintext passwords.
-- Validate wired and wireless dynamic web output separately. Native Chromecast remains deferred until hardware validation.
-- Implementation has not started; no release number is assigned. Complete outstanding Media Recovery validation without bypassing data-safety requirements.
+Development Workflow 2.0 separates fast CI from on-demand packages and focused manual QA. See DEVELOPMENT-WORKFLOW.md. Preserve user data, required main checks and existing functionality.
 
-## Parallel priority: developer experience
+## Ordered development priorities
 
-Separate fast local development (reuse installed dependencies and run targeted tests), checkpoint package builds and full release validation. Investigate CI caching and smaller artifacts. Preserve required main checks, security and data integrity. Workflow changes are not yet implemented.
+1. **Internationalization & Reliability Update** — English and Russian UI, unified Settings including Classic/Relic themes, event-driven live media tracking, more visible error notifications and investigation of playlist restoration. Preserve library keys and saved sessions.
+2. **Battlemap Engine** — optional static and animated maps for physical tabletop displays, physical grid calibration, square/hex grids, fog of war, navigation, rotation, layers, measurement, pointer and freeze tools. Investigate protection of hidden map areas for network clients. No digital rules engine required.
+3. **Scene Director** — prepare and switch coordinated scenes across independent screens, images, video, music, sounds, frames, effects and web sources.
+4. **Stageborn Distribution** — AppImage Catalog and AppImageHub after localization; investigate other Linux distribution channels. Submission requirements and acceptance remain to be verified.
+5. **Modular Architecture** — versioned Module API, explicit dependencies, lifecycle, settings, error isolation and safe installation/removal. Consider future module boundaries during stages 2–3 without advancing this stage.
+6. **Atmosphere Engine** — independent Adaptive Soundscape and Visual Atmosphere modules: layered audio, presets, random sound events, weather, smoke, sparks and time-of-day effects.
+7. **Cinematic Engine** — extend Decorative Frames with Parallax Scenes, Living Illustrations (animated introductions settling into still illustrations), JRPG-inspired Battle Transitions and Cinematic Timeline for synchronized media and events.
+8. **Chromecast Engine** — device discovery and independent media casting with frames and effects, without requiring an installed Chromium browser. Practical development depends on hardware access.
+9. **Player Companion** — separate development branch, personalized media and native interactive Foundry character sheets through a first-party integration, World/Character modes and per-player data isolation. No replacement game mechanics or mandatory third-party module. Prototype and validate permissions, mobile behavior and reconnects before integration.
+10. **Stageborn Workshop** — community and premium content packs, local installation, safe extension handling and optional license verification with a humorous Pirate Edition concept. Preserve free core functionality and user data; no hidden telemetry or punitive behavior. Commercial licensing and compatibility with AGPL-3.0-only require separate review. Do not equate lawful source modifications with piracy.
 
-## Subsequent priorities
+## Conceptual architecture
 
-- Media Engine: extend persistent library, collections, tags, thumbnails and profiles; batch recovery, performance and backup.
-- Soundscape: extend mixer, playlists and soundboard with fades, crossfade and adaptive/random ambience.
-- Director: scene orchestration, groups, sequences, Preview/Live and control improvements.
-- Living Worlds: expand atmospheric effects, parallax, lighting and frame tools.
-- Cast Engine: discovery, independent casting and diagnostics; native Chromecast pending hardware validation.
-- Ecosystem: optional user-imported frame/audio packs and individual local files, future extension APIs and integrations. Preserve built-in branding, Relic UI textures and bundled samples.
+Stageborn Core and Module API provide shared foundations. Scene Director coordinates Media Engine, Sound Engine, Atmosphere Engine, Cinematic Engine, Battlemap Engine and Web Source. Local/network displays, Chromecast and Player Companion are output channels. Workshop extends available content and modules.
 
-Stageborn is a Tabletop Atmosphere Studio, not a virtual tabletop. Manual video transport controls and system icon experiments are deferred.
+These are proposed boundaries, not a description of verified source architecture. Combining roadmap stages does not imply merging their implementations.
+
+## Continuing maintenance
+
+Maintain library collections, tags, thumbnails, profiles, recovery, performance and backups; improve audio fades and crossfades where appropriate. Preserve built-in branding, Relic textures and bundled samples. Manual video transport controls and system icon experiments remain deferred.
+
+Stageborn is a Tabletop Atmosphere Studio (TAS), not a virtual tabletop. Release numbers, dates and implementation details remain subject to review. Roadmap approval is not authorization to change code, merge, build or publish.

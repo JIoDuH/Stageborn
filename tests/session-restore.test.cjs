@@ -1,0 +1,73 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../src/storage/controller-sessions.js'),'utf8');
+
+function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0}={}) {
+  const elements=new Map(), notices=[], closed=[], messages=[];
+  let persisted=stored, opens=0;
+  const controller={playlist:[],playing:true,paused:false};
+  const old={window:{close:()=>closed.push('old')},playlist:[]};
+  const screens=new Map([['controller',controller],['old',old]]);
+  const file={name:'track.wav'};
+  const context=vm.createContext({
+    document:{querySelector(id){if(!elements.has(id))elements.set(id,{value:'',replaceChildren(){},add(){}});return elements.get(id);}},
+    Option:function(){}, localStorage:{getItem:()=>persisted,setItem(k,v){if(failWrite)throw Error('quota');persisted=v;}},
+    say:m=>notices.push(m), libraryReady:true,pendingWrites:0,screens,files:[file],fileKeys:new Map([[file,'track']]),
+    askDialog:async()=>confirm,window:{},URL,visualDefaults:{},nextTrackId:1,activeScreenId:'old',
+    openScreen(saved){opens++;if(opens===failOpenAt)return null;const id='new'+opens;screens.set(id,{...saved,window:{close:()=>closed.push(id)}});return id;},
+    sendToScreen:(id,m)=>messages.push([id,m.type]),sendAudioSettings(){},visualSettings(){},handleMessage(){},
+    musicId:'controller',selectedScreenIds:new Set(),screenAnchor:null,selected:0,selectedPlaylistIndex:0,
+    render(){},renderScreens(){},renderPlaylist(){}
+  });
+  const api=vm.runInContext(source+'\n;({commitSessions,getSessions:()=>sessions})',context);
+  return {api,elements,notices,closed,messages,screens,controller,old,file,read:()=>persisted};
+}
+const item={id:'s',name:'Session',screens:[{name:'One',type:'window',tracks:['track'],visual:null},{name:'Two',type:'window',tracks:[],visual:null}],controller:{tracks:['track']},active:0};
+async function load(h){h.elements.get('#sessionSelect').value='s';await h.elements.get('#sessionLoad').onclick();}
+
+test('invalid stored JSON and non-array data initialize empty sessions',()=>{
+  for(const stored of ['{','null','{}'])assert.equal(setup({stored}).api.getSessions().length,0);
+});
+test('failed persistence leaves prior sessions and stored bytes intact',()=>{
+  const stored=JSON.stringify([item]);const h=setup({stored,failWrite:true});
+  assert.equal(h.api.commitSessions([], ''),false);
+  assert.equal(h.api.getSessions()[0].id,'s');
+  assert.equal(h.read(),stored);
+  assert.match(h.notices.at(-1),/quota/);
+});
+test('successful persistence updates memory and storage',()=>{
+  const h=setup();assert.equal(h.api.commitSessions([item],'s'),true);
+  assert.equal(h.api.getSessions()[0].id,'s');
+  assert.equal(JSON.parse(h.read())[0].id,'s');
+});
+test('cancelled restore preserves existing screens and playback',async()=>{
+  const h=setup({stored:JSON.stringify([item]),confirm:false});await load(h);
+  assert.equal(h.screens.get('old'),h.old);assert.equal(h.controller.playing,true);
+  assert.equal(h.closed.length,0);assert.equal(h.messages.length,0);
+});
+test('failed second window closes only newly opened window',async()=>{
+  const h=setup({stored:JSON.stringify([item]),failOpenAt:2});await load(h);
+  assert.deepEqual(h.closed,['new1']);assert.equal(h.screens.get('old'),h.old);
+  assert.equal(h.screens.has('new1'),false);assert.equal(h.controller.playing,true);
+});
+test('successful restore replaces old windows and resolves saved media keys',async()=>{
+  const h=setup({stored:JSON.stringify([item])});await load(h);
+  assert.deepEqual(h.closed,['old']);assert.equal(h.screens.has('old'),false);
+  assert.equal(h.screens.get('new1').tracks[0],h.file);
+  assert.equal(h.controller.playlist[0].file,h.file);assert.equal(h.controller.playing,false);
+});
+test('failed restore preserves reused network screen state',async()=>{
+  const saved={...item,screens:[{...item.screens[0],type:'network',token:'remote-token'},item.screens[1]]};
+  const h=setup({stored:JSON.stringify([saved]),failOpenAt:1});
+  Object.assign(h.old,{remote:{token:'remote-token'},name:'Existing',playing:true,paused:false,frameId:'original'});
+  const before={...h.old};
+  await load(h);
+  assert.deepEqual(h.old,before);
+  assert.equal(h.screens.get('old'),h.old);
+  assert.equal(h.messages.length,0);
+  assert.equal(h.closed.length,0);
+  assert.match(h.notices.at(-1),/Восстановление отменено/);
+});

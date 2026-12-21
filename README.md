@@ -23,50 +23,53 @@ Stageborn — бесплатное приложение с открытым ис
 
 | Модуль | Возможности |
 | --- | --- |
-| Экраны | Независимый вывод изображений и зацикленных видео на несколько локальных и сетевых экранов. |
+| Экраны | Независимый вывод изображений и зацикленных видео на несколько локальных и сетевых экранов; множественное выделение Ctrl/Shift. |
+| Web Source | Веб-источник на локальном экране, включая клиент игрока Foundry VTT; переключение Мир / Бой. |
 | Визуальное оформление | Переходы, декоративные рамки, цветокоррекция. |
 | Атмосфера | Дождь, гроза, снег, туман, светлячки, угли, листья и магические частицы с настройками и звуковым сопровождением. |
 | Аудио | Микшер, плейлисты, случайное и последовательное воспроизведение, звуковая панель. |
-| Медиатека | Импорт перетаскиванием, сохранение ссылок на локальные файлы и конфигураций сессий. |
+| Медиатека | Импорт перетаскиванием, сохранение ссылок на локальные файлы, восстановление отсутствующих оригиналов и конфигураций сессий. |
 | Интерфейс | Темы Classic и Relic. |
 
 ## Установка
 
-**[Stageborn 1.0.0 — первый публичный релиз](https://github.com/JIoDuH/Stageborn/releases/tag/v1.0.0)**, опубликован 17 декабря 2026 года.
+**Stageborn 1.1.0 — Web Source & Multi-Screen Selection.** Стабильный релиз опубликован 18 декабря 2026 года. [Последний опубликованный релиз](https://github.com/JIoDuH/Stageborn/releases/latest).
 
 | Платформа | Скачать |
 | --- | --- |
-| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-Setup-1.0.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-Portable-1.0.0.exe) |
-| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/stageborn_1.0.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/Stageborn-1.0.0-x86_64.AppImage) |
+| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-Setup-1.1.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-Portable-1.1.0.exe) |
+| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/stageborn_1.1.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-1.1.0-x86_64.AppImage) |
 
-[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.0.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
+[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
 
 Для готовых пакетов не требуется отдельно устанавливать Node.js, npm, Python или Chromium.
 
 Скачайте подходящий пакет из Releases. На Windows запустите EXE. На Debian установите DEB через графический менеджер пакетов или командой:
 
 ```bash
-sudo apt install ./stageborn_1.0.0_amd64.deb
+sudo apt install ./stageborn_1.1.0_amd64.deb
 ```
 
 Для AppImage предоставьте разрешение на выполнение и запустите файл:
 
 ```bash
-chmod +x Stageborn-1.0.0-x86_64.AppImage
-./Stageborn-1.0.0-x86_64.AppImage
+chmod +x Stageborn-1.1.0-x86_64.AppImage
+./Stageborn-1.1.0-x86_64.AppImage
 ```
 
-AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Установка и запуск проверены на Windows и Linux; не все сочетания версий ОС и форматов пакетов проверены вручную.
+AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Для версии 1.1.0 ведущий разработчик подтвердил запуск на Windows и Linux и отображение версии в Classic и Relic. Не все сочетания версий ОС и форматов пакетов проверены вручную.
 
 ## Быстрый старт
 
 1. Добавьте экран и переместите его на нужный монитор.
 2. Импортируйте изображения, видео или аудио в медиатеку.
-3. Выберите экран и материал, нажмите «Отправить».
+3. Выберите экран (или несколько через Ctrl/Shift) и визуальный материал, нажмите «Отправить на экран» или «Отправить на выбранные экраны».
 4. Настройте визуальное оформление и атмосферу.
 5. Выберите аудиоцель, запустите плейлист и настройте громкость в микшере.
 
 Клавиша **F** в окне экрана переключает полноэкранный режим. Видео воспроизводится циклически. Звуковые кнопки настраиваются правым щелчком и запускаются левым.
+
+Web Source предназначен для доверенных HTTP(S)-источников на локальных экранах. После полного перезапуска может потребоваться повторный вход. Подробнее: [Web Source](WEB-SOURCE.md).
 
 ## Сетевые экраны и данные
 
@@ -76,6 +79,16 @@ AppImage может требовать поддержки FUSE в системе
 - Поддержка медиаформатов зависит от кодеков принимающего браузера. Нативный Chromecast пока не реализован.
 
 Stageborn не является VTT: он дополняет игровой стол атмосферой, а не заменяет игровые правила или виртуальную карту.
+
+## План развития
+
+Следующий приоритет — Internationalization & Reliability Update: английский и русский интерфейс, единые настройки и улучшения надёжности. Сейчас интерфейс преимущественно русскоязычный.
+
+Далее: Battlemap Engine для физических игровых столов, Scene Director, распространение в каталогах Linux, модульная архитектура, Atmosphere Engine, Cinematic Engine, Chromecast Engine, Player Companion и Stageborn Workshop. Это планы, а не доступные функции или обещания сроков. [Полная дорожная карта](ROADMAP.md).
+
+## Сообщество
+
+[Техно-Анархизм — ВКонтакте](https://vk.ru/techno_anarchism) · [Boosty](https://boosty.to/jioduh) · [Обратная связь](https://github.com/JIoDuH/Stageborn/issues)
 
 ## Разработка
 
@@ -90,7 +103,7 @@ npm start
 
 Проверки: `npm run build:renderers` и `npm test`. Сборка пакетов: `npm run dist:win` или `npm run dist:linux` на соответствующей платформе.
 
-[Архитектура](ARCHITECTURE.md) · [Дорожная карта](ROADMAP.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md) · [Windows 10](WINDOWS-10.md)
+[Архитектура](ARCHITECTURE.md) · [Дорожная карта](ROADMAP.md) · [Участие в разработке](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [История изменений](CHANGELOG.md) · [Windows 10](WINDOWS-10.md) · [Compatibility](COMPATIBILITY.md) · [Development workflow](DEVELOPMENT-WORKFLOW.md)
 
 ## Автор и лицензия
 

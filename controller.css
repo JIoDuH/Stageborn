@@ -1109,3 +1109,15 @@ body .materialPopup{padding:4px;min-width:230px}body .materialPopup button{displ
 html[data-theme=relic] button.primary,html[data-theme=relic] #miniPlayer .mainPlay,html[data-theme=relic] button[aria-pressed=true],html[data-theme=relic] #nativeClose{background:var(--burgundy)!important;background-image:none!important;background-blend-mode:normal!important}html[data-theme=relic] button:is(.primary,[aria-pressed=true]):hover:not(:disabled),html[data-theme=relic] #miniPlayer .mainPlay:hover{background:var(--burgundy-light)!important}html[data-theme=relic] button:is(.primary,[aria-pressed=true]):active:not(:disabled){background:#542923!important}
 html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2px solid #927449}html[data-theme=relic] .materialPopup button{color:#39291c!important;text-shadow:none!important;font-weight:normal}html[data-theme=relic] .materialPopup button svg{color:#79572c!important}html[data-theme=relic] .materialPopup button:hover,html[data-theme=relic] .materialPopup button:focus-visible{background:#bca171!important}html[data-theme=relic] .materialPopup button[data-action=trash],html[data-theme=relic] .materialPopup button[data-action=trash] svg{color:#943b30!important}
 #clear svg,.networkQrButton svg{width:17px;height:17px;vertical-align:middle;flex:none}#clear{display:inline-flex;align-items:center;gap:5px}.qrDialog{text-align:center;width:min(380px,90vw);margin:auto}.qrDialog img{display:block;width:min(256px,70vw);height:auto;margin:12px auto;image-rendering:pixelated}.qrDialog::backdrop{background:#000b}
+
+/* Persistent Web Source controls, independent of inspector collapse. */
+#webSourceDock{flex:none;margin:4px 0 6px}
+.webSourceToolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px}
+.webSourceToolbar .webSourceIcon{display:inline-flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:32px;padding:4px;color:var(--gold-light)}
+.webSourceToolbar .webSourceIcon svg{width:18px;height:18px;flex:none}
+.webSourceToolbar .webSourceSwitch{grid-column:1/-1;height:44px;background:linear-gradient(var(--burgundy-light),var(--burgundy));color:var(--parchment-light)}
+.webSourceToolbar .webSourceSwitch svg{width:24px;height:24px}
+.webSourceToolbar .webSourceSwitch:hover:not(:disabled){background:var(--burgundy-light)}
+
+.screenCard.multiSelected { outline:2px solid var(--gold); outline-offset:-2px; }
+.screenCard.multiSelected .screenSelect { color:var(--gold-light); }
