@@ -15,3 +15,27 @@ test('translations are reversible and unknown strings remain unchanged',()=>{
   assert.equal(translate('custom filename.png','en'),'custom filename.png');
   assert.equal(translate('constructor','en'),'constructor');
 });
+
+test('language switching updates labels without changing theme or user data',()=>{
+  const {mount}=require('../src/ui/theme.js');
+  const values=new Map([['stageborn-ui-theme','relic']]);
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const control=()=>({value:'',handlers:{},addEventListener(name,fn){this.handlers[name]=fn;}});
+  const theme=control(),language=control();
+  const label={dataset:{i18n:'Настройки'},textContent:''};
+  const document={documentElement:{dataset:{}},getElementById:id=>id==='uiTheme'?theme:language,querySelectorAll:selector=>selector==='[data-i18n]'?[label]:[]};
+  const ui=mount(document,storage);
+  let count=0;const stop=ui.onLanguageChange(()=>count++);
+  language.value='en';language.handlers.change();
+  assert.equal(label.textContent,'Settings');
+  assert.equal(ui.t('Дождь'),'Rain');
+  assert.equal(document.documentElement.lang,'en');
+  assert.equal(document.documentElement.dataset.theme,'relic');
+  assert.equal(values.get('stageborn-ui-language'),'en');
+  assert.equal(ui.t('my-file.png'),'my-file.png');
+  theme.value='classic';theme.handlers.change();
+  assert.equal(count,1);
+  stop();language.value='ru';language.handlers.change();
+  assert.equal(label.textContent,'Настройки');
+  assert.equal(count,1);
+});

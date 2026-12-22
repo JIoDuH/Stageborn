@@ -20,14 +20,14 @@
 
     playlistScreenName.textContent = screen
       ? getScreenName(musicId)
-      : 'Экран не выбран';
+      : t('Экран не выбран');
 
     if (!screen) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Сначала открой экран телевизора и выбери его.';
+      empty.textContent = t('Сначала открой экран телевизора и выбери его.');
       playlistElement.append(empty);
-      playlistState.textContent = 'Выберите экран, чтобы настроить его музыкальное сопровождение.';
+      playlistState.textContent = t('Выберите экран, чтобы настроить его музыкальное сопровождение.');
       updateButtons();
       return;
     }
@@ -35,7 +35,7 @@
     if (!playlist.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.';
+      empty.textContent = t('Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.');
       playlistElement.append(empty);
     }
 
@@ -58,9 +58,9 @@
       state.className = 'playlist-track-state';
 
       if (screen.currentTrackId === track.id && screen.playing) {
-        state.textContent = '♫ играет';
+        state.textContent = t('♫ играет');
       } else if (screen.currentTrackId === track.id && screen.paused) {
-        state.textContent = 'Ⅱ пауза';
+        state.textContent = t('Ⅱ пауза');
       }
 
       row.append(number, name, state);
@@ -86,17 +86,17 @@
     if (screen.playing) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? '♫ Сейчас играет: ' + current.name
-        : '♫ Музыка воспроизводится.';
+        ? t('♫ Сейчас играет: ') + current.name
+        : t('♫ Музыка воспроизводится.');
     } else if (screen.paused) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? 'Пауза: ' + current.name
-        : 'Воспроизведение приостановлено.';
+        ? t('Пауза: ') + current.name
+        : t('Воспроизведение приостановлено.');
     } else {
       playlistState.textContent = playlist.length
-        ? 'Готов к воспроизведению.'
-        : 'Плейлист пуст.';
+        ? t('Готов к воспроизведению.')
+        : t('Плейлист пуст.');
     }
 
     updateButtons();

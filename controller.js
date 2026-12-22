@@ -261,7 +261,7 @@
 
     pausePlaylistButton.disabled =
       !connected || !screen || (!screen.playing && !screen.paused);
-    pausePlaylistButton.textContent=screen?.paused ? "▶ Продолжить" : "Ⅱ Пауза";
+    pausePlaylistButton.textContent=screen?.paused ? t('▶ Продолжить') : t('Ⅱ Пауза');
 
     stopPlaylistButton.disabled =
       !connected || !screen || (!screen.playing && !screen.currentTrackId);
@@ -278,11 +278,11 @@
       !playlist[selectedPlaylistIndex];
 
     clearPlaylistButton.disabled = !connected || !hasPlaylist;
-    document.querySelector('#selectionCount').textContent='Выбрано: '+chosen.length;
-    document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||'Музыка не играет');
+    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+chosen.length;
+    document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||t('Музыка не играет'));
     for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).disabled=document.getElementById(b).disabled;
     document.querySelector('#miniPlay').disabled=screen?.playing||screen?.paused?pausePlaylistButton.disabled:startPlaylistButton.disabled;
-    const mp=document.querySelector('#miniPlay');mp.innerHTML=screen?.playing?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg>';mp.title=screen?.playing?'Пауза':screen?.paused?'Продолжить':'Воспроизведение';mp.setAttribute('aria-label',mp.title);for(const mode of ['sequence','shuffle','single']){const b=document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1));b.disabled=!connected;b.setAttribute('aria-pressed',String(screen?.playlistMode===mode));}syncMiniVolume();
+    const mp=document.querySelector('#miniPlay');mp.innerHTML=screen?.playing?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg>';mp.title=t(screen?.playing?'Пауза':screen?.paused?'Продолжить':'Воспроизведение');mp.setAttribute('aria-label',mp.title);for(const mode of ['sequence','shuffle','single']){const b=document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1));b.disabled=!connected;b.setAttribute('aria-pressed',String(screen?.playlistMode===mode));}syncMiniVolume();
     document.querySelector('#addEffect').disabled=!visual?.ready;document.querySelector('#quickAdd').disabled=addToPlaylistButton.disabled;document.querySelector('#playlistCount').textContent=playlist.length;updateMusicTime();
     document.querySelector('#stopEffects').disabled=!visual?.ready;
   }
@@ -693,14 +693,14 @@
 
     playlistScreenName.textContent = screen
       ? getScreenName(musicId)
-      : 'Экран не выбран';
+      : t('Экран не выбран');
 
     if (!screen) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Сначала открой экран телевизора и выбери его.';
+      empty.textContent = t('Сначала открой экран телевизора и выбери его.');
       playlistElement.append(empty);
-      playlistState.textContent = 'Выберите экран, чтобы настроить его музыкальное сопровождение.';
+      playlistState.textContent = t('Выберите экран, чтобы настроить его музыкальное сопровождение.');
       updateButtons();
       return;
     }
@@ -708,7 +708,7 @@
     if (!playlist.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.';
+      empty.textContent = t('Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.');
       playlistElement.append(empty);
     }
 
@@ -731,9 +731,9 @@
       state.className = 'playlist-track-state';
 
       if (screen.currentTrackId === track.id && screen.playing) {
-        state.textContent = '♫ играет';
+        state.textContent = t('♫ играет');
       } else if (screen.currentTrackId === track.id && screen.paused) {
-        state.textContent = 'Ⅱ пауза';
+        state.textContent = t('Ⅱ пауза');
       }
 
       row.append(number, name, state);
@@ -759,17 +759,17 @@
     if (screen.playing) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? '♫ Сейчас играет: ' + current.name
-        : '♫ Музыка воспроизводится.';
+        ? t('♫ Сейчас играет: ') + current.name
+        : t('♫ Музыка воспроизводится.');
     } else if (screen.paused) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? 'Пауза: ' + current.name
-        : 'Воспроизведение приостановлено.';
+        ? t('Пауза: ') + current.name
+        : t('Воспроизведение приостановлено.');
     } else {
       playlistState.textContent = playlist.length
-        ? 'Готов к воспроизведению.'
-        : 'Плейлист пуст.';
+        ? t('Готов к воспроизведению.')
+        : t('Плейлист пуст.');
     }
 
     updateButtons();
