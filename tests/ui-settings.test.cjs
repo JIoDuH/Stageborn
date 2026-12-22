@@ -114,3 +114,19 @@ test('audio routing and autoplay status labels are translated without changing c
   assert.equal(translateStatus(raw,'ru'),raw);
  }
 });
+
+test('notification boundary translates display reports and preserves file names',()=>{
+ const {translateStatus}=require('../src/ui/theme.js');
+ for(const [raw,expected] of [["Не удалось сохранить коллекции: Гроза.png","Could not save collections: Гроза.png"],["Нельзя переместить коллекцию внутрь себя.","Cannot move a collection into itself."],["Сетевой экран недоступен: Гроза.png","Network screen unavailable: Гроза.png"],["Разреши всплывающие окна для Stageborn.","Allow pop-ups for Stageborn."],["Все экраны закрыты.","All screens closed."],["Коллекция и материалы удалены из медиатеки.","Collection and media removed from library."],["Не удалось загрузить рамку","Could not load frame"],["Музыка остановлена: Гроза.png","Music stopped: Гроза.png"],["♫ Музыка играет: Гроза.png","♫ Music playing: Гроза.png"],["Композиция завершена: Гроза.png","Track finished: Гроза.png"],["Экран очищен. Музыка продолжает играть.","Screen cleared. Music continues playing."],["Ошибка воспроизведения видео","Video playback error"],["Воспроизведение: Гроза.png","Playing: Гроза.png"],["Видео на паузе","Video paused"],["Нажмите на экран для запуска видео","Click the screen to start video"],["Видео: автоматический запуск со звуком заблокирован","Video: autoplay with sound blocked"],["Изображение открыто: Гроза.png","Image opened: Гроза.png"],["Не удалось запустить видео","Could not start video"],["Звук выключен","Sound off"],["Звук включён","Sound on"],["Включите звуки атмосферы","Enable atmosphere sounds"],["Сначала выведите изображение или видео","Display an image or video first"],["Выберите атмосферу и интенсивность выше нуля","Select an atmosphere and intensity above zero"]]){
+  assert.equal(translateStatus(raw,'en'),expected);assert.equal(translateStatus(raw,'ru'),raw);
+ }
+ assert.equal(translateStatus('Музыка остановлена: на экран запущено видео.','en'),'Music stopped: video is playing on the screen.');
+});
+test('literal controller notices and renderer report labels have dictionary coverage',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {translate}=require('../src/ui/theme.js');
+ for(const [file,pattern] of [['controller.js',/\\bsay\\(\\s*['"]([^'"\\n]*[А-Яа-яЁё][^'"\\n]*)['"]/g],['screen.js',/\\b(?:report|atmosphereStatus|outputStatus)\\(['"]([^'"\\n]*[А-Яа-яЁё][^'"\\n]*)['"]/g],['src/audio/local-audio.js',/\\b(?:report|atmosphereStatus|outputStatus)\\(['"]([^'"\\n]*[А-Яа-яЁё][^'"\\n]*)['"]/g]]){
+  const source=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  for(const match of source.matchAll(pattern))assert.notEqual(translate(match[1],'en'),match[1],file+': '+match[1]);
+ }
+});
