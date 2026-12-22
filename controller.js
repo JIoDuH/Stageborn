@@ -809,6 +809,7 @@
         sendToScreen(screenId,{type:'STOP_AUDIO'});
         say(t('Оригинальный файл недоступен: ')+screen.playlist[0].name);
       }
+      else if(screen.playing&&!screen.playlist.length)sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
       renderPlaylist();
       return;
@@ -871,6 +872,14 @@
     if (!screen) return;
 
     if (!screen.paused || !screen.currentTrackId) return;
+    const track=screen.playlist.find(item=>item.id===screen.currentTrackId);
+    if(!track||track.file.missing){
+      sendToScreen(musicId,{type:'STOP_AUDIO'});
+      resetPlaybackState(screen);
+      renderPlaylist();
+      if(track)say(t('Оригинальный файл недоступен: ')+track.name);
+      return;
+    }
 
     sendToScreen(musicId, { type: 'RESUME_AUDIO' });
 
