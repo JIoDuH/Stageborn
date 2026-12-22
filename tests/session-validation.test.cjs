@@ -15,3 +15,5 @@ test('invalid persisted session entries are ignored without losing valid entries
 test('invalid session storage falls back to empty list',()=>{
   for(const value of ['null','{}','{'])assert.deepEqual(load(value),[]);
 });
+
+test('malformed controller tracks cannot reach session restoration',()=>{const valid={id:'a',name:'Game',screens:[]};assert.deepEqual(load(JSON.stringify([valid,{...valid,id:'b',controller:{tracks:'bad'}}])),[valid]);});
