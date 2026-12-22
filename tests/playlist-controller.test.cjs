@@ -6,12 +6,14 @@ const vm = require('node:vm');
 
 const read = name => fs.readFileSync(path.join(__dirname, '../src/audio', name), 'utf8');
 const source = read('playlist-state.js') + '\n' + read('controller-playlist.js');
-function setup({ ready = true, missing = false, empty = false, confirm = true } = {}) {
+const {translate}=require('../src/ui/theme.js');
+function setup({ language='ru', ready = true, missing = false, empty = false, confirm = true } = {}) {
   const track = { id: 1, name: 'test.wav', file: { missing } };
   const screen = { ready, playlist: empty ? [] : [track], playlistMode: 'sequence',
     currentTrackId: null, shuffleBag: [], playing: false, paused: false };
   const messages = [], notices = [];
   const context = vm.createContext({
+    t: value=>translate(value,language),
     screens: new Map([['controller', screen]]), musicId: 'controller',
     selectedPlaylistIndex: 0, getScreenName: () => 'Controller',
     sendToScreen: (id, message) => messages.push({ id, ...message }),
@@ -108,4 +110,10 @@ test('cancelled clear preserves playback and playlist', async () => {
   assert.equal(screen.currentTrackId, 1);
   assert.equal(screen.playing, true);
   assert.deepEqual(messages.map(m => m.type), ['PLAY_AUDIO']);
+});
+
+test('English missing-file notice preserves original filename',()=>{
+  const {api,screen,notices}=setup({missing:true,language:'en'});
+  api.playNextTrack('controller',screen.playlist[0]);
+  assert.equal(notices.at(-1),'Original file unavailable: test.wav');
 });

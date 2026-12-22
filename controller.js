@@ -1977,7 +1977,7 @@
   renderScreens();
   refreshAudioDevices();
   renderPlaylist();
-  window.stagebornUI.onLanguageChange(()=>{renderScreens();renderPlaylist();});
+  window.stagebornUI.onLanguageChange(()=>{renderScreens();renderPlaylist();renderEffects();});
   restoreLibrary();
 
 })();
