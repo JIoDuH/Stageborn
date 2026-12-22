@@ -187,7 +187,21 @@
   "▶ Старт": "▶ Start",
   "■ Стоп": "■ Stop",
   "⏮ Предыдущий": "⏮ Previous",
-  "⏭ Следующий": "⏭ Next"
+  "⏭ Следующий": "⏭ Next",
+  "Режим воспроизведения": "Playback mode",
+  "Если Stageborn помогает оживлять ваши истории, вы можете поддержать её автора на Boosty.": "If Stageborn helps bring your stories to life, you can support its author on Boosty.",
+  "Настройка звука": "Sound settings",
+  "Аудиофайл": "Audio file",
+  "Пиктограмма": "Icon",
+  "Громкость, %": "Volume, %",
+  "Зацикливание": "Loop",
+  "Выберите отдельный звуковой файл": "Choose a separate audio file",
+  " · ПКМ: настройки": " · Right click: settings",
+  "Добавлено: ": "Added: ",
+  "Оригинальный файл недоступен: ": "Original file unavailable: ",
+  "Запущен плейлист: ": "Playlist started: ",
+  "Плейлист остановлен на ": "Playlist stopped on ",
+  "Удалено из плейлиста: ": "Removed from playlist: "
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}

@@ -103,15 +103,15 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 
       <div id="playlistScreenName">Экран не выбран</div>
 
-      <label hidden>Режим воспроизведения <select id="playlistMode"><option value="shuffle">Случайный</option><option value="sequence">Последовательный</option><option value="single">Одиночный</option></select></label>
-      <p class="playlistHelp">Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.</p><div id="playlist"></div>
+      <label hidden><span data-i18n="Режим воспроизведения">Режим воспроизведения</span> <select id="playlistMode"><option value="shuffle" data-i18n="Случайный">Случайный</option><option value="sequence" data-i18n="Последовательный">Последовательный</option><option value="single" data-i18n="Одиночный">Одиночный</option></select></label>
+      <p class="playlistHelp" data-i18n="Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.">Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.</p><div id="playlist"></div>
 
       <div class="playlist-controls">
         <button id="addToPlaylist" disabled><span data-i18n="＋ Добавить выбранное">＋ Добавить выбранное</span></button>
-        <button hidden id="startPlaylist" class="primary" disabled>▶ Старт</button>
+        <button hidden id="startPlaylist" class="primary" disabled data-i18n="▶ Старт">▶ Старт</button>
         <button hidden id="pausePlaylist" disabled>Ⅱ Пауза</button>
-        <button hidden id="stopPlaylist" disabled>■ Стоп</button>
-        <button hidden id="prevTrack" disabled>⏮ Предыдущий</button><button hidden id="nextTrack" disabled>⏭ Следующий</button><button type="button" id="moveTrackUp" class="playerIcon " title="Переместить выше" aria-label="Переместить выше"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><button type="button" id="moveTrackDown" class="playerIcon " title="Переместить ниже" aria-label="Переместить ниже"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+        <button hidden id="stopPlaylist" disabled data-i18n="■ Стоп">■ Стоп</button>
+        <button hidden id="prevTrack" disabled data-i18n="⏮ Предыдущий">⏮ Предыдущий</button><button hidden id="nextTrack" disabled data-i18n="⏭ Следующий">⏭ Следующий</button><button type="button" id="moveTrackUp" class="playerIcon " title="Переместить выше" aria-label="Переместить выше"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><button type="button" id="moveTrackDown" class="playerIcon " title="Переместить ниже" aria-label="Переместить ниже"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
         <button type="button" id="shufflePlaylist" class="playerIcon " title="Перемешать порядок треков" aria-label="Перемешать порядок треков"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 4-3 5-5m3-4c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg></button>
         <button type="button" id="removeFromPlaylist" class="playerIcon " title="Удалить трек" aria-label="Удалить трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         <button type="button" id="clearPlaylist" class="playerIcon " title="Очистить плейлист" aria-label="Очистить плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>
@@ -138,7 +138,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
     </div>
     <small style="color:#c5a15e;white-space:nowrap" id="buildVersion">Stageborn</small> <a href="https://github.com/JIoDuH/Stageborn" target="_blank" rel="noopener noreferrer" style="color:inherit;font-size:11px"><span data-i18n="Исходный код">Исходный код</span></a> <a href="LICENSE" target="_blank" style="color:inherit;font-size:11px">AGPL v3</a>
     <a class="authorSupport" href="https://boosty.to/jioduh" target="_blank" rel="noopener noreferrer" title="Если Stageborn помогает оживлять ваши истории, вы можете поддержать её автора на Boosty.">
-      <span aria-hidden="true">♡</span> Поддержать автора <small>Boosty ↗</small>
+      <span aria-hidden="true">♡</span> <span data-i18n="Поддержать автора">Поддержать автора</span> <small>Boosty ↗</small>
     </a>
   </div>
 
