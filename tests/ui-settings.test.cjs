@@ -94,3 +94,15 @@ test('all marked static labels and accessible attributes round-trip in both lang
   }
  }
 });
+
+test('renderer status stays canonical and translates in both directions with opaque details',()=>{
+ const {mount}=require('../src/ui/theme.js');
+ const ui=mount({documentElement:{dataset:{}},getElementById:()=>null,querySelectorAll:()=>[]},{getItem:()=>null,setItem(){}});
+ const raw='Ошибка воспроизведения аудио: Гроза.wav';
+ assert.equal(ui.status(raw),'Audio playback error: Гроза.wav');
+ assert.equal(ui.status('Микшер активен'),'Mixer active');
+ ui.setLanguage('ru');assert.equal(ui.status(raw),raw);
+ assert.equal(ui.status('Микшер активен'),'Микшер активен');
+ ui.setLanguage('en');assert.equal(ui.status(raw),'Audio playback error: Гроза.wav');
+ assert.equal(ui.status(undefined),'');
+});
