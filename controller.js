@@ -1387,16 +1387,24 @@
   function syncMediaWatch(){
     window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{if(failed.length)console.warn('Media watch unavailable:',failed.length);}).catch(console.warn);
   }
-  window.stagebornFiles?.onState?.(async state=>{
+  const mediaStateVersions=new WeakMap();
+  async function applyMediaState(state){
     if(state.watchUnavailable){console.warn('Media watch unavailable');return;}
     const file=files.find(file=>file.path===state.path);
     if(!file)return;
+    const version=(mediaStateVersions.get(file)||0)+1;
+    mediaStateVersions.set(file,version);
     if(state.missing){if(file.missing)return;file.missing=true;}
     else if(file.missing){
-      try{const ref=await window.stagebornFiles.restore(state.path,file.type);if(!files.includes(file)||file.path!==state.path)return;Object.assign(file,ref,{sourceId:ref.id,missing:false});}catch{return;}
+      try{
+        const ref=await window.stagebornFiles.restore(state.path,file.type);
+        if(!ref||!files.includes(file)||file.path!==state.path||mediaStateVersions.get(file)!==version)return;
+        Object.assign(file,ref,{sourceId:ref.id,missing:false});
+      }catch{return;}
     }else{file.size=state.size;file.lastModified=state.lastModified;return;}
     invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();
-  });
+  }
+  window.stagebornFiles?.onState?.(state=>{applyMediaState(state).catch(console.error);});
   function mediaRecord(file) {
     if(file.path) return {name:file.name,mime:file.type,path:file.path,size:file.size,lastModified:file.lastModified,kind:mediaKind(file)};
     return { name: file.name, mime: file.type, lastModified: file.lastModified,
