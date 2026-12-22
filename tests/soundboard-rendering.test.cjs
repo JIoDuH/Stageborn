@@ -16,7 +16,7 @@ const inspector=fs.readFileSync(
 function runEffects(screen,items){
   const children=[];
   const list={
-    clientWidth:220,clientHeight:180,style:{},
+    clientWidth:520,clientHeight:400,style:{},
     replaceChildren(){children.length=0;},
     append(node){children.push(node);}
   };
