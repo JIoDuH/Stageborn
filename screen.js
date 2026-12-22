@@ -451,16 +451,21 @@ function syncAtmosphere(){
     const r=storm?rand(.7,6.5):rand(1.1,5.2);return {x:rand(8,W-8),y:initial?rand(0,H):rand(-15,H*.65),r,phase:rand(0,6.28),v:0,wait:rand(.3,4),age:initial?2:0,trail:[],last:0,shape:rand(.8,1.2)};
   }
   const drops=wet?Array.from({length:storm?240:32},()=>newDrop(true)):[];
+  const RAIN_SPEED=[240,470,760];
+  const RAIN_WIND=[.55,1,1.45];
+  const RAIN_EXPOSURE=[.018,.027,.036];
+  const RAIN_WIDTH=[.48,.85,1.65];
+  const RAIN_OPACITY=[.13,.26,.22];
   function drawRain(dt,speed,intensity,t){
     const wind=(storm?145:65)+Math.sin(t*.38)*35+Math.sin(t*.91)*16;
     for(let i=0;i<Math.ceil(rain.length*intensity);i++){
       const p=rain[i],z=p.z,r=p.r;
-      const vy=[240,470,760][z]*(.65+r*.65)*(storm?1.22:1);
-      const vx=-wind*[.55,1,1.45][z]+Math.sin(t*1.2+p.phase)*18;
+      const vy=RAIN_SPEED[z]*(.65+r*.65)*(storm?1.22:1);
+      const vx=-wind*RAIN_WIND[z]+Math.sin(t*1.2+p.phase)*18;
       p.x=wrap(p.x+vx*dt*speed,W);p.y=wrap(p.y+vy*dt*speed,H);
-      const exposure=[.018,.027,.036][z]*(.65+r*.7), dx=vx*exposure,dy=vy*exposure;
-      ctx.lineWidth=[.48,.85,1.65][z]*(.65+r*.65);ctx.lineCap='round';
-      ctx.strokeStyle=`rgba(205,222,238,${[.13,.26,.22][z]*(.5+r*.8)})`;
+      const exposure=RAIN_EXPOSURE[z]*(.65+r*.7), dx=vx*exposure,dy=vy*exposure;
+      ctx.lineWidth=RAIN_WIDTH[z]*(.65+r*.65);ctx.lineCap='round';
+      ctx.strokeStyle=`rgba(205,222,238,${RAIN_OPACITY[z]*(.5+r*.8)})`;
       ctx.beginPath();for(const ox of [-W,0,W])for(const oy of [-H,0,H]){const x=p.x+ox,y=p.y+oy;if(x<-60||x>W+60||y<-90||y>H+90)continue;ctx.moveTo(x-dx,y-dy);ctx.lineTo(x,y);}ctx.stroke();
     }
   }
