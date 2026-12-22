@@ -1,3 +1,56 @@
+/* Spatial index keeps wet-glass collision checks local instead of scanning every prior drop. */
+function createDropCollisionGrid() {
+  const cellSize = 16;
+  const buckets = new Map();
+
+  function cellKey(x, y) {
+    return Math.floor(x / cellSize) + ',' + Math.floor(y / cellSize);
+  }
+
+  function clear() {
+    for (const bucket of buckets.values()) bucket.length = 0;
+  }
+
+  function add(drop, index) {
+    drop.collisionIndex = index;
+    const key = cellKey(drop.x, drop.y);
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(key, bucket);
+    }
+    bucket.push(drop);
+  }
+
+  function find(drop) {
+    const cellX = Math.floor(drop.x / cellSize);
+    const cellY = Math.floor(drop.y / cellSize);
+    let match = null;
+    let matchIndex = Infinity;
+
+    for (let y = cellY - 1; y <= cellY + 1; y++) {
+      for (let x = cellX - 1; x <= cellX + 1; x++) {
+        const bucket = buckets.get(x + ',' + y);
+        if (!bucket) continue;
+
+        for (const candidate of bucket) {
+          if (candidate.collisionIndex >= matchIndex) continue;
+          const dx = candidate.x - drop.x;
+          const dy = candidate.y - drop.y;
+          const limit = (candidate.r + drop.r) * 0.75;
+          if (dx * dx + dy * dy < limit * limit) {
+            match = candidate;
+            matchIndex = candidate.collisionIndex;
+          }
+        }
+      }
+    }
+    return match;
+  }
+
+  return {clear, add, find};
+}
+
 let visualSettings={transition:'fade',duration:3,brightness:100,contrast:100,saturation:100,atmosphere:'none',atmosphereIntensity:50,atmosphereSpeed:100,atmosphereSound:false,atmosphereVolume:40};
 let visualGeneration=0;
 let transitionLayer=null;
@@ -29,7 +82,10 @@ async function tickAmbient(){
 }
 function playThunder(){if(!thunderAudio||atmosphereMode!=='storm'||!visualSettings.atmosphereSound)return;const audio=thunderAudio;audio.pause();audio.src=`assets/audio/thunder-${Math.floor(Math.random()*3)}.ogg`;startAtmosphereAudio(audio);}
 window.addEventListener('pointerdown',()=>{if(ambientAudio?.paused&&visualSettings.atmosphereSound)startAtmosphereAudio(ambientAudio);});
-function stopAtmosphere(){clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
+let atmosphereWorker=null, atmosphereVisibility=null;
+function stopAtmosphere(){
+  if(atmosphereVisibility){document.removeEventListener('visibilitychange',atmosphereVisibility);atmosphereVisibility=null;}
+  atmosphereWorker?.terminate();atmosphereWorker=null;clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
 function syncAtmosphere(){
   const mode=visualSettings.atmosphere;
   if(!currentMedia||!['rain','storm','snow','fog','fireflies','embers','leaves','magic'].includes(mode)||Number(visualSettings.atmosphereIntensity)<=0){stopAtmosphere();atmosphereStatus('Ожидание изображения или активной атмосферы');return;}
@@ -60,32 +116,52 @@ function syncAtmosphere(){
     const r=storm?rand(.7,6.5):rand(1.1,5.2);return {x:rand(8,W-8),y:initial?rand(0,H):rand(-15,H*.65),r,phase:rand(0,6.28),v:0,wait:rand(.3,4),age:initial?2:0,trail:[],last:0,shape:rand(.8,1.2)};
   }
   const drops=wet?Array.from({length:storm?240:32},()=>newDrop(true)):[];
+  const dropCollisionGrid=wet?createDropCollisionGrid():null;
+  const RAIN_SPEED=[240,470,760];
+  const RAIN_WIND=[.55,1,1.45];
+  const RAIN_EXPOSURE=[.018,.027,.036];
+  const RAIN_WIDTH=[.48,.85,1.65];
+  const RAIN_OPACITY=[.13,.26,.22];
   function drawRain(dt,speed,intensity,t){
     const wind=(storm?145:65)+Math.sin(t*.38)*35+Math.sin(t*.91)*16;
     for(let i=0;i<Math.ceil(rain.length*intensity);i++){
       const p=rain[i],z=p.z,r=p.r;
-      const vy=[240,470,760][z]*(.65+r*.65)*(storm?1.22:1);
-      const vx=-wind*[.55,1,1.45][z]+Math.sin(t*1.2+p.phase)*18;
+      const vy=RAIN_SPEED[z]*(.65+r*.65)*(storm?1.22:1);
+      const vx=-wind*RAIN_WIND[z]+Math.sin(t*1.2+p.phase)*18;
       p.x=wrap(p.x+vx*dt*speed,W);p.y=wrap(p.y+vy*dt*speed,H);
-      const exposure=[.018,.027,.036][z]*(.65+r*.7), dx=vx*exposure,dy=vy*exposure;
-      ctx.lineWidth=[.48,.85,1.65][z]*(.65+r*.65);ctx.lineCap='round';
-      ctx.strokeStyle=`rgba(205,222,238,${[.13,.26,.22][z]*(.5+r*.8)})`;
+      const exposure=RAIN_EXPOSURE[z]*(.65+r*.7), dx=vx*exposure,dy=vy*exposure;
+      ctx.lineWidth=RAIN_WIDTH[z]*(.65+r*.65);ctx.lineCap='round';
+      ctx.strokeStyle=`rgba(205,222,238,${RAIN_OPACITY[z]*(.5+r*.8)})`;
       ctx.beginPath();for(const ox of [-W,0,W])for(const oy of [-H,0,H]){const x=p.x+ox,y=p.y+oy;if(x<-60||x>W+60||y<-90||y>H+90)continue;ctx.moveTo(x-dx,y-dy);ctx.lineTo(x,y);}ctx.stroke();
     }
   }
   function drawWetGlass(dt,speed,intensity,t){
     const n=Math.ceil(drops.length*intensity), optical=quality>=.55&&sampleScene(t), step=dt*speed;
     ctx.save();
+    dropCollisionGrid.clear();
     for(let i=0;i<n;i++){
       let d=drops[i];d.age+=step;d.wait-=step;
       if(d.wait<=0){d.v=Math.min(110,d.v+step*(12+d.r*8));if(d.v>20&&Math.random()<step*.7){d.wait=rand(.3,2.4);}}
       else d.v*=Math.exp(-step*5);
       d.y+=d.v*step;d.x+=Math.sin(d.y*.07+d.phase)*d.v*step*.065;
       d.last+=step;if(d.last>.07&&d.v>3){d.trail.push({x:d.x,y:d.y,age:0});d.last=0;}
-      for(const q of d.trail)q.age+=step;d.trail=d.trail.filter(q=>q.age<(storm?8:4)).slice(-110);
-      if(d.y>H+12){drops[i]=newDrop();continue;}
-      for(let j=0;j<i;j++){const q=drops[j];if(Math.hypot(q.x-d.x,q.y-d.y)<(q.r+d.r)*.75){q.r=Math.min(storm?10:7,Math.hypot(q.r,d.r));q.v=Math.max(q.v,d.v);drops[i]=newDrop();d=null;break;}}
-      if(!d)continue;
+      const lifetime=storm?8:4;let kept=0;for(const q of d.trail){q.age+=step;if(q.age<lifetime)d.trail[kept++]=q;}d.trail.length=kept;if(kept>110)d.trail.splice(0,kept-110);
+      if(d.y>H+12){
+        d=newDrop();
+        drops[i]=d;
+        dropCollisionGrid.add(d,i);
+        continue;
+      }
+      const collision=dropCollisionGrid.find(d);
+      if(collision){
+        collision.r=Math.min(storm?10:7,Math.hypot(collision.r,d.r));
+        collision.v=Math.max(collision.v,d.v);
+        d=newDrop();
+        drops[i]=d;
+        dropCollisionGrid.add(d,i);
+        continue;
+      }
+      dropCollisionGrid.add(d,i);
       const r=d.r,x=d.x,y=d.y,stretch=1.05+Math.min(.9,d.v/100),ry=r*stretch;
       ctx.globalAlpha=Math.min(1,d.age)*(.7+.3*intensity);
       for(let j=1;j<d.trail.length;j++){const q=d.trail[j],prev=d.trail[j-1];ctx.strokeStyle=`rgba(210,230,245,${.16*Math.max(0,1-q.age/(storm?8:4))})`;ctx.lineWidth=r*.35;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
@@ -102,10 +178,8 @@ function syncAtmosphere(){
   const fc=fogField.getContext('2d'), fw=fogField.width,fh=fogField.height;
   const fogImage=fc.createImageData(fw,fh);let fogTime=0,fogLast=-1;
   const grids=Array.from({length:3},()=>Array.from({length:4},()=>Float32Array.from({length:256},()=>Math.random())));
-  function fogNoise(g,x,y){const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const at=(i,j)=>g[((j&15)*16)+(i&15)];return (at(ix,iy)*(1-a)+at(ix+1,iy)*a)*(1-b)+(at(ix,iy+1)*(1-a)+at(ix+1,iy+1)*a)*b;}
-  function drawFog(dt,speed,intensity){
-    fogTime+=dt*speed;
-    if(fogTime-fogLast>=.065||fogLast<0){fogLast=fogTime;const data=fogImage.data;
+  function computeFog(data,fw,fh,grids,fogTime){
+  function fogNoise(g,x,y){const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const x0=ix&15,x1=(ix+1)&15,y0=(iy&15)*16,y1=((iy+1)&15)*16;return (g[y0+x0]*(1-a)+g[y0+x1]*a)*(1-b)+(g[y1+x0]*(1-a)+g[y1+x1]*a)*b;}
       for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){
         const u=x/fw,v=y/fh;let opacity=0;
         for(let l=0;l<3;l++){
@@ -116,7 +190,29 @@ function syncAtmosphere(){
           const a=Math.max(0,Math.min(.72,(f-.22)*1.45))*height*[.66,.72,.85][l];opacity=1-(1-opacity)*(1-a);
         }
         const i=(y*fw+x)*4;data[i]=205;data[i+1]=215;data[i+2]=224;data[i+3]=Math.round(255*opacity);
-      }fc.putImageData(fogImage,0,0);
+      }
+}
+
+  let fogWorker=null,fogBusy=false;
+  if(mode==='fog'&&typeof Worker==='function'){
+    let url;
+    try{
+      const workerSource='const computeFog=('+computeFog.toString()+');let fw,fh,grids;self.onmessage=({data:m})=>{if(m.type==="init"){({fw,fh,grids}=m);return;}const pixels=new Uint8ClampedArray(fw*fh*4);computeFog(pixels,fw,fh,grids,m.time);self.postMessage(pixels,[pixels.buffer]);};';
+      url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
+      fogWorker=new Worker(url);
+      atmosphereWorker=fogWorker;
+      fogWorker.onmessage=({data})=>{fogBusy=false;if(atmosphereCanvas!==c)return;fogImage.data.set(data);fc.putImageData(fogImage,0,0);};
+      fogWorker.onerror=()=>{fogWorker?.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;fogLast=-1;};
+      fogWorker.postMessage({type:'init',fw,fh,grids});
+    }catch(e){fogWorker?.terminate();fogWorker=null;console.warn('Fog worker unavailable',e);}
+    finally{if(url)URL.revokeObjectURL(url);}
+  }
+  function drawFog(dt,speed,intensity){
+    fogTime+=dt*speed;
+    if(!fogBusy&&(fogTime-fogLast>=.065||fogLast<0)){
+      fogLast=fogTime;
+      if(fogWorker){fogBusy=true;try{fogWorker.postMessage({time:fogTime});}catch(e){fogWorker.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;}}
+      if(!fogWorker){computeFog(fogImage.data,fw,fh,grids,fogTime);fc.putImageData(fogImage,0,0);}
     }
     ctx.save();ctx.globalAlpha=Math.min(1,intensity*1.5);ctx.imageSmoothingEnabled=true;ctx.drawImage(fogField,0,0,W,H);ctx.restore();
   }
@@ -164,7 +260,15 @@ function syncAtmosphere(){
       if(bolt){const age=now-bolt.start;const pulse=(offset,width)=>age>=offset?Math.exp(-(age-offset)/width):0;const strength=Math.min(1,pulse(0,48)+.65*pulse(bolt.second,85)+.4*pulse(bolt.third,65))*bolt.power*intensity; if(age>1000)bolt=null;else if(strength>.005){ctx.save();ctx.globalAlpha=strength;const g=ctx.createRadialGradient(bolt.x,bolt.y,0,bolt.x,bolt.y,W*.95);g.addColorStop(0,'rgba(250,252,255,.98)');g.addColorStop(.25,'rgba(200,220,255,.75)');g.addColorStop(.65,'rgba(130,160,210,.25)');g.addColorStop(1,'rgba(90,120,180,.03)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();}}
 
     }
-    ctx.globalAlpha=1;atmosphereRAF=requestAnimationFrame(draw);
+    ctx.globalAlpha=1;
+    if(!document.hidden)atmosphereRAF=requestAnimationFrame(draw);
   }
-  atmosphereRAF=requestAnimationFrame(draw);
+  atmosphereVisibility=()=>{
+    if(atmosphereCanvas!==c)return;
+    if(document.hidden){cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;return;}
+    lastAtmosphere=0;
+    if(!atmosphereRAF)atmosphereRAF=requestAnimationFrame(draw);
+  };
+  document.addEventListener('visibilitychange',atmosphereVisibility);
+  if(!document.hidden)atmosphereRAF=requestAnimationFrame(draw);
 }

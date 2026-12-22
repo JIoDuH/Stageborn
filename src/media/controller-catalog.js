@@ -1,15 +1,73 @@
   let mediaCategory='all';
   const collectionStorage='stageborn-collections-v1';
   let catalog={folders:[],meta:{},collapsed:false};
+  let catalogRevision=0;
   try{const saved=JSON.parse(localStorage.getItem(collectionStorage)||'null');if(saved&&Array.isArray(saved.folders)&&saved.meta)catalog=saved;}catch(e){console.warn(e);}
   let collectionId='all';
   const keyFor=f=>String(fileKeys.get(f));
   function metaFor(f){return catalog.meta[keyFor(f)]||{folders:[],tags:[],favorite:false};}
-  function saveCatalog(){try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
-  function folderPath(id){const names=[];const seen=new Set();while(id&&!seen.has(id)){seen.add(id);const f=catalog.folders.find(x=>x.id===id);if(!f)break;names.unshift(f.name);id=f.parent;}return names.join(' / ');}
+  function invalidateMediaCatalogIndex(){catalogRevision++;}
+  function saveCatalog(){invalidateMediaCatalogIndex();try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
+  function createFolderPathResolver(folders) {
+    const byId = new Map(folders.map(folder => [folder.id, folder]));
+    const cache = new Map();
+
+    return function folderPath(id) {
+      if (cache.has(id)) return cache.get(id);
+
+      const names = [];
+      const seen = new Set();
+      let current = id;
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        const folder = byId.get(current);
+        if (!folder) break;
+        names.unshift(folder.name);
+        current = folder.parent;
+      }
+
+      const result = names.join(' / ');
+      cache.set(id, result);
+      return result;
+    };
+  }
+
+  function selectFilesByKeys(files, keys, keyFor) {
+    const selectedKeys = new Set(keys);
+    return files.filter(file => selectedKeys.has(keyFor(file)));
+  }
+
   function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
-  function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();syncSelection();updateButtons();}
+  function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
+  function createMediaCatalogIndex(files,isAudio,isImage,isVideo,metaFor,naturalOrder){
+    const columns={audio:[],image:[],video:[]};
+    for(let index=0;index<files.length;index++){
+      const file=files[index];
+      const meta=metaFor(file);
+      const item={file,index,meta,name:meta.alias||file.name};
+      if(isAudio(file))columns.audio.push(item);
+      if(isImage(file))columns.image.push(item);
+      if(isVideo(file))columns.video.push(item);
+    }
+    for(const items of Object.values(columns)){
+      items.sort((a,b)=>naturalOrder.compare(a.name,b.name));
+    }
+    return columns;
+  }
+
+  function createMediaCatalogIndexCache(){
+    let cachedFiles=null,cachedRevision=-1,cachedIndex=null;
+    return function getIndex(files,revision,isAudio,isImage,isVideo,metaFor,naturalOrder){
+      if(cachedFiles===files&&cachedRevision===revision)return cachedIndex;
+      cachedIndex=createMediaCatalogIndex(files,isAudio,isImage,isVideo,metaFor,naturalOrder);
+      cachedFiles=files;
+      cachedRevision=revision;
+      return cachedIndex;
+    };
+  }
+
+  const mediaCatalogIndex=createMediaCatalogIndexCache();
   const naturalOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
   function collectionDeletion(id, mode) {
     const ids = new Set([id]);
@@ -50,15 +108,17 @@
       const apply=()=>{if(mode==='single')for(const f of catalog.folders)if(f.parent===id)f.parent=folder.parent;
         catalog.folders=catalog.folders.filter(f=>!ids.has(f.id));catalog.closed=(catalog.closed||[]).filter(x=>!ids.has(x));
         for(const m of Object.values(catalog.meta))m.folders=m.folders.filter(x=>!ids.has(x));
-        for(const f of removed)delete catalog.meta[keyFor(f)];files=files.filter(f=>!removed.includes(f));
+        for(const f of removed)delete catalog.meta[keyFor(f)];const removedSet=new Set(removed);files=files.filter(f=>!removedSet.has(f));
         if(ids.has(collectionId))collectionId='all';selection.clear();selected=-1;anchor=null;saveCatalog();};
       if(removed.length)changeLibrary(store=>{for(const f of removed)if(fileKeys.has(f))store.delete(fileKeys.get(f));},apply,'Коллекция и материалы удалены из медиатеки.');else{apply();render();}
     };d.showModal();
   }
   function renderTree(){
     const root=document.querySelector('#collectionTree');root.hidden=catalog.collapsed;document.querySelector('#toggleCollections').textContent=catalog.collapsed?'Коллекции ▸':'Коллекции ▾';root.replaceChildren();
+    const byId=new Map(),children=new Map(),closedIds=new Set(catalog.closed||[]);
+    for(const folder of catalog.folders){byId.set(folder.id,folder);if(!children.has(folder.parent))children.set(folder.parent,[]);children.get(folder.parent).push(folder);}
     const add=(id,name,depth=0)=>{
-      const folder=catalog.folders.find(f=>f.id===id),branch=!!folder&&catalog.folders.some(f=>f.parent===id),closed=(catalog.closed||[]).includes(id);
+      const folder=byId.get(id),branch=!!folder&&children.has(id),closed=closedIds.has(id);
       const row=document.createElement('div');row.className='collectionRow';row.style.marginLeft=depth*10+'px';row.dataset.selected=String(collectionId===id);
       if(folder){const toggle=document.createElement('button');toggle.className='collectionToggle';toggle.textContent=branch?(closed?'▸':'▾'):'•';toggle.disabled=!branch;toggle.title=closed?'Развернуть':'Свернуть';if(branch)toggle.setAttribute('aria-expanded',String(!closed));toggle.onclick=()=>{catalog.closed=closed?(catalog.closed||[]).filter(x=>x!==id):[...(catalog.closed||[]),id];saveCatalog();renderTree();};row.append(toggle);}
       const b=document.createElement('button');b.className='collectionName';b.textContent=name;b.title=name;b.setAttribute('aria-pressed',String(collectionId===id));b.onclick=()=>switchCollection(id);row.append(b);
@@ -66,16 +126,17 @@
         b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-folder',id);e.dataTransfer.effectAllowed='move';};
         row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
         row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.style.outline='';};
-        row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.style.outline='';mediaPanel.classList.remove('drag-over');if(e.dataTransfer.types.includes('Files'))return importDrop(e,id);const moving=e.dataTransfer.getData('application/x-stageborn-folder');if(moving){const f=catalog.folders.find(x=>x.id===moving);if(!f||collectionDeletion(moving,'tree').ids.has(id))return say('Нельзя переместить коллекцию внутрь себя.');f.parent=id;saveCatalog();renderTree();return;}try{const keys=JSON.parse(e.dataTransfer.getData('application/x-stageborn-items'));assignFiles(files.filter(f=>keys.includes(keyFor(f))),id);}catch(err){console.warn(err);}};
+        row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.style.outline='';mediaPanel.classList.remove('drag-over');if(e.dataTransfer.types.includes('Files'))return importDrop(e,id);const moving=e.dataTransfer.getData('application/x-stageborn-folder');if(moving){const f=catalog.folders.find(x=>x.id===moving);if(!f||collectionDeletion(moving,'tree').ids.has(id))return say('Нельзя переместить коллекцию внутрь себя.');f.parent=id;saveCatalog();renderTree();return;}try{const keys=JSON.parse(e.dataTransfer.getData('application/x-stageborn-items'));assignFiles(selectFilesByKeys(files,keys,keyFor),id);}catch(err){console.warn(err);}};
         b.oncontextmenu=async e=>{e.preventDefault();const name=await askDialog('Переименовать коллекцию',folder.name,'Сохранить');if(name?.trim()){folder.name=name.trim();saveCatalog();renderTree();}};
       }root.append(row);
     };
     add('all','Все материалы');add('favorite','★ Избранное');add('recent','Недавние');
-    const walk=(parent,depth)=>{for(const f of catalog.folders.filter(x=>x.parent===parent).sort((a,b)=>naturalOrder.compare(a.name,b.name))){add(f.id,f.name,depth);if(!(catalog.closed||[]).includes(f.id))walk(f.id,depth+1);}};walk(null,0);
+    const walk=(parent,depth)=>{for(const f of (children.get(parent)||[]).sort((a,b)=>naturalOrder.compare(a.name,b.name))){add(f.id,f.name,depth);if(!closedIds.has(f.id))walk(f.id,depth+1);}};walk(null,0);
   }
   document.querySelector('#toggleCollections').onclick=()=>{catalog.collapsed=!catalog.collapsed;saveCatalog();renderTree();};
   document.querySelector('#newCollection').onclick=async()=>{const name=await askDialog('Название коллекции (внутри выбранной коллекции, если она выбрана)','', 'Создать');if(!name?.trim())return;const parent=catalog.folders.some(f=>f.id===collectionId)?collectionId:null;const id=ensureFolder(name.trim(),parent);saveCatalog();switchCollection(id);};
   function matchesMediaSearch(file, meta, terms) {
+    if(!terms.length)return true;
     const name = file.name.toLocaleLowerCase();
     const alias = (meta.alias || file.name).toLocaleLowerCase();
     return terms.every(term => term.startsWith('#')
@@ -134,9 +195,9 @@
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
   function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent='Оформление: '+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,t] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t,v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append('Рамка',select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [t,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
   function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [t,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t;b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=folderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent='Отмена';b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function materialMenu(file,event){if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent='Отмена';b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
-  async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent='Коллекции: '+f.name;form.append(h);const m=metaFor(f);const checks=[];for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(folderPath(folder.id)));form.append(label);}for(const [v,t] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t;form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
+  async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent='Коллекции: '+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,t] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t;form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
   document.querySelector('#mediaSearch').addEventListener('input',filterMedia);
   document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
@@ -144,7 +205,7 @@
   let thumbBusy=false;
   const thumbObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){thumbObserver.unobserve(e.target);thumbQueue.push(e.target);}}runThumbQueue();},{root:document.querySelector('.library-columns'),rootMargin:'150px'});
   const thumbFiles=new WeakMap();
-  async function runThumbQueue(){if(thumbBusy)return;thumbBusy=true;try{while(thumbQueue.length){const img=thumbQueue.shift();if(!img.isConnected)continue;const file=thumbFiles.get(img);if(!file||file.missing)continue;let original,bitmap;try{const cacheKey=new URL('/__stageborn_thumbnail_v1/'+encodeURIComponent(JSON.stringify([keyFor(file),file.path||file.name,file.size,file.lastModified])),location.origin).href;let cache;try{cache=await caches.open('stageborn-thumbnails-v1');}catch{}let blob=cache?await cache.match(cacheKey).then(r=>r?.blob()):null;if(!blob){original=file.url||URL.createObjectURL(file);const source=new Image();source.src=original;await source.decode();const scale=Math.min(1,320/Math.max(source.naturalWidth,source.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.8));source.src='';if(blob&&cache)try{await cache.put(cacheKey,new Response(blob));}catch{}}if(blob&&img.isConnected){const url=URL.createObjectURL(blob);thumbnailURLs.push(url);img.src=url;}}catch(e){console.warn('Thumbnail:',e);}finally{if(original&&!file.url)URL.revokeObjectURL(original);}await new Promise(resolve=>setTimeout(resolve,0));}}finally{thumbBusy=false;}}
+  async function runThumbQueue(){if(thumbBusy)return;thumbBusy=true;try{while(thumbQueue.length){const img=thumbQueue.shift();if(!img.isConnected)continue;const file=thumbFiles.get(img);if(!file||file.missing)continue;let original;try{const cacheKey=new URL('/__stageborn_thumbnail_v1/'+encodeURIComponent(JSON.stringify([keyFor(file),file.path||file.name,file.size,file.lastModified])),location.origin).href;let cache;try{cache=await caches.open('stageborn-thumbnails-v1');}catch{}let blob=cache?await cache.match(cacheKey).then(r=>r?.blob()):null;if(!img.isConnected)continue;if(!blob){original=file.url||URL.createObjectURL(file);const source=new Image();source.src=original;await source.decode();if(!img.isConnected){source.src='';continue;}const scale=Math.min(1,320/Math.max(source.naturalWidth,source.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.8));source.src='';if(blob&&cache&&img.isConnected)try{await cache.put(cacheKey,new Response(blob));}catch{}}if(blob&&img.isConnected){const url=URL.createObjectURL(blob);thumbnailURLs.push(url);img.src=url;}}catch(e){console.warn('Thumbnail:',e);}finally{if(original&&!file.url)URL.revokeObjectURL(original);}await new Promise(resolve=>setTimeout(resolve,0));}}finally{thumbBusy=false;}}
   function render() {
     thumbObserver.disconnect();thumbQueue.length=0;
     thumbnailURLs.forEach(url => URL.revokeObjectURL(url));
@@ -154,29 +215,15 @@
     imageList.replaceChildren();
     videoList.replaceChildren();
 
+    const indexed=mediaCatalogIndex(files,catalogRevision,isAudio,isImage,isVideo,metaFor,naturalOrder);
     const columns = [
-      {
-        element: audioList,
-        filter: isAudio,
-        empty: 'Музыки пока нет.'
-      },
-      {
-        element: imageList,
-        filter: isImage,
-        empty: 'Изображений пока нет.'
-      },
-      {
-        element: videoList,
-        filter: isVideo,
-        empty: 'Видео пока нет.'
-      }
+      {element:audioList,items:indexed.audio,kind:'audio',empty:'Музыки пока нет.'},
+      {element:imageList,items:indexed.image,kind:'image',empty:'Изображений пока нет.'},
+      {element:videoList,items:indexed.video,kind:'video',empty:'Видео пока нет.'}
     ];
 
     columns.forEach(column => {
-      const columnFiles = files
-        .map((file, index) => ({ file, index }))
-        .filter(item => column.filter(item.file))
-        .sort((a,b)=>naturalOrder.compare(metaFor(a.file).alias||a.file.name,metaFor(b.file).alias||b.file.name));
+      const columnFiles=column.items;
 
       if (!columnFiles.length) {
         const empty = document.createElement('div');
@@ -186,7 +233,7 @@
         return;
       }
 
-      columnFiles.forEach(({ file, index }) => {
+      columnFiles.forEach(({file,index,meta,name:displayName}) => {
         const row = document.createElement('div');
 
         row.dataset.index=index;row.className = 'item';
@@ -194,17 +241,17 @@
         row.setAttribute('role', 'button');
         row.setAttribute('aria-pressed','false');
 
-        const thumb = document.createElement(isImage(file) ? 'img' : 'div');
+        const thumb = document.createElement(column.kind==='image' ? 'img' : 'div');
         thumb.className = 'thumb';
 
-        if (isImage(file)) {
+        if (column.kind==='image') {
           thumb.alt = '';thumb.loading="lazy";thumb.decoding="async";
           thumbFiles.set(thumb,file);thumbObserver.observe(thumb);
         } else {
-          thumb.textContent = isAudio(file) ? '♫' : '▶';
+          thumb.textContent = column.kind==='audio' ? '♫' : '▶';
           thumb.style.display = 'grid';
           thumb.style.placeItems = 'center';
-          thumb.style.fontSize = isAudio(file) ? '23px' : '20px';
+          thumb.style.fontSize = column.kind==='audio' ? '23px' : '20px';
           thumb.style.color = '#d6b66b';
         }
 
@@ -212,14 +259,14 @@
         info.className = 'name';
 
         const name = document.createElement('div');
-        name.textContent = metaFor(file).alias||file.name;
+        name.textContent = displayName;
 
         const kind = document.createElement('div');
         kind.className = 'kind';
 
-        const fileKind = isImage(file)
+        const fileKind = column.kind==='image'
           ? 'Изображение'
-          : isAudio(file)
+          : column.kind==='audio'
             ? 'Музыка'
             : 'Видео';
 
@@ -228,7 +275,7 @@
 
         info.append(name, kind);
         row.append(thumb, info);
-        const m=metaFor(file), tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
+        const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
         if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title='Избранное';row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
 
         const choose = (event={}) => {
@@ -250,6 +297,6 @@
       });
     });
 
-    renderTree();filterMedia();syncSelection();updateButtons();
+    renderTree();filterMedia();
   }
 

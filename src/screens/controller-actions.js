@@ -1,4 +1,10 @@
   const selectedScreenIds=new Set();let screenAnchor=null;
+  function forgetScreenSelection(screenId) {
+    selectedScreenIds.delete(screenId);
+    if (screenAnchor === screenId) screenAnchor = null;
+    if (activeScreenId === screenId) activeScreenId = 'controller';
+  }
+
   function screenSelection(order, current, anchor, id, event = {}) {
     const ids = new Set([...current].filter(value => order.includes(value)));
     if (id === 'controller') {

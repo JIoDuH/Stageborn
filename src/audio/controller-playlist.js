@@ -1,3 +1,13 @@
+  /* Состояние выбора принадлежит музыкальному экрану. */
+
+  function forgetScreenPlaylistState(screenId) {
+    musicSelections.delete(screenId);
+    if (musicId === screenId) {
+      musicId = 'controller';
+      selectedPlaylistIndex = -1;
+    }
+  }
+
   /* Отрисовка плейлиста */
 
   function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;renderPlaylist();};root.append(b);}}

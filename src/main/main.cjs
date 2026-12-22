@@ -5,7 +5,7 @@ const path=require('node:path');
 const {startServer}=require('../network/desktop-server.cjs');
 const root=path.resolve(__dirname,'../..');
 const origin='http://127.0.0.1:8765';
-let controller,server;
+let controller,server,stopPerformanceDiagnostics;
 const children=new Set();
 const webSources=require('./web-source.cjs').createWebSources({WebContentsView,session,BrowserWindow,getController:()=>controller,diagnostics:(event,state)=>{
   if(process.env.STAGEBORN_WEB_DIAGNOSTICS!=='1')return;
@@ -27,6 +27,9 @@ if(!app.requestSingleInstanceLock())app.quit();
 else {
  app.on('second-instance',()=>{if(controller&&!controller.isDestroyed()){if(controller.isMinimized())controller.restore();controller.focus();}});
  app.whenReady().then(async()=>{
+   if(process.env.STAGEBORN_PERFORMANCE==='1'){
+     stopPerformanceDiagnostics=require('./performance.cjs').startPerformanceDiagnostics(app);
+   }
    server=await startServer(root);
    session.defaultSession.setPermissionRequestHandler((wc,permission,callback,details)=>callback(local(details.requestingUrl||wc.getURL())&&permission==='speaker-selection'));
    session.defaultSession.setPermissionCheckHandler((wc,permission,requestingOrigin)=>local(requestingOrigin)&&permission==='speaker-selection');
@@ -55,5 +58,5 @@ else {
    await controller.loadURL(origin+'/?v=stageborn-media-engine-1');
  }).catch(err=>{dialog.showErrorBox('Stageborn',`Не удалось запустить приложение. Закройте браузерную версию Stageborn, если порт 8765 занят.\n${err.message}`);app.quit();});
  app.on('window-all-closed',()=>app.quit());
- app.on('will-quit',()=>{require('../network/network.cjs').close();if(server)server.close();});
+ app.on('will-quit',()=>{stopPerformanceDiagnostics?.();require('../network/network.cjs').close();if(server)server.close();});
 }
