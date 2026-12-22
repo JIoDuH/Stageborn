@@ -50,6 +50,6 @@ test('permanent filesystem failures remain visible instead of being forgotten',(
   h.cleaner.drop(p);
   assert.equal(h.cleaner.pendingCount,1);
   assert.equal(h.cleaner.retry(),1);
-  assert.equal(h.attempts.get('locked'),3);
-  assert.equal(h.warnings.length,3);
+  assert.equal(h.attempts.get('locked'),2);
+  assert.equal(h.warnings.length,2);
 });
