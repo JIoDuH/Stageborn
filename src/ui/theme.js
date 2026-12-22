@@ -201,7 +201,10 @@
   "Оригинальный файл недоступен: ": "Original file unavailable: ",
   "Запущен плейлист: ": "Playlist started: ",
   "Плейлист остановлен на ": "Playlist stopped on ",
-  "Удалено из плейлиста: ": "Removed from playlist: "
+  "Удалено из плейлиста: ": "Removed from playlist: ",
+  "Хроники приключений": "Adventure chronicles",
+  "История ждёт своего начала": "The story awaits its beginning",
+  "Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…": "Screen disconnected. The host ended the broadcast. Waiting for reconnection…"
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
@@ -226,22 +229,22 @@
     function apply(){
       document.documentElement.dataset.theme=settings.theme;
       document.documentElement.lang=settings.language;
-      document.title=translate('Stageborn — Пульт',settings.language);
-      theme.value=settings.theme;
-      language.value=settings.language;
+      if(theme&&language)document.title=translate('Stageborn — Пульт',settings.language);
+      if(theme)theme.value=settings.theme;
+      if(language)language.value=settings.language;
       for(const element of document.querySelectorAll('[data-i18n]'))element.textContent=translate(element.dataset.i18n,settings.language);
       for(const {element,name,value} of attributes)element.setAttribute(name,translate(value,settings.language));
     }
     const listeners=new Set();
-    const ui={t:value=>translate(value,settings.language),get language(){return settings.language;},onLanguageChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);}};
+    const ui={t:value=>translate(value,settings.language),get language(){return settings.language;},setLanguage(value){change('language',value);},onLanguageChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);}};
     function change(key,value){
       settings[key]=key==='theme'?normalizeTheme(value):normalizeLanguage(value);
       apply();
       try{storage.setItem(keys[key],settings[key]);}catch(error){console.warn('Unable to save UI preference',error);}
       if(key==='language')for(const listener of listeners)listener();
     }
-    theme.addEventListener('change',()=>change('theme',theme.value));
-    language.addEventListener('change',()=>change('language',language.value));
+    theme?.addEventListener('change',()=>change('theme',theme.value));
+    language?.addEventListener('change',()=>change('language',language.value));
     apply();
     return ui;
   }
