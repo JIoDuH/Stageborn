@@ -321,7 +321,22 @@
   "Ошибка импорта: ": "Import error: ",
   " ещё не подключён.": " is not connected yet.",
   " очищен. Музыка продолжает играть.": " cleared. Music continues playing.",
-  "Список экранов обновлён.": "Screen list updated."
+  "Список экранов обновлён.": "Screen list updated.",
+  "Атмосфера: звук отключён": "Atmosphere: muted",
+  "Атмосфера воспроизводится": "Atmosphere playing",
+  "Ошибка звука: ": "Audio error: ",
+  "Звуки атмосферы отключены": "Atmosphere sounds disabled",
+  "Ошибка загрузки: ": "Loading error: ",
+  "Ожидание изображения или активной атмосферы": "Waiting for an image or active atmosphere",
+  "Микшер активен": "Mixer active",
+  "Ожидание аудиовыхода": "Waiting for audio output",
+  "Ошибка микшера: ": "Mixer error: ",
+  "Web Audio недоступен: ": "Web Audio unavailable: ",
+  "Звук отключён: ": "Audio muted: ",
+  "Ошибка воспроизведения аудио: ": "Audio playback error: ",
+  " подключён.": " connected.",
+  "Музыка остановлена: на экран запущено видео.": "Music stopped: video is playing on the screen.",
+  "Ошибка воспроизведения музыки.": "Music playback error."
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
@@ -332,6 +347,13 @@
   }
   function translate(value,language){
     return language==='en'&&Object.hasOwn(english,value)?english[value]:value;
+  }
+  // Renderer status messages use canonical Russian labels with optional opaque details.
+  const statusPrefixes=['Ошибка звука: ','Ошибка загрузки: ','Ошибка микшера: ','Web Audio недоступен: ','Звук отключён: ','Ошибка воспроизведения аудио: '];
+  function translateStatus(value,language){
+    if(typeof value!=='string')return '';
+    const prefix=statusPrefixes.find(key=>value.startsWith(key));
+    return prefix?translate(prefix,language)+value.slice(prefix.length):translate(value,language);
   }
   function mount(document,storage){
     const settings=readSettings(storage);
@@ -353,7 +375,7 @@
       for(const {element,name,value} of attributes)element.setAttribute(name,translate(value,settings.language));
     }
     const listeners=new Set();
-    const ui={t:value=>translate(value,settings.language),get language(){return settings.language;},setLanguage(value){change('language',value);},onLanguageChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);}};
+    const ui={t:value=>translate(value,settings.language),status:value=>translateStatus(value,settings.language),get language(){return settings.language;},setLanguage(value){change('language',value);},onLanguageChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);}};
     function change(key,value){
       settings[key]=key==='theme'?normalizeTheme(value):normalizeLanguage(value);
       apply();
@@ -365,7 +387,7 @@
     apply();
     return ui;
   }
-  const api={readSettings,translate,normalizeTheme,normalizeLanguage,mount};
+  const api={readSettings,translate,normalizeTheme,normalizeLanguage,mount,translateStatus};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.stagebornUI=mount(root.document,root.localStorage);
 })(typeof window==='undefined'?globalThis:window);
