@@ -167,6 +167,7 @@ function revokeCurrentURL() {
 
 function stopAudio(sendStatus = true, notifyController = true) {
   const stoppedName = currentAudioName;
+  const hadAudio = !!currentAudio;
 
   if (currentAudio) {
     currentAudio.pause();
@@ -191,8 +192,8 @@ function stopAudio(sendStatus = true, notifyController = true) {
     });
   }
 
-  if (sendStatus && stoppedName) {
-    report('Музыка остановлена: ' + stoppedName);
+  if (sendStatus && hadAudio) {
+    report(stoppedName ? 'Музыка остановлена: ' + stoppedName : 'Музыка остановлена.');
   }
 }
 
@@ -288,7 +289,7 @@ function playAudio(file, name, trackId) {
   stopAudio(false, false);
 
   currentAudioURL = mediaURL(file);
-  currentAudioName = name || 'Без названия';
+  currentAudioName = name || '';
   currentAudioTrackId = trackId ?? null;
 
   const audio = new Audio(currentAudioURL);
@@ -304,7 +305,7 @@ function playAudio(file, name, trackId) {
 
     reportAudio('AUDIO_PLAYING');
 
-    report('♫ Музыка играет: ' + currentAudioName);
+    report(currentAudioName ? '♫ Музыка играет: ' + currentAudioName : '♫ Музыка играет.');
   });
 
   audio.addEventListener('pause', () => {
@@ -328,7 +329,7 @@ function playAudio(file, name, trackId) {
       trackId: finishedTrackId
     });
 
-    report('Композиция завершена: ' + finishedName);
+    report(finishedName ? 'Композиция завершена: ' + finishedName : 'Композиция завершена.');
   });
 
   audio.addEventListener('error', () => {
@@ -343,7 +344,7 @@ function playAudio(file, name, trackId) {
       type: 'AUDIO_ERROR',
       screenId,
       trackId: failedTrackId,
-      text: 'Ошибка воспроизведения аудио: ' + failedName
+      text: failedName ? 'Ошибка воспроизведения аудио: ' + failedName : 'Ошибка воспроизведения аудио.'
     });
   });
 
@@ -729,10 +730,10 @@ function commitMedia(p,kind,name){
   if(kind==='video'){
     const el=p.el;
     el.addEventListener('error',()=>{if(currentMedia===el)report('Ошибка воспроизведения видео');});
-    el.addEventListener('playing',()=>{if(currentMedia===el)report('Воспроизведение: '+(name||'видео'));});
+    el.addEventListener('playing',()=>{if(currentMedia===el)report(name ? 'Воспроизведение: '+name : 'Воспроизводится видео.');});
     el.addEventListener('pause',()=>{if(currentMedia===el)report('Видео на паузе');});
     routeMedia(el).then(()=>{if(currentMedia===el)return el.play();}).catch(()=>{if(currentMedia!==el)return;el.muted=true;el.play().catch(()=>report('Нажмите на экран для запуска видео'));report('Видео: автоматический запуск со звуком заблокирован');});
-  }else report('Изображение открыто: '+(name||'без названия'));
+  }else report(name ? 'Изображение открыто: '+name : 'Изображение открыто.');
 }
 async function transitionFile(file,kind,name,profile){
   if(!file||!['image','video'].includes(kind))return;
