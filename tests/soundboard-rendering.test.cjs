@@ -76,7 +76,7 @@ test('soundboard rendering does not invoke screen-pruning side effects',()=>{
 });
 
 test('effect pads refresh only when active screen or connection state changes',()=>{
-  const start=soundboard.indexOf('  let renderedEffectsScreenId=null;');
+  const start=soundboard.indexOf('  let renderedEffectsScreen=null;');
   const end=soundboard.indexOf('  function renderEffects(){',start);
   assert.ok(start>=0&&end>start);
   let renders=0;
