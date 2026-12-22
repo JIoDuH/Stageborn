@@ -34,6 +34,24 @@
     channel.postMessage({ ...message, screenId });
   }
 
+  /* Освобождение состояния экрана принадлежит профильным модулям. */
+
+  function releaseScreenState(screenId) {
+    forgetScreenSelection(screenId);
+    forgetScreenPlaylistState(screenId);
+    forgetScreenEffects(screenId);
+  }
+
+  /* Нормализуем синхронное и асинхронное закрытие окна. */
+
+  function closeScreenWindow(screen) {
+    try {
+      return Promise.resolve(screen?.window?.close?.());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
   /* Учёт закрытых окон экранов */
 
   function pruneClosedScreens() {
@@ -41,12 +59,9 @@
 
     for (const [screenId, screen] of screens) {
       if (screen.window && screen.window.closed) {
+        releaseScreenState(screenId);
         screens.delete(screenId);
         changed = true;
-
-        if (activeScreenId === screenId) {
-          activeScreenId = 'controller';
-        }
       }
     }
 

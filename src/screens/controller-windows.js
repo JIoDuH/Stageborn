@@ -2,8 +2,10 @@
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     for (const screen of screens.values()) {
-      try { if (screen.window && !screen.window.closed) screen.window.close(); }
-      catch (error) { console.warn('Не удалось закрыть экран:', error); }
+      if (!screen.window || screen.window.closed) continue;
+      closeScreenWindow(screen).catch(error => {
+        console.warn('Не удалось закрыть экран:', error);
+      });
     }
   });
 

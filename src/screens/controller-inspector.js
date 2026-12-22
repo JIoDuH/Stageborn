@@ -289,21 +289,19 @@
     if (!screen) return;
 
     const name = getScreenName(screenId);
-
     if (!await askDialog('Закрыть «' + name + '»?',null,'Закрыть')) return;
 
-    if (screen.window && !screen.window.closed) {
-      screen.window.close();
-    }
+    const closing = screen.window && !screen.window.closed
+      ? closeScreenWindow(screen)
+      : Promise.resolve();
 
+    releaseScreenState(screenId);
     screens.delete(screenId);
-
-    if (activeScreenId === screenId) {
-      activeScreenId = 'controller';
-    }
-
     renderScreens();
     renderPlaylist();
     say(name + ' закрыт.');
+
+    // Network screens close asynchronously; do not leak rejected close requests.
+    closing.catch(error => say('Экран удалён из списка, но отключение не подтверждено: ' + error.message));
   }
 
