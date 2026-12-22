@@ -290,7 +290,11 @@
   "Сессия восстановлена: ": "Session restored: ",
   " — отсутствует файлов: ": " — missing files: ",
   "Только коллекцию": "Collection only",
-  "Коллекцию вместе с содержимым": "Collection including its contents"
+  "Коллекцию вместе с содержимым": "Collection including its contents",
+  "Удалить коллекцию": "Delete collection",
+  "Удалить коллекцию ": "Delete collection ",
+  " МБ": " MB",
+  " · Файл недоступен": " · File unavailable"
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
