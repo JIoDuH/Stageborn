@@ -511,11 +511,13 @@ function syncAtmosphere(){
   if(mode==='fog'&&typeof Worker==='function'){
     let url;
     try{
-      url=URL.createObjectURL(new Blob([computeFog.toString(), '\\nself.onmessage=({data:m})=>{const data=new Uint8ClampedArray(m.fw*m.fh*4);computeFog(data,m.fw,m.fh,m.grids,m.time);self.postMessage(data,[data.buffer]);};'],{type:'text/javascript'}));
+      const workerSource='const computeFog=('+computeFog.toString()+');let fw,fh,grids;self.onmessage=({data:m})=>{if(m.type==="init"){({fw,fh,grids}=m);return;}const pixels=new Uint8ClampedArray(fw*fh*4);computeFog(pixels,fw,fh,grids,m.time);self.postMessage(pixels,[pixels.buffer]);};';
+      url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
       fogWorker=new Worker(url);
       atmosphereWorker=fogWorker;
       fogWorker.onmessage=({data})=>{fogBusy=false;if(atmosphereCanvas!==c)return;fogImage.data.set(data);fc.putImageData(fogImage,0,0);};
       fogWorker.onerror=()=>{fogWorker?.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;fogLast=-1;};
+      fogWorker.postMessage({type:'init',fw,fh,grids});
     }catch(e){fogWorker?.terminate();fogWorker=null;console.warn('Fog worker unavailable',e);}
     finally{if(url)URL.revokeObjectURL(url);}
   }
@@ -523,7 +525,7 @@ function syncAtmosphere(){
     fogTime+=dt*speed;
     if(!fogBusy&&(fogTime-fogLast>=.065||fogLast<0)){
       fogLast=fogTime;
-      if(fogWorker){fogBusy=true;try{fogWorker.postMessage({fw,fh,grids,time:fogTime});}catch(e){fogWorker.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;}}
+      if(fogWorker){fogBusy=true;try{fogWorker.postMessage({time:fogTime});}catch(e){fogWorker.terminate();if(atmosphereWorker===fogWorker)atmosphereWorker=null;fogWorker=null;fogBusy=false;}}
       if(!fogWorker){computeFog(fogImage.data,fw,fh,grids,fogTime);fc.putImageData(fogImage,0,0);}
     }
     ctx.save();ctx.globalAlpha=Math.min(1,intensity*1.5);ctx.imageSmoothingEnabled=true;ctx.drawImage(fogField,0,0,W,H);ctx.restore();
