@@ -13,7 +13,7 @@ function setup(){
     URLSearchParams,WeakMap,Map,Blob,
     console:{warn(){}},
     fetch:async(url,options)=>{
-      assert.match(url,/\\/network\\/upload/);
+      assert.ok(url.includes('/network/upload'));
       const id=uploads.length+1;
       uploads.push({url,options});
       return {ok:true,json:async()=>({url:'/remote/media?id='+id})};
