@@ -198,6 +198,7 @@
   "Выберите отдельный звуковой файл": "Choose a separate audio file",
   " · ПКМ: настройки": " · Right click: settings",
   "Добавлено: ": "Added: ",
+  "Оригинальный файл восстановлен: ": "Original file restored: ",
   "Оригинальный файл недоступен: ": "Original file unavailable: ",
   "Запущен плейлист: ": "Playlist started: ",
   "Плейлист остановлен на ": "Playlist stopped on ",
