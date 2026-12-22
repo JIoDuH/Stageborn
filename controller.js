@@ -71,7 +71,7 @@
     if(screenId==='controller')return t('Пульт');
     const screen = screens.get(screenId);
     if (screen && screen.name) return screen.name;
-    return t('Экран ') + screenId.replace('screen-', '');
+    return t(screen?.remote?'Сетевой экран ':'Экран ') + screenId.replace('screen-', '');
   }
 
   /* Типы файлов */
@@ -1511,7 +1511,7 @@
       selected = -1;
       libraryReady = true;
       syncMediaWatch();
-      say('Восстановлено файлов: ' + files.length + ' (изображения: ' + files.filter(isImage).length + ', видео: ' + files.filter(isVideo).length + ', музыка: ' + files.filter(isAudio).length + ')');
+      say(t('Восстановлено файлов: ') + files.length + t(' (изображения: ') + files.filter(isImage).length + t(', видео: ') + files.filter(isVideo).length + t(', музыка: ') + files.filter(isAudio).length + ')');
     } catch (error) {
       console.error(error);
       say('Не удалось открыть постоянную медиатеку: ' + error.message);
@@ -1703,21 +1703,21 @@
     if(screens.get(id)!==screen)return;
     if(document.querySelector('dialog.networkDialog[open]'))return;
       const dlg=document.createElement('dialog');dlg.className='networkDialog';
-      const title=document.createElement('h2');title.textContent='Подключение: '+getScreenName(id);
-      const label=document.createElement('p');label.textContent='Выбери адрес интерфейса, доступного другому устройству. Не передавай ссылку посторонним.';
+      const title=document.createElement('h2');title.textContent=t('Подключение: ')+getScreenName(id);
+      const label=document.createElement('p');label.textContent=t('Выбери адрес интерфейса, доступного другому устройству. Не передавай ссылку посторонним.');
       dlg.append(title,label);
       for(const entry of info.addresses){
         const card=document.createElement('section');card.className='networkAddress';
-        const heading=document.createElement('strong');heading.textContent=entry.label;
+        const heading=document.createElement('strong');heading.textContent=t(entry.label);
         const detail=document.createElement('small');detail.textContent=entry.name+' · '+entry.ip;
         const row=document.createElement('div');row.className='networkAddressRow';
-        const field=document.createElement('input');field.type='text';field.readOnly=true;field.value=entry.url;field.setAttribute('aria-label','Ссылка: '+entry.name);
-        const copy=document.createElement('button');copy.textContent='Копировать';
-        copy.onclick=async()=>{try{await navigator.clipboard.writeText(entry.url);copy.textContent='Скопировано';}catch(e){field.select();try{copy.textContent=document.execCommand('copy')?'Скопировано':'Ctrl+C';}catch(_){copy.textContent='Ctrl+C';}}};
-        const qr=document.createElement('button');qr.className='networkQrButton';qr.title='Показать QR-код';qr.setAttribute('aria-label',qr.title);qr.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM12 3v6M3 12h6M12 12h9M12 15v6"/></svg>';qr.onclick=async()=>{try{const result=await n.request('/network/qr',{url:entry.url});const q=document.createElement('dialog');q.className='networkDialog qrDialog';const h=document.createElement('h2');h.textContent=getScreenName(id);const img=document.createElement('img');img.src=result.image;img.alt='QR-код подключения';const close=document.createElement('button');close.textContent='Закрыть';close.onclick=()=>q.close();q.append(h,img,close);document.body.append(q);q.onclose=()=>q.remove();q.onclick=e=>{if(e.target===q){const r=q.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)q.close();}};q.showModal();}catch(e){say('QR: '+e.message);}};row.append(field,copy,qr);card.append(heading,detail,row);dlg.append(card);
+        const field=document.createElement('input');field.type='text';field.readOnly=true;field.value=entry.url;field.setAttribute('aria-label',t('Ссылка: ')+entry.name);
+        const copy=document.createElement('button');copy.textContent=t('Копировать');
+        copy.onclick=async()=>{try{await navigator.clipboard.writeText(entry.url);copy.textContent=t('Скопировано');}catch(e){field.select();try{copy.textContent=document.execCommand('copy')?t('Скопировано'):'Ctrl+C';}catch(_){copy.textContent='Ctrl+C';}}};
+        const qr=document.createElement('button');qr.className='networkQrButton';qr.title=t('Показать QR-код');qr.setAttribute('aria-label',qr.title);qr.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM12 3v6M3 12h6M12 12h9M12 15v6"/></svg>';qr.onclick=async()=>{try{const result=await n.request('/network/qr',{url:entry.url});const q=document.createElement('dialog');q.className='networkDialog qrDialog';const h=document.createElement('h2');h.textContent=getScreenName(id);const img=document.createElement('img');img.src=result.image;img.alt=t('QR-код подключения');const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>q.close();q.append(h,img,close);document.body.append(q);q.onclose=()=>q.remove();q.onclick=e=>{if(e.target===q){const r=q.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)q.close();}};q.showModal();}catch(e){say('QR: '+e.message);}};row.append(field,copy,qr);card.append(heading,detail,row);dlg.append(card);
       }
-      if(!info.addresses.length){const empty=document.createElement('p');empty.textContent='Нет доступных сетевых IPv4-адресов.';dlg.append(empty);}
-      const close=document.createElement('button');close.textContent='Закрыть';close.onclick=()=>dlg.close();dlg.append(close);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
+      if(!info.addresses.length){const empty=document.createElement('p');empty.textContent=t('Нет доступных сетевых IPv4-адресов.');dlg.append(empty);}
+      const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>dlg.close();dlg.append(close);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
   }
   async function openNetwork(saved=null){
     const n=window.stagebornNetwork,id='screen-'+nextScreenNumber++;
@@ -1725,7 +1725,7 @@
     n.invalidate(info.token);
     const remote={token:info.token,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
-    screens.set(id,{window:win,remote,ready:false,name:saved?.name||'Сетевой экран '+id.replace('screen-',''),frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
+    screens.set(id,{window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
   document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};
