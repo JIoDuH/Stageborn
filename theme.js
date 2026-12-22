@@ -368,7 +368,13 @@
   "Звук включён": "Sound on",
   "Включите звуки атмосферы": "Enable atmosphere sounds",
   "Сначала выведите изображение или видео": "Display an image or video first",
-  "Выберите атмосферу и интенсивность выше нуля": "Select an atmosphere and intensity above zero"
+  "Выберите атмосферу и интенсивность выше нуля": "Select an atmosphere and intensity above zero",
+  "Музыка остановлена.": "Music stopped.",
+  "♫ Музыка играет.": "♫ Music playing.",
+  "Композиция завершена.": "Track finished.",
+  "Ошибка воспроизведения аудио.": "Audio playback error.",
+  "Воспроизводится видео.": "Video playing.",
+  "Изображение открыто.": "Image opened."
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
