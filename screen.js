@@ -386,6 +386,59 @@ function clearScreen(immediate=false) {
 
 /* Открытие изображения или видео */
 
+/* Spatial index keeps wet-glass collision checks local instead of scanning every prior drop. */
+function createDropCollisionGrid() {
+  const cellSize = 16;
+  const buckets = new Map();
+
+  function cellKey(x, y) {
+    return Math.floor(x / cellSize) + ',' + Math.floor(y / cellSize);
+  }
+
+  function clear() {
+    for (const bucket of buckets.values()) bucket.length = 0;
+  }
+
+  function add(drop, index) {
+    drop.collisionIndex = index;
+    const key = cellKey(drop.x, drop.y);
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(key, bucket);
+    }
+    bucket.push(drop);
+  }
+
+  function find(drop) {
+    const cellX = Math.floor(drop.x / cellSize);
+    const cellY = Math.floor(drop.y / cellSize);
+    let match = null;
+    let matchIndex = Infinity;
+
+    for (let y = cellY - 1; y <= cellY + 1; y++) {
+      for (let x = cellX - 1; x <= cellX + 1; x++) {
+        const bucket = buckets.get(x + ',' + y);
+        if (!bucket) continue;
+
+        for (const candidate of bucket) {
+          if (candidate.collisionIndex >= matchIndex) continue;
+          const dx = candidate.x - drop.x;
+          const dy = candidate.y - drop.y;
+          const limit = (candidate.r + drop.r) * 0.75;
+          if (dx * dx + dy * dy < limit * limit) {
+            match = candidate;
+            matchIndex = candidate.collisionIndex;
+          }
+        }
+      }
+    }
+    return match;
+  }
+
+  return {clear, add, find};
+}
+
 let visualSettings={transition:'fade',duration:3,brightness:100,contrast:100,saturation:100,atmosphere:'none',atmosphereIntensity:50,atmosphereSpeed:100,atmosphereSound:false,atmosphereVolume:40};
 let visualGeneration=0;
 let transitionLayer=null;
@@ -451,6 +504,7 @@ function syncAtmosphere(){
     const r=storm?rand(.7,6.5):rand(1.1,5.2);return {x:rand(8,W-8),y:initial?rand(0,H):rand(-15,H*.65),r,phase:rand(0,6.28),v:0,wait:rand(.3,4),age:initial?2:0,trail:[],last:0,shape:rand(.8,1.2)};
   }
   const drops=wet?Array.from({length:storm?240:32},()=>newDrop(true)):[];
+  const dropCollisionGrid=wet?createDropCollisionGrid():null;
   const RAIN_SPEED=[240,470,760];
   const RAIN_WIND=[.55,1,1.45];
   const RAIN_EXPOSURE=[.018,.027,.036];
@@ -472,6 +526,7 @@ function syncAtmosphere(){
   function drawWetGlass(dt,speed,intensity,t){
     const n=Math.ceil(drops.length*intensity), optical=quality>=.55&&sampleScene(t), step=dt*speed;
     ctx.save();
+    dropCollisionGrid.clear();
     for(let i=0;i<n;i++){
       let d=drops[i];d.age+=step;d.wait-=step;
       if(d.wait<=0){d.v=Math.min(110,d.v+step*(12+d.r*8));if(d.v>20&&Math.random()<step*.7){d.wait=rand(.3,2.4);}}
@@ -479,9 +534,22 @@ function syncAtmosphere(){
       d.y+=d.v*step;d.x+=Math.sin(d.y*.07+d.phase)*d.v*step*.065;
       d.last+=step;if(d.last>.07&&d.v>3){d.trail.push({x:d.x,y:d.y,age:0});d.last=0;}
       const lifetime=storm?8:4;let kept=0;for(const q of d.trail){q.age+=step;if(q.age<lifetime)d.trail[kept++]=q;}d.trail.length=kept;if(kept>110)d.trail.splice(0,kept-110);
-      if(d.y>H+12){drops[i]=newDrop();continue;}
-      for(let j=0;j<i;j++){const q=drops[j];const dx=q.x-d.x,dy=q.y-d.y,limit=(q.r+d.r)*.75;if(dx*dx+dy*dy<limit*limit){q.r=Math.min(storm?10:7,Math.hypot(q.r,d.r));q.v=Math.max(q.v,d.v);drops[i]=newDrop();d=null;break;}}
-      if(!d)continue;
+      if(d.y>H+12){
+        d=newDrop();
+        drops[i]=d;
+        dropCollisionGrid.add(d,i);
+        continue;
+      }
+      const collision=dropCollisionGrid.find(d);
+      if(collision){
+        collision.r=Math.min(storm?10:7,Math.hypot(collision.r,d.r));
+        collision.v=Math.max(collision.v,d.v);
+        d=newDrop();
+        drops[i]=d;
+        dropCollisionGrid.add(d,i);
+        continue;
+      }
+      dropCollisionGrid.add(d,i);
       const r=d.r,x=d.x,y=d.y,stretch=1.05+Math.min(.9,d.v/100),ry=r*stretch;
       ctx.globalAlpha=Math.min(1,d.age)*(.7+.3*intensity);
       for(let j=1;j<d.trail.length;j++){const q=d.trail[j],prev=d.trail[j-1];ctx.strokeStyle=`rgba(210,230,245,${.16*Math.max(0,1-q.age/(storm?8:4))})`;ctx.lineWidth=r*.35;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(prev.x,prev.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
