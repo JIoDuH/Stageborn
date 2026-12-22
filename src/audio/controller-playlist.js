@@ -128,6 +128,10 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
+      if(screen.playlistMode!=='single'&&screen.playlist.length&&screen.playlist.every(item=>item.file.missing)){
+        sendToScreen(screenId,{type:'STOP_AUDIO'});
+        say(t('Оригинальный файл недоступен: ')+screen.playlist[0].name);
+      }
       resetPlaybackState(screen);
       renderPlaylist();
       return;
