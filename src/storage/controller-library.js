@@ -129,6 +129,7 @@
       if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
       await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
       Object.assign(file, next);
+      invalidateMediaCatalogIndex();
       try {
         for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
         render(); renderScreens(); renderPlaylist();

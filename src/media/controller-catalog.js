@@ -6,7 +6,8 @@
   let collectionId='all';
   const keyFor=f=>String(fileKeys.get(f));
   function metaFor(f){return catalog.meta[keyFor(f)]||{folders:[],tags:[],favorite:false};}
-  function saveCatalog(){catalogRevision++;try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
+  function invalidateMediaCatalogIndex(){catalogRevision++;}
+  function saveCatalog(){invalidateMediaCatalogIndex();try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
   function createFolderPathResolver(folders) {
     const byId = new Map(folders.map(folder => [folder.id, folder]));
     const cache = new Map();

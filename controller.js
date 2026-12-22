@@ -1022,7 +1022,8 @@
   let collectionId='all';
   const keyFor=f=>String(fileKeys.get(f));
   function metaFor(f){return catalog.meta[keyFor(f)]||{folders:[],tags:[],favorite:false};}
-  function saveCatalog(){catalogRevision++;try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
+  function invalidateMediaCatalogIndex(){catalogRevision++;}
+  function saveCatalog(){invalidateMediaCatalogIndex();try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
   function createFolderPathResolver(folders) {
     const byId = new Map(folders.map(folder => [folder.id, folder]));
     const cache = new Map();
@@ -1446,6 +1447,7 @@
       if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
       await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
       Object.assign(file, next);
+      invalidateMediaCatalogIndex();
       try {
         for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
         render(); renderScreens(); renderPlaylist();
