@@ -2,10 +2,10 @@
 
 ## Verified baseline
 
-CI #198 (commit 4a0f00f428ab0b467b164c448c3f9bee69d96da8):
-212 tests passed on each of Debian 12, Debian 13 and Windows.
+CI #201 (commit f2f3dbc373699b0b25d50e766315a0e8d08d28de):
+215 tests passed on each of Debian 12, Debian 13 and Windows.
 No failures, skipped tests or TODOs.
-https://github.com/JIoDuH/Stageborn/actions/runs/51067696746
+https://github.com/JIoDuH/Stageborn/actions/runs/51068760826
 
 ## Implementation
 
@@ -19,7 +19,8 @@ https://github.com/JIoDuH/Stageborn/actions/runs/51067696746
 - Electron startup and live language switching, including remote screens and custom names.
 - Actual file removal, replacement and external-drive disconnect/reconnect.
 - Playlist and session restoration with missing originals.
-- Full translation coverage and notification handling for unavailable watchers and mass changes remain open.
+- Mass changes and unavailable watcher notifications are implemented and passed CI #201.
+- Static translation coverage test added after CI #201; final CI and dynamic UI coverage remain to be verified.
 
 No new runtime dependencies were introduced. Keep version 1.1.0 for this integration.
 Package builds and merge require owner approval. Battlemap Engine is the next numbered release (1.2.0).
