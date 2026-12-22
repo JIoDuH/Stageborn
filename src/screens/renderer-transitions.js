@@ -44,10 +44,10 @@ function commitMedia(p,kind,name){
   if(kind==='video'){
     const el=p.el;
     el.addEventListener('error',()=>{if(currentMedia===el)report('Ошибка воспроизведения видео');});
-    el.addEventListener('playing',()=>{if(currentMedia===el)report('Воспроизведение: '+(name||'видео'));});
+    el.addEventListener('playing',()=>{if(currentMedia===el)report(name ? 'Воспроизведение: '+name : 'Воспроизводится видео.');});
     el.addEventListener('pause',()=>{if(currentMedia===el)report('Видео на паузе');});
     routeMedia(el).then(()=>{if(currentMedia===el)return el.play();}).catch(()=>{if(currentMedia!==el)return;el.muted=true;el.play().catch(()=>report('Нажмите на экран для запуска видео'));report('Видео: автоматический запуск со звуком заблокирован');});
-  }else report('Изображение открыто: '+(name||'без названия'));
+  }else report(name ? 'Изображение открыто: '+name : 'Изображение открыто.');
 }
 async function transitionFile(file,kind,name,profile){
   if(!file||!['image','video'].includes(kind))return;
