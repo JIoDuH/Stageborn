@@ -26,3 +26,10 @@ test('worker initializes grids once and frame messages carry only time',()=>{
   assert.doesNotMatch(source,/fogWorker\.postMessage\(\{fw,fh,grids,time:fogTime\}\)/);
   assert.match(source,/fogWorker\?\.terminate\(\)/);
 });
+
+test('atmosphere animation pauses in hidden documents and resumes cleanly',()=>{
+  assert.match(source,/document\.addEventListener\('visibilitychange',atmosphereVisibility\)/);
+  assert.match(source,/if\(document\.hidden\)\{cancelAnimationFrame\(atmosphereRAF\);atmosphereRAF=0;return;\}/);
+  assert.match(source,/if\(!document\.hidden\)atmosphereRAF=requestAnimationFrame\(draw\)/);
+  assert.match(source,/document\.removeEventListener\('visibilitychange',atmosphereVisibility\)/);
+});
