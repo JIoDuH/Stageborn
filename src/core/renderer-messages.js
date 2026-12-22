@@ -9,6 +9,10 @@ channel.onmessage = event => {
 
   switch (data.type) {
 
+    case 'SET_LANGUAGE':
+      setScreenLanguage(data.language);
+      break;
+
     case 'SET_AUDIO_OUTPUT':
       updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
       break;
@@ -56,6 +60,7 @@ channel.onmessage = event => {
 
     case 'RENAME_SCREEN':
       if (typeof data.name === 'string' && data.name.trim()) {
+        customScreenName=true;
         screenName = data.name.trim();
         document.title = 'Stageborn — ' + screenName;
       }

@@ -51,3 +51,15 @@ test('display page can use language service without settings controls',()=>{
  ui.setLanguage('invalid');
  assert.equal(label.textContent,'Хроники приключений');
 });
+
+test('screen language changes preserve custom titles and reject invalid values',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/screens/renderer-bootstrap.js'),'utf8');
+ const fn=source.match(/function setScreenLanguage\(language\)\{[\s\S]*?\n\}/)[0];
+ let language='ru';const {translate}=require('../src/ui/theme.js');
+ const context={window:{stagebornUI:{setLanguage:v=>language=v,t:v=>translate(v,language)}},document:{title:''},screenId:'screen-2',customScreenName:false,screenName:'Экран 2'};
+ vm.createContext(context);vm.runInContext(fn,context);
+ context.setScreenLanguage('en');assert.equal(context.document.title,'Stageborn — Screen 2');
+ context.customScreenName=true;context.document.title='Stageborn — Гроза';context.setScreenLanguage('ru');assert.equal(context.document.title,'Stageborn — Гроза');
+ context.setScreenLanguage('invalid');assert.equal(language,'ru');
+});
