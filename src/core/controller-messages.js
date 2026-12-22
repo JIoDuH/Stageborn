@@ -1,5 +1,9 @@
   /* Сообщения от экранов */
 
+  function sendScreenLanguage(id){
+    if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
+  }
+
   function handleMessage(data) {
 
     if (!data || !data.type || !data.screenId) return;
@@ -21,6 +25,7 @@
       screen.everReady=true;
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
+      sendScreenLanguage(data.screenId);
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 

@@ -14,7 +14,8 @@
   renderScreens();
   refreshAudioDevices();
   renderPlaylist();
-  window.stagebornUI.onLanguageChange(()=>{renderScreens();renderPlaylist();renderEffects();});
+  window.stagebornUI.onLanguageChange(()=>{for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenLanguage(id);
+    renderScreens();renderPlaylist();renderEffects();});
   restoreLibrary();
 
 })();
