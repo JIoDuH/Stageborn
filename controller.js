@@ -65,7 +65,8 @@
 
   let thumbnailURLs = [];
 
-  const say = s => status.textContent = t(s);
+  const say = s => status.textContent = window.stagebornUI.status(s);
+  window.stagebornUI.onLanguageChange(()=>{status.textContent='';});
 
   function getScreenName(screenId) {
     if(screenId==='controller')return t('Пульт');
