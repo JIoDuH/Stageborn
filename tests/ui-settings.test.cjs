@@ -130,3 +130,10 @@ test('literal controller notices and renderer report labels have dictionary cove
   for(const match of source.matchAll(pattern))assert.notEqual(translate(match[1],'en'),match[1],file+': '+match[1]);
  }
 });
+
+test('unnamed media notices are translated without mistaking real names for placeholders',()=>{
+ const {translateStatus}=require('../src/ui/theme.js');
+ for(const [raw,en] of [["Музыка остановлена.","Music stopped."],["♫ Музыка играет.","♫ Music playing."],["Композиция завершена.","Track finished."],["Ошибка воспроизведения аудио.","Audio playback error."],["Воспроизводится видео.","Video playing."],["Изображение открыто.","Image opened."]]){assert.equal(translateStatus(raw,'en'),en);assert.equal(translateStatus(raw,'ru'),raw);}
+ assert.equal(translateStatus('Изображение открыто: без названия','en'),'Image opened: без названия');
+ assert.equal(translateStatus('♫ Музыка играет: Без названия','en'),'♫ Music playing: Без названия');
+});
