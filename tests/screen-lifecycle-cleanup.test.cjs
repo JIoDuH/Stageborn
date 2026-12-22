@@ -93,6 +93,7 @@ test('manual close releases state immediately and handles a failed remote close 
   const context=vm.createContext({
     screens:new Map([['screen-1',screen]]),
     activeScreenId:'screen-1',
+    t:value=>require('../src/ui/theme.js').translate(value,'ru'),
     askDialog:async()=>true,
     getScreenName:()=> 'Remote screen',
     closeScreenWindow:()=>Promise.reject(new Error('network offline')),
