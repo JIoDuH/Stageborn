@@ -9,7 +9,7 @@
     const playlist = screen ? screen.playlist : [];
     const hasPlaylist = playlist.length > 0;
 
-    playButton.textContent=sendLabel();
+    playButton.textContent=t(sendLabel());
     playButton.disabled =
       chosen.length!==1 || !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
