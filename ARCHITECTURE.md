@@ -16,7 +16,7 @@ The renderer manifest defines concatenation order. Source sections retain the or
 - Library restoration uses bounded concurrency. Image thumbnails are loaded through an intersection observer and a single queue; detached thumbnail targets are skipped, and generated thumbnails use Cache Storage.
 - Collection lookup and drag selection use indexed/set-based paths to avoid repeatedly scanning the full library.
 - Fog rendering uses a worker where supported, with a main-thread fallback. Transition cloud particles are allocated only for mist transitions; an unavailable 2D context commits the media change without leaving a broken overlay.
-- Remote-screen heartbeat requests are single-flight. SSE writes check stream state, bound queued messages and destroy persistently backpressured connections.
+- Remote-screen heartbeat requests are single-flight. SSE writes check stream state, cap buffered writes, and bound each offline event queue by both message count (128) and serialized payload size (1 MiB), retaining the newest events under pressure.
 - Audio output changes are serialized and guarded by a request epoch. If a selected output disappears or cannot be selected, playback falls back to the system output while retaining the preferred device for a later retry.
 - Electron performance diagnostics are opt-in through environment flags; normal startup does not enable verbose diagnostics.
 
@@ -24,6 +24,6 @@ The renderer manifest defines concatenation order. Source sections retain the or
 
 Storage keys, IndexedDB schema, Electron application ID, IPC channels, screen tokens and media references are retained. This branch adds no runtime dependencies or storage migration.
 
-Run `npm test` for the automated regression suite. CI verifies renderer generation, checks that generated bundles are synchronized, and runs the suite on Windows, Debian 12 and Debian 13. Coverage includes network races and cleanup, media recovery and indexing, bounded restoration, thumbnail cancellation, audio routing, soundboard rendering, atmosphere workers, collision-grid behavior and transition fallbacks.
+Run `npm test` for the automated regression suite. CI verifies renderer generation, checks that generated bundles are synchronized, and runs the suite on Windows, Debian 12 and Debian 13. Coverage includes network races and cleanup, bounded event queues, media recovery and indexing, bounded restoration, thumbnail cancellation, audio routing, soundboard rendering, atmosphere workers, collision-grid behavior and transition fallbacks.
 
 Future architectural work should introduce explicit renderer state interfaces, isolated modules and documented event/command contracts without changing established public paths or storage formats.
