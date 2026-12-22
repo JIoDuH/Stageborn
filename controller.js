@@ -1017,11 +1017,12 @@
   let mediaCategory='all';
   const collectionStorage='stageborn-collections-v1';
   let catalog={folders:[],meta:{},collapsed:false};
+  let catalogRevision=0;
   try{const saved=JSON.parse(localStorage.getItem(collectionStorage)||'null');if(saved&&Array.isArray(saved.folders)&&saved.meta)catalog=saved;}catch(e){console.warn(e);}
   let collectionId='all';
   const keyFor=f=>String(fileKeys.get(f));
   function metaFor(f){return catalog.meta[keyFor(f)]||{folders:[],tags:[],favorite:false};}
-  function saveCatalog(){try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
+  function saveCatalog(){catalogRevision++;try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
   function createFolderPathResolver(folders) {
     const byId = new Map(folders.map(folder => [folder.id, folder]));
     const cache = new Map();
@@ -1054,6 +1055,34 @@
   function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
   function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
+  function createMediaCatalogIndex(files,isAudio,isImage,isVideo,metaFor,naturalOrder){
+    const columns={audio:[],image:[],video:[]};
+    for(let index=0;index<files.length;index++){
+      const file=files[index];
+      const meta=metaFor(file);
+      const item={file,index,meta,name:meta.alias||file.name};
+      if(isAudio(file))columns.audio.push(item);
+      if(isImage(file))columns.image.push(item);
+      if(isVideo(file))columns.video.push(item);
+    }
+    for(const items of Object.values(columns)){
+      items.sort((a,b)=>naturalOrder.compare(a.name,b.name));
+    }
+    return columns;
+  }
+
+  function createMediaCatalogIndexCache(){
+    let cachedFiles=null,cachedRevision=-1,cachedIndex=null;
+    return function getIndex(files,revision,isAudio,isImage,isVideo,metaFor,naturalOrder){
+      if(cachedFiles===files&&cachedRevision===revision)return cachedIndex;
+      cachedIndex=createMediaCatalogIndex(files,isAudio,isImage,isVideo,metaFor,naturalOrder);
+      cachedFiles=files;
+      cachedRevision=revision;
+      return cachedIndex;
+    };
+  }
+
+  const mediaCatalogIndex=createMediaCatalogIndexCache();
   const naturalOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
   function collectionDeletion(id, mode) {
     const ids = new Set([id]);
@@ -1201,29 +1230,15 @@
     imageList.replaceChildren();
     videoList.replaceChildren();
 
+    const indexed=mediaCatalogIndex(files,catalogRevision,isAudio,isImage,isVideo,metaFor,naturalOrder);
     const columns = [
-      {
-        element: audioList,
-        filter: isAudio,
-        empty: 'Музыки пока нет.'
-      },
-      {
-        element: imageList,
-        filter: isImage,
-        empty: 'Изображений пока нет.'
-      },
-      {
-        element: videoList,
-        filter: isVideo,
-        empty: 'Видео пока нет.'
-      }
+      {element:audioList,items:indexed.audio,kind:'audio',empty:'Музыки пока нет.'},
+      {element:imageList,items:indexed.image,kind:'image',empty:'Изображений пока нет.'},
+      {element:videoList,items:indexed.video,kind:'video',empty:'Видео пока нет.'}
     ];
 
     columns.forEach(column => {
-      const columnFiles = files
-        .map((file, index) => ({ file, index }))
-        .filter(item => column.filter(item.file))
-        .sort((a,b)=>naturalOrder.compare(metaFor(a.file).alias||a.file.name,metaFor(b.file).alias||b.file.name));
+      const columnFiles=column.items;
 
       if (!columnFiles.length) {
         const empty = document.createElement('div');
@@ -1233,7 +1248,7 @@
         return;
       }
 
-      columnFiles.forEach(({ file, index }) => {
+      columnFiles.forEach(({file,index,meta,name:displayName}) => {
         const row = document.createElement('div');
 
         row.dataset.index=index;row.className = 'item';
@@ -1241,17 +1256,17 @@
         row.setAttribute('role', 'button');
         row.setAttribute('aria-pressed','false');
 
-        const thumb = document.createElement(isImage(file) ? 'img' : 'div');
+        const thumb = document.createElement(column.kind==='image' ? 'img' : 'div');
         thumb.className = 'thumb';
 
-        if (isImage(file)) {
+        if (column.kind==='image') {
           thumb.alt = '';thumb.loading="lazy";thumb.decoding="async";
           thumbFiles.set(thumb,file);thumbObserver.observe(thumb);
         } else {
-          thumb.textContent = isAudio(file) ? '♫' : '▶';
+          thumb.textContent = column.kind==='audio' ? '♫' : '▶';
           thumb.style.display = 'grid';
           thumb.style.placeItems = 'center';
-          thumb.style.fontSize = isAudio(file) ? '23px' : '20px';
+          thumb.style.fontSize = column.kind==='audio' ? '23px' : '20px';
           thumb.style.color = '#d6b66b';
         }
 
@@ -1259,14 +1274,14 @@
         info.className = 'name';
 
         const name = document.createElement('div');
-        name.textContent = metaFor(file).alias||file.name;
+        name.textContent = displayName;
 
         const kind = document.createElement('div');
         kind.className = 'kind';
 
-        const fileKind = isImage(file)
+        const fileKind = column.kind==='image'
           ? 'Изображение'
-          : isAudio(file)
+          : column.kind==='audio'
             ? 'Музыка'
             : 'Видео';
 
@@ -1275,7 +1290,7 @@
 
         info.append(name, kind);
         row.append(thumb, info);
-        const m=metaFor(file), tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
+        const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
         if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title='Избранное';row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
 
         const choose = (event={}) => {
