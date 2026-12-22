@@ -125,7 +125,7 @@ test('notification boundary translates display reports and preserves file names'
 test('literal controller notices and renderer report labels have dictionary coverage',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const {translate}=require('../src/ui/theme.js');
- for(const [file,pattern] of [['controller.js',/\\bsay\\(\\s*['"]([^'"\\n]*[А-Яа-яЁё][^'"\\n]*)['"]/g],['screen.js',/\\b(?:report|atmosphereStatus|outputStatus)\\(['"]([^'"\\n]*[А-Яа-яЁё][^'"\\n]*)['"]/g],['src/audio/local-audio.js',/\\b(?:report|atmosphereStatus|outputStatus)\\(['"]([^'"\\n]*[А-Яа-яЁё][^'"\\n]*)['"]/g]]){
+ for(const [file,pattern] of [['controller.js',/\bsay\(\s*['"]([^'"\n]*[А-Яа-яЁё][^'"\n]*)['"]/g],['screen.js',/\b(?:report|atmosphereStatus|outputStatus)\(['"]([^'"\n]*[А-Яа-яЁё][^'"\n]*)['"]/g],['src/audio/local-audio.js',/\b(?:report|atmosphereStatus|outputStatus)\(['"]([^'"\n]*[А-Яа-яЁё][^'"\n]*)['"]/g]]){
   const source=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   for(const match of source.matchAll(pattern))assert.notEqual(translate(match[1],'en'),match[1],file+': '+match[1]);
  }
