@@ -75,23 +75,31 @@ test('soundboard rendering does not invoke screen-pruning side effects',()=>{
   assert.equal(pads.length,1);
 });
 
-test('effect pads are rebuilt only when the active screen changes',()=>{
+test('effect pads refresh only when active screen or connection state changes',()=>{
   const start=soundboard.indexOf('  let renderedEffectsScreenId=null;');
   const end=soundboard.indexOf('  function renderEffects(){',start);
   assert.ok(start>=0&&end>start);
   let renders=0;
-  const context=vm.createContext({renderEffects:()=>{renders++;}});
+  const screens=new Map([
+    ['screen-1',{ready:true,window:{closed:false}}],
+    ['screen-2',{ready:true,window:{closed:false}}]
+  ]);
+  const context=vm.createContext({screens,renderEffects:()=>{renders++;}});
   const renderForScreen=vm.runInContext(
-    soundboard.slice(start,end)+'\nrenderEffectsForScreen',
+    soundboard.slice(start,end)+'\\nrenderEffectsForScreen',
     context
   );
   assert.equal(renderForScreen('screen-1'),true);
   assert.equal(renderForScreen('screen-1'),false);
+  screens.get('screen-1').ready=false;
+  assert.equal(renderForScreen('screen-1'),true);
+  screens.get('screen-1').window.closed=true;
+  assert.equal(renderForScreen('screen-1'),true);
+  assert.equal(renderForScreen('screen-1'),false);
   assert.equal(renderForScreen('screen-2'),true);
   assert.equal(renderForScreen('screen-2'),false);
-  assert.equal(renders,2);
+  assert.equal(renders,4);
 });
-
 test('screen list rendering delegates effect refresh to the active-screen cache',()=>{
   const start=inspector.indexOf('  function renderScreens()');
   const end=inspector.indexOf('  function selectScreen(',start);

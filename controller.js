@@ -978,11 +978,14 @@
   function syncSelection(){for(const e of document.querySelectorAll('.library-column .item')){const active=selection.has(files[Number(e.dataset.index)]);if(e.classList.contains('selected')!==active)e.classList.toggle('selected',active);const pressed=String(active);if(e.getAttribute('aria-pressed')!==pressed)e.setAttribute('aria-pressed',pressed);}}
   document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.ctrlKey&&e.key.toLowerCase()==='a'&&mediaPanel.contains(document.activeElement)){e.preventDefault();selection.clear();for(const i of visibleIndices())selection.add(files[i]);}else if(e.key==='Escape'){selection.clear();anchor=null;}else return;selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();});
   let effectSerial=0;const effectPages=new Map(), activeEffects=new Map();
-  let renderedEffectsScreenId=null;
+  let renderedEffectsScreen=null;
   function renderEffectsForScreen(screenId){
-    if(renderedEffectsScreenId===screenId)return false;
+    const screen=screens.get(screenId);
+    const ready=!!screen?.ready;
+    const closed=!!screen?.window?.closed;
+    if(renderedEffectsScreen?.id===screenId&&renderedEffectsScreen.ready===ready&&renderedEffectsScreen.closed===closed)return false;
     renderEffects();
-    renderedEffectsScreenId=screenId;
+    renderedEffectsScreen={id:screenId,ready,closed};
     return true;
   }
   const effectIcons=['♫','ϟ','✦','♬','☄','♟','☁','⚔'];

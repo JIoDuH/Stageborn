@@ -1,9 +1,12 @@
   let effectSerial=0;const effectPages=new Map(), activeEffects=new Map();
-  let renderedEffectsScreenId=null;
+  let renderedEffectsScreen=null;
   function renderEffectsForScreen(screenId){
-    if(renderedEffectsScreenId===screenId)return false;
+    const screen=screens.get(screenId);
+    const ready=!!screen?.ready;
+    const closed=!!screen?.window?.closed;
+    if(renderedEffectsScreen?.id===screenId&&renderedEffectsScreen.ready===ready&&renderedEffectsScreen.closed===closed)return false;
     renderEffects();
-    renderedEffectsScreenId=screenId;
+    renderedEffectsScreen={id:screenId,ready,closed};
     return true;
   }
   const effectIcons=['♫','ϟ','✦','♬','☄','♟','☁','⚔'];
