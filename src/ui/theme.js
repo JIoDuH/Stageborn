@@ -336,7 +336,16 @@
   "Ошибка воспроизведения аудио: ": "Audio playback error: ",
   " подключён.": " connected.",
   "Музыка остановлена: на экран запущено видео.": "Music stopped: video is playing on the screen.",
-  "Ошибка воспроизведения музыки.": "Music playback error."
+  "Ошибка воспроизведения музыки.": "Music playback error.",
+  "Web: звук вкладки": "Web: tab audio",
+  "Аудиовыход применён": "Audio output applied",
+  "Выбранное устройство недоступно. Используется выход по умолчанию.": "Selected device unavailable. Using default output.",
+  "API аудиоустройств недоступен": "Audio device API unavailable",
+  "Web Audio не поддерживает выбор устройства в этом Chromium": "Web Audio device selection is unsupported in this Chromium",
+  "Браузер заблокировал запуск музыки. Разреши автовоспроизведение звука для Stageborn. После этого нажми «Старт» ещё раз.": "The browser blocked music playback. Allow autoplay for Stageborn, then press Start again.",
+  "Не удалось продолжить музыку. Проверь разрешение на воспроизведение звука.": "Could not resume music. Check audio playback permissions.",
+  "Удалено: ": "Removed: ",
+  "Без названия": "Untitled"
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
