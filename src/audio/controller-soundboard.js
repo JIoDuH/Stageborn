@@ -1,5 +1,12 @@
   let effectSerial=0;const effectPages=new Map(), activeEffects=new Map();
   let renderedEffectsScreen=null;
+  function forgetScreenEffects(screenId) {
+    effects.delete(screenId);
+    activeEffects.delete(screenId);
+    effectPages.delete(screenId);
+    if (renderedEffectsScreen?.id === screenId) renderedEffectsScreen = null;
+  }
+
   function renderEffectsForScreen(screenId){
     const screen=screens.get(screenId);
     const ready=!!screen?.ready;
