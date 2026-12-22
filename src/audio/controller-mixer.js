@@ -16,12 +16,23 @@
     try { localStorage.setItem('stageborn.audio.v1', JSON.stringify(audioPreferences)); } catch (_) {}
     sendToScreen(id, {type:'SET_AUDIO_OUTPUT', settings:{...settings}});
   }
+  let audioDeviceRefreshEpoch = 0;
   async function refreshAudioDevices() {
+    const epoch = ++audioDeviceRefreshEpoch;
+    let devices = [], error = '';
+
     try {
       if (!navigator.mediaDevices?.enumerateDevices) throw new Error('API аудиоустройств недоступен');
-      audioDevices = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput' && d.deviceId && d.deviceId!=='default');
-      audioDeviceError = '';
-    } catch(e) { audioDeviceError = e.message; }
+      devices = (await navigator.mediaDevices.enumerateDevices())
+        .filter(device => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default');
+    } catch (cause) {
+      error = cause.message;
+    }
+
+    // A newer refresh owns the UI; stale results must not overwrite it.
+    if (epoch !== audioDeviceRefreshEpoch) return;
+    audioDevices = devices;
+    audioDeviceError = error;
     renderScreens();
   }
   navigator.mediaDevices?.addEventListener('devicechange', refreshAudioDevices);
@@ -36,7 +47,19 @@
     const refresh=document.createElement('button'); refresh.type='button';refresh.textContent='↻';refresh.title='Обновить список аудиоустройств';refresh.setAttribute('aria-label',refresh.title);refresh.onclick=refreshAudioDevices;
     const permit=document.createElement('button');permit.type='button';permit.textContent='Разрешить аудиовыход';
     permit.hidden=typeof navigator.mediaDevices?.selectAudioOutput!=='function';
-    permit.onclick=async()=>{try{const d=await navigator.mediaDevices.selectAudioOutput();settings.output=d.deviceId;sendAudioSettings(id,screen);await refreshAudioDevices();}catch(e){status.textContent=e.message;status.hidden=false;}};
+    permit.onclick=async()=>{
+      try {
+        const device = await navigator.mediaDevices.selectAudioOutput();
+        if (screens.get(id) !== screen) return;
+        audioSettings(id, screen).output = device.deviceId;
+        sendAudioSettings(id, screen);
+        await refreshAudioDevices();
+      } catch (error) {
+        if (screens.get(id) !== screen) return;
+        status.textContent = error.message;
+        status.hidden = false;
+      }
+    };
     const volume=document.createElement('label');volume.textContent='Общая громкость';
     const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=settings.volume;range.setAttribute('aria-label','Громкость '+getScreenName(id));
     const value=document.createElement('span');value.textContent=range.value+'%';range.oninput=()=>{settings.volume=Number(range.value);value.textContent=range.value+'%';sendAudioSettings(id,screen);};volume.append(range,value);

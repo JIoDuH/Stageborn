@@ -3,13 +3,19 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const {createMediaCleanup}=require('../src/network/media-cleanup.cjs');
 const source=fs.readFileSync(path.join(__dirname,'../src/network/network.cjs'),'utf8');
 function setup(cleanupFails=false){
   const p={media:new Map()},peers=new Map([['token',p]]),removed=[];
+  const mediaCleanup=createMediaCleanup({
+    closeEvents:()=>{},
+    removeFile:file=>{removed.push(file);if(cleanupFails)throw Error('cleanup failed');},
+    warn:()=>{}
+  });
   let release;
   const transfer=new Promise(resolve=>{release=resolve;});
-  const ctx=vm.createContext({URL,peers,path,console:{warn:()=>{}},dir:'/tmp',crypto:{randomBytes:()=>({toString:()=> 'upload'})},
-    fs:{createWriteStream:()=>({}),rmSync:f=>{removed.push(f);if(cleanupFails)throw Error('cleanup failed');}},pipeline:()=>transfer,
+  const ctx=vm.createContext({URL,peers,path,mediaCleanup,console:{warn:()=>{}},dir:'/tmp',crypto:{randomBytes:()=>({toString:()=> 'upload'})},
+    fs:{createWriteStream:()=>({})},pipeline:()=>transfer,
     reply:(res,status,data)=>{res.status=status;res.data=data;}});
   vm.runInContext(source.slice(source.indexOf('async function local('),source.indexOf('module.exports=')),ctx);
   const res={};

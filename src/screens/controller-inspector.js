@@ -119,7 +119,8 @@
   function renderScreens() {
     for(const id of selectedScreenIds)if(!screens.has(id)||screens.get(id).window?.closed)selectedScreenIds.delete(id);
     if(!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
-    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();renderEffects();
+    renderEffectsForScreen(activeScreenId);
+    const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
     const isController=activeScreenId==='controller';
     applyInspectorCollapse();
@@ -288,21 +289,19 @@
     if (!screen) return;
 
     const name = getScreenName(screenId);
-
     if (!await askDialog('Закрыть «' + name + '»?',null,'Закрыть')) return;
 
-    if (screen.window && !screen.window.closed) {
-      screen.window.close();
-    }
+    const closing = screen.window && !screen.window.closed
+      ? closeScreenWindow(screen)
+      : Promise.resolve();
 
+    releaseScreenState(screenId);
     screens.delete(screenId);
-
-    if (activeScreenId === screenId) {
-      activeScreenId = 'controller';
-    }
-
     renderScreens();
     renderPlaylist();
     say(name + ' закрыт.');
+
+    // Network screens close asynchronously; do not leak rejected close requests.
+    closing.catch(error => say('Экран удалён из списка, но отключение не подтверждено: ' + error.message));
   }
 
