@@ -52,7 +52,7 @@
     }
 
     if (!screen.ready) {
-      say(getScreenName(activeScreenId) + ' ещё не подключён.');
+      say(getScreenName(activeScreenId) + t(' ещё не подключён.'));
       updateButtons();
       return null;
     }
@@ -70,6 +70,6 @@
     screen.visualFile = null;renderScreens();
     sendToScreen(activeScreenId, { type: 'CLEAR_SCREEN' });
 
-    say(getScreenName(activeScreenId) + ' очищен. Музыка продолжает играть.');
+    say(getScreenName(activeScreenId) + t(' очищен. Музыка продолжает играть.'));
   }
 

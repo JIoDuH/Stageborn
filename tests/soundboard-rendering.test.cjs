@@ -13,7 +13,8 @@ const inspector=fs.readFileSync(
   'utf8'
 );
 
-function runEffects(screen,items){
+const {translate}=require('../src/ui/theme.js');
+function runEffects(screen,items,language='ru'){
   const children=[];
   const list={
     clientWidth:520,clientHeight:400,style:{},
@@ -39,6 +40,7 @@ function runEffects(screen,items){
   };
   const context=vm.createContext({
     document,
+    t: value=>translate(value,language),
     activeScreenId:'screen-1',
     effects:new Map([['screen-1',items]]),
     activeEffects:new Map(),
@@ -107,4 +109,9 @@ test('screen list rendering delegates effect refresh to the active-screen cache'
   const render=inspector.slice(start,end);
   assert.match(render,/renderEffectsForScreen\(activeScreenId\)/);
   assert.doesNotMatch(render,/renderEffects\(\)/);
+});
+
+test('English soundboard tooltip preserves effect name',()=>{
+  const pads=runEffects({ready:true},[{id:'effect-1',name:'Гроза',icon:'♫'}],'en');
+  assert.equal(pads[0].title,'Гроза · Right click: settings');
 });

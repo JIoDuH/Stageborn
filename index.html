@@ -17,33 +17,33 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 </head>
 
 <body>
-<div id="nativeTitle" hidden><span>Stageborn — Пульт</span><button id="nativeMin" title="Свернуть" aria-label="Свернуть">−</button><button id="nativeMax" title="Развернуть / восстановить" aria-label="Развернуть / восстановить">□</button><button id="nativeClose" title="Закрыть" aria-label="Закрыть">×</button></div>
-<dialog id="stageDialog" aria-labelledby="stageDialogTitle"><form method="dialog"><h2 id="stageDialogTitle">Stageborn</h2><p id="stageDialogText"></p><input id="stageDialogInput" aria-label="Название" hidden><div class="dialogActions"><button value="cancel" type="submit">Отмена</button><button value="ok" class="primary" type="submit" id="stageDialogOK">Подтвердить</button></div></form></dialog>
+<div id="nativeTitle" hidden><span><span data-i18n="Stageborn — Пульт">Stageborn — Пульт</span></span><button id="nativeMin" title="Свернуть" aria-label="Свернуть">−</button><button id="nativeMax" title="Развернуть / восстановить" aria-label="Развернуть / восстановить">□</button><button id="nativeClose" title="Закрыть" aria-label="Закрыть">×</button></div>
+<dialog id="stageDialog" aria-labelledby="stageDialogTitle"><form method="dialog"><h2 id="stageDialogTitle">Stageborn</h2><p id="stageDialogText"></p><input id="stageDialogInput" aria-label="Название" hidden><div class="dialogActions"><button value="cancel" type="submit"><span data-i18n="Отмена">Отмена</span></button><button value="ok" class="primary" type="submit" id="stageDialogOK">Подтвердить</button></div></form></dialog>
 
 <header>
 <div class="brand">
     <h1><img src="assets/branding/logo.png?v=3" alt="Stageborn" style="display:block;width:clamp(145px,18vw,220px);height:auto"></h1>
-    <div class="subtitle">ИСКУССТВО ОЖИВЛЯТЬ ИСТОРИИ</div>
+    <div class="subtitle"><span data-i18n="ИСКУССТВО ОЖИВЛЯТЬ ИСТОРИИ">ИСКУССТВО ОЖИВЛЯТЬ ИСТОРИИ</span></div>
   </div>
 <div class="sessionBar">
-<strong>Игровые сессии</strong><select id="sessionSelect" aria-label="Игровая сессия"></select>
-<details class="sessionMenu"><summary>Управление сессией</summary><div><button id="sessionSave">Сохранить</button><button id="sessionNew">Сохранить как…</button><button id="sessionLoad">Восстановить</button><button id="sessionDelete">Удалить сессию</button></div></details>
+<strong><span data-i18n="Игровые сессии">Игровые сессии</span></strong><select id="sessionSelect" aria-label="Игровая сессия"></select>
+<details class="sessionMenu"><summary><span data-i18n="Управление сессией">Управление сессией</span></summary><div><button id="sessionSave"><span data-i18n="Сохранить">Сохранить</span></button><button id="sessionNew"><span data-i18n="Сохранить как…">Сохранить как…</span></button><button id="sessionLoad"><span data-i18n="Восстановить">Восстановить</span></button><button id="sessionDelete"><span data-i18n="Удалить сессию">Удалить сессию</span></button></div></details>
 </div>
 
-<label class="themeField">Оформление <select id="uiTheme"><option value="classic">Classic</option><option value="relic">Relic</option></select></label>
+<details class="sessionMenu" id="uiSettings"><summary data-i18n="Настройки">Настройки</summary><div><label class="themeField"><span data-i18n="Оформление">Оформление</span> <select id="uiTheme"><option value="classic">Classic</option><option value="relic">Relic</option></select></label><label class="themeField"><span data-i18n="Язык">Язык</span> <select id="uiLanguage"><option value="ru">Русский</option><option value="en">English</option></select></label></div></details>
 </header>
 
 <div class="dashboard">
-<aside class="screensPane" aria-label="Управление экранами"><h2>Экраны</h2><p class="screensHelp">Выберите экран для управления.</p>
+<aside class="screensPane" aria-label="Управление экранами"><h2><span data-i18n="Экраны">Экраны</span></h2><p class="screensHelp"><span data-i18n="Выберите экран для управления.">Выберите экран для управления.</span></p>
   <button class="primary" id="openScreen">
-    ＋ Добавить экран
+    <span data-i18n="＋ Добавить экран">＋ Добавить экран</span>
   </button>
-  <button id="openNetwork" style="width:100%;margin-top:5px">＋ Добавить сетевой экран</button>
+  <button id="openNetwork" style="width:100%;margin-top:5px"><span data-i18n="＋ Добавить сетевой экран">＋ Добавить сетевой экран</span></button>
   <div class="screenSelector" id="screenSelector">
-    <div class="noScreens">Нет открытых экранов</div>
+    <div class="noScreens" data-i18n="Нет открытых экранов">Нет открытых экранов</div>
   </div>
 
-<h2>Микшер</h2><div id="mixerDock"></div></aside>
+<h2><span data-i18n="Микшер">Микшер</span></h2><div id="mixerDock"></div></aside>
 <section class="panel" id="mediaPanel">
 
   <div class="workspace">
@@ -52,37 +52,37 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 
     <section class="workspace-section librarySection">
       <div class="workspace-heading">
-        <strong>Медиатека</strong>
+        <strong><span data-i18n="Медиатека">Медиатека</span></strong>
       </div>
 
       <div class="section-description">
-        Иллюстрации, видео и музыка для вашей истории.
+        <span data-i18n="Иллюстрации, видео и музыка для вашей истории.">Иллюстрации, видео и музыка для вашей истории.</span>
       </div>
 
-<div class="controlButtons compactLibrary"><label class="pick" for="fileInput">＋ Файлы</label><label class="pick" for="folderImport">＋ Папка</label><input id="folderImport" type="file" webkitdirectory multiple hidden><button id="newCollection">＋ Коллекция</button><button id="play" class="primary" disabled>▶ Отправить</button><button id="clearScreen" disabled>◇ Очистить экран</button><button id="remove" hidden disabled>Удалить</button><button id="clear" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 3L11 13M9 11L14 15L9 22L2 17Z M5 15L12 19M7 18L5 20M10 19L8 21"/></svg>Очистить медиатеку</button></div><div class="libraryToolbar"><input id="mediaSearch" type="search" placeholder="Поиск по имени или #тегу…" aria-label="Поиск материалов"><div class="workspaceTabs" id="mediaTabs"><button data-category="all" aria-pressed="true">Все</button><button data-category="image">Изображения</button><button data-category="video">Видео</button><button data-category="audio">Музыка</button></div></div><div id="collectionTools"><button id="toggleCollections">Коллекции ▾</button></div><div class="collectionLayout"><aside id="collectionTree" aria-label="Коллекции"></aside><div class="library-columns">
+<div class="controlButtons compactLibrary"><label class="pick" for="fileInput"><span data-i18n="＋ Файлы">＋ Файлы</span></label><label class="pick" for="folderImport"><span data-i18n="＋ Папка">＋ Папка</span></label><input id="folderImport" type="file" webkitdirectory multiple hidden><button id="newCollection"><span data-i18n="＋ Коллекция">＋ Коллекция</span></button><button id="play" class="primary" disabled><span data-i18n="▶ Отправить">▶ Отправить</span></button><button id="clearScreen" disabled><span data-i18n="◇ Очистить экран">◇ Очистить экран</span></button><button id="remove" hidden disabled>Удалить</button><button id="clear" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 3L11 13M9 11L14 15L9 22L2 17Z M5 15L12 19M7 18L5 20M10 19L8 21"/></svg><span data-i18n="Очистить медиатеку">Очистить медиатеку</span></button></div><div class="libraryToolbar"><input id="mediaSearch" type="search" placeholder="Поиск по имени или #тегу…" aria-label="Поиск материалов"><div class="workspaceTabs" id="mediaTabs"><button data-category="all" aria-pressed="true"><span data-i18n="Все">Все</span></button><button data-category="image"><span data-i18n="Изображения">Изображения</span></button><button data-category="video"><span data-i18n="Видео">Видео</span></button><button data-category="audio"><span data-i18n="Музыка">Музыка</span></button></div></div><div id="collectionTools"><button id="toggleCollections">Коллекции ▾</button></div><div class="collectionLayout"><aside id="collectionTree" aria-label="Коллекции"></aside><div class="library-columns">
 
         <div class="library-column">
           <div class="library-column-heading">
-            <span>▧</span> Изображения
+            <span>▧</span> <span data-i18n="Изображения">Изображения</span>
           </div>
           <div class="library-column-files" id="filesImages"></div>
         </div>
 
         <div class="library-column">
           <div class="library-column-heading">
-            <span>▶</span> Видео
+            <span>▶</span> <span data-i18n="Видео">Видео</span>
           </div>
           <div class="library-column-files" id="filesVideo"></div>
         </div>
 
         <div class="library-column">
           <div class="library-column-heading">
-            <span>♫</span> Музыка
+            <span>♫</span> <span data-i18n="Музыка">Музыка</span>
           </div>
           <div class="library-column-files" id="filesAudio"></div>
         </div>
 
-      </div></div><div id="selectionCount" aria-live="polite">Выбрано: 0</div>
+      </div></div><div id="selectionCount" aria-live="polite" data-i18n="Выбрано: 0">Выбрано: 0</div>
     </section>
 
 
@@ -90,34 +90,34 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 
   </div>
 </section>
-<aside class="screensPane inspector" aria-label="Настройки экрана"><div id="inspectorHeading"><h2 id="inspectorTitle">Настройки экрана</h2><button type="button" id="toggleInspector" aria-controls="currentMaterial inspectorTabs inspectorSettings" aria-expanded="true" title="Свернуть свойства экрана" aria-label="Свернуть свойства экрана"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button></div><div id="webSourceDock" hidden role="group" aria-label="Управление Web Source"></div><div id="currentMaterial" class="screensHelp"></div><div class="workspaceTabs" id="inspectorTabs"><button data-tab="visual" aria-pressed="true">Изображение</button><button data-tab="atmosphere">Атмосфера</button></div><div id="inspectorSettings" class="screenSettingsBody"></div><div id="soundboard"><h2>Звуки</h2><div class="effectTools"><button id="addEffect">＋ Добавить звук</button><button id="stopEffects">■ Все</button></div><div id="effectList"></div><div id="effectPages"><button id="effectPrev">‹</button><span id="effectPage"></span><button id="effectNext">›</button></div><small>ЛКМ — запуск / стоп · ПКМ — настройки</small></div></aside></div><div id="playerDock"><div id="miniPlayer"><div class="playerInfo"><span id="miniTrack">Музыка не играет</span><span id="musicTime">0:00 / 0:00</span><input id="musicSeek" type="range" min="0" max="1000" value="0" aria-label="Перемотка музыки" disabled></div><div class="playerControls"><div class="transport"><button type="button" id="miniPrev" class="playerIcon round" title="Предыдущий трек" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14M19 5l-11 7 11 7z"/></svg></button><button type="button" id="miniPlay" class="playerIcon round mainPlay" title="Воспроизведение" aria-label="Воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg></button><button type="button" id="miniStop" class="playerIcon round" title="Стоп" aria-label="Стоп"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg></button><button type="button" id="miniNext" class="playerIcon round" title="Следующий трек" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5v14M5 5l11 7-11 7z"/></svg></button></div><div class="modeControls"><button type="button" id="modeSequence" class="playerIcon " title="Последовательное воспроизведение" aria-label="Последовательное воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"/></svg></button><button type="button" id="modeShuffle" class="playerIcon " title="Случайное воспроизведение" aria-label="Случайное воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 4-3 5-5m3-4c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg></button><button type="button" id="modeSingle" class="playerIcon " title="Одиночное воспроизведение" aria-label="Одиночное воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3M12 9v6"/></svg></button></div><label class="miniVolume" title="Громкость музыки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 010 8M19 5a10 10 0 010 14"/></svg><input id="miniVolume" type="range" min="0" max="100" step="5" aria-label="Громкость музыки"><span id="miniVolumeValue">100%</span></label><button type="button" id="quickAdd" class="playerIcon " title="Добавить выбранное в плейлист" aria-label="Добавить выбранное в плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="togglePlaylist" class="playerIcon" aria-expanded="false" title="Открыть плейлист" aria-label="Открыть плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M3 10h12M3 15h7M19 5v12a3 3 0 11-3-3h3"/></svg><span id="playlistCount">0</span></button></div></div><div id="inspectorPlaylist" hidden><div id="musicTargets" aria-label="Контейнеры плейлистов"></div>    <!-- Плейлист выбранного экрана -->
+<aside class="screensPane inspector" aria-label="Настройки экрана"><div id="inspectorHeading"><h2 id="inspectorTitle"><span data-i18n="Настройки экрана">Настройки экрана</span></h2><button type="button" id="toggleInspector" aria-controls="currentMaterial inspectorTabs inspectorSettings" aria-expanded="true" title="Свернуть свойства экрана" aria-label="Свернуть свойства экрана"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button></div><div id="webSourceDock" hidden role="group" aria-label="Управление Web Source"></div><div id="currentMaterial" class="screensHelp"></div><div class="workspaceTabs" id="inspectorTabs"><button data-tab="visual" aria-pressed="true"><span data-i18n="Изображение">Изображение</span></button><button data-tab="atmosphere"><span data-i18n="Атмосфера">Атмосфера</span></button></div><div id="inspectorSettings" class="screenSettingsBody"></div><div id="soundboard"><h2><span data-i18n="Звуки">Звуки</span></h2><div class="effectTools"><button id="addEffect"><span data-i18n="＋ Добавить звук">＋ Добавить звук</span></button><button id="stopEffects"><span data-i18n="■ Все">■ Все</span></button></div><div id="effectList"></div><div id="effectPages"><button id="effectPrev">‹</button><span id="effectPage"></span><button id="effectNext">›</button></div><small data-i18n="ЛКМ — запуск / стоп · ПКМ — настройки">ЛКМ — запуск / стоп · ПКМ — настройки</small></div></aside></div><div id="playerDock"><div id="miniPlayer"><div class="playerInfo"><span id="miniTrack">Музыка не играет</span><span id="musicTime">0:00 / 0:00</span><input id="musicSeek" type="range" min="0" max="1000" value="0" aria-label="Перемотка музыки" disabled></div><div class="playerControls"><div class="transport"><button type="button" id="miniPrev" class="playerIcon round" title="Предыдущий трек" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14M19 5l-11 7 11 7z"/></svg></button><button type="button" id="miniPlay" class="playerIcon round mainPlay" title="Воспроизведение" aria-label="Воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg></button><button type="button" id="miniStop" class="playerIcon round" title="Стоп" aria-label="Стоп"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg></button><button type="button" id="miniNext" class="playerIcon round" title="Следующий трек" aria-label="Следующий трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5v14M5 5l11 7-11 7z"/></svg></button></div><div class="modeControls"><button type="button" id="modeSequence" class="playerIcon " title="Последовательное воспроизведение" aria-label="Последовательное воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"/></svg></button><button type="button" id="modeShuffle" class="playerIcon " title="Случайное воспроизведение" aria-label="Случайное воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 4-3 5-5m3-4c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg></button><button type="button" id="modeSingle" class="playerIcon " title="Одиночное воспроизведение" aria-label="Одиночное воспроизведение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3M12 9v6"/></svg></button></div><label class="miniVolume" title="Громкость музыки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 010 8M19 5a10 10 0 010 14"/></svg><input id="miniVolume" type="range" min="0" max="100" step="5" aria-label="Громкость музыки"><span id="miniVolumeValue">100%</span></label><button type="button" id="quickAdd" class="playerIcon " title="Добавить выбранное в плейлист" aria-label="Добавить выбранное в плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="togglePlaylist" class="playerIcon" aria-expanded="false" title="Открыть плейлист" aria-label="Открыть плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M3 10h12M3 15h7M19 5v12a3 3 0 11-3-3h3"/></svg><span id="playlistCount">0</span></button></div></div><div id="inspectorPlaylist" hidden><div id="musicTargets" aria-label="Контейнеры плейлистов"></div>    <!-- Плейлист выбранного экрана -->
 
     <section class="workspace-section playlistSection">
       <div class="workspace-heading">
-        <strong>Музыкальный плейлист</strong>
+        <strong><span data-i18n="Музыкальный плейлист">Музыкальный плейлист</span></strong>
       </div>
 
       <div class="section-description">
-        Музыкальное сопровождение выбранного экрана.
+        <span data-i18n="Музыкальное сопровождение выбранного экрана.">Музыкальное сопровождение выбранного экрана.</span>
       </div>
 
-      <div id="playlistScreenName">Экран не выбран</div>
+      <div id="playlistScreenName" data-i18n="Экран не выбран">Экран не выбран</div>
 
-      <label hidden>Режим воспроизведения <select id="playlistMode"><option value="shuffle">Случайный</option><option value="sequence">Последовательный</option><option value="single">Одиночный</option></select></label>
-      <p class="playlistHelp">Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.</p><div id="playlist"></div>
+      <label hidden><span data-i18n="Режим воспроизведения">Режим воспроизведения</span> <select id="playlistMode"><option value="shuffle" data-i18n="Случайный">Случайный</option><option value="sequence" data-i18n="Последовательный">Последовательный</option><option value="single" data-i18n="Одиночный">Одиночный</option></select></label>
+      <p class="playlistHelp" data-i18n="Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.">Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.</p><div id="playlist"></div>
 
       <div class="playlist-controls">
-        <button id="addToPlaylist" disabled>＋ Добавить выбранное</button>
-        <button hidden id="startPlaylist" class="primary" disabled>▶ Старт</button>
-        <button hidden id="pausePlaylist" disabled>Ⅱ Пауза</button>
-        <button hidden id="stopPlaylist" disabled>■ Стоп</button>
-        <button hidden id="prevTrack" disabled>⏮ Предыдущий</button><button hidden id="nextTrack" disabled>⏭ Следующий</button><button type="button" id="moveTrackUp" class="playerIcon " title="Переместить выше" aria-label="Переместить выше"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><button type="button" id="moveTrackDown" class="playerIcon " title="Переместить ниже" aria-label="Переместить ниже"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+        <button id="addToPlaylist" disabled><span data-i18n="＋ Добавить выбранное">＋ Добавить выбранное</span></button>
+        <button hidden id="startPlaylist" class="primary" disabled data-i18n="▶ Старт">▶ Старт</button>
+        <button hidden id="pausePlaylist" disabled data-i18n="Ⅱ Пауза">Ⅱ Пауза</button>
+        <button hidden id="stopPlaylist" disabled data-i18n="■ Стоп">■ Стоп</button>
+        <button hidden id="prevTrack" disabled data-i18n="⏮ Предыдущий">⏮ Предыдущий</button><button hidden id="nextTrack" disabled data-i18n="⏭ Следующий">⏭ Следующий</button><button type="button" id="moveTrackUp" class="playerIcon " title="Переместить выше" aria-label="Переместить выше"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><button type="button" id="moveTrackDown" class="playerIcon " title="Переместить ниже" aria-label="Переместить ниже"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
         <button type="button" id="shufflePlaylist" class="playerIcon " title="Перемешать порядок треков" aria-label="Перемешать порядок треков"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 4-3 5-5m3-4c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg></button>
         <button type="button" id="removeFromPlaylist" class="playerIcon " title="Удалить трек" aria-label="Удалить трек"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         <button type="button" id="clearPlaylist" class="playerIcon " title="Очистить плейлист" aria-label="Очистить плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>
       </div>
 
-      <div id="playlistState" class="playlist-state">
+      <div id="playlistState" class="playlist-state" data-i18n="Выберите экран, чтобы настроить его музыкальное сопровождение.">
         Выберите экран, чтобы настроить его музыкальное сопровождение.
       </div>
     </section>
@@ -133,12 +133,12 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 <div id="controlPanel">
 
   <div class="footerRow">
-    <div id="status" class="status" role="status">
+    <div id="status" class="status" role="status" data-i18n="Добавьте материалы в медиатеку и откройте экран, чтобы начать историю.">
       Добавьте материалы в медиатеку и откройте экран, чтобы начать историю.
     </div>
-    <small style="color:#c5a15e;white-space:nowrap" id="buildVersion">Stageborn</small> <a href="https://github.com/JIoDuH/Stageborn" target="_blank" rel="noopener noreferrer" style="color:inherit;font-size:11px">Исходный код</a> <a href="LICENSE" target="_blank" style="color:inherit;font-size:11px">AGPL v3</a>
+    <small style="color:#c5a15e;white-space:nowrap" id="buildVersion">Stageborn</small> <a href="https://github.com/JIoDuH/Stageborn" target="_blank" rel="noopener noreferrer" style="color:inherit;font-size:11px"><span data-i18n="Исходный код">Исходный код</span></a> <a href="LICENSE" target="_blank" style="color:inherit;font-size:11px">AGPL v3</a>
     <a class="authorSupport" href="https://boosty.to/jioduh" target="_blank" rel="noopener noreferrer" title="Если Stageborn помогает оживлять ваши истории, вы можете поддержать её автора на Boosty.">
-      <span aria-hidden="true">♡</span> Поддержать автора <small>Boosty ↗</small>
+      <span aria-hidden="true">♡</span> <span data-i18n="Поддержать автора">Поддержать автора</span> <small>Boosty ↗</small>
     </a>
   </div>
 
@@ -147,7 +147,6 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 
 <script src="local-audio.js"></script>
 <script src="network-client.js"></script>
-<script src="/controller.js"></script>
-
-<script src="/theme.js"></script></body>
+<script src="/theme.js"></script>
+<script src="/controller.js"></script></body>
 </html>

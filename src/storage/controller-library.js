@@ -3,6 +3,48 @@
   let libraryReady = false;
   let pendingWrites = 0;
   const fileKeys = new WeakMap();
+  function syncMediaWatch(){
+    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{for(const path of failed)reportMediaBatch('watch',path);}).catch(console.warn);
+  }
+  const mediaStateVersions=new WeakMap();
+  async function applyMediaState(state,report=reportMediaState){
+    if(state.watchUnavailable){if(files.some(file=>file.path===state.path))report('watch',state.path);return;}
+    const file=files.find(file=>file.path===state.path);
+    if(!file)return;
+    const version=(mediaStateVersions.get(file)||0)+1;
+    mediaStateVersions.set(file,version);
+    if(state.missing){if(file.missing)return;file.missing=true;}
+    else if(file.missing){
+      try{
+        const ref=await window.stagebornFiles.restore(state.path,file.type);
+        if(!ref||!files.includes(file)||file.path!==state.path||mediaStateVersions.get(file)!==version)return;
+        Object.assign(file,ref,{sourceId:ref.id,missing:false});
+      }catch{return;}
+    }else{file.size=state.size;file.lastModified=state.lastModified;return;}
+    report(file.missing?'missing':'restored',file.name,file.path);
+  }
+  function reportMediaState(kind,name){
+    if(kind!=='watch'){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
+    say(t(kind==='watch'?'Наблюдение за файлом недоступно: ':kind==='missing'?'Оригинальный файл недоступен: ':'Оригинальный файл восстановлен: ')+name);
+  }
+  function createMediaStateReporter({delay=150,schedule=setTimeout}={}){
+    let timer=null;
+    const pending=new Map();
+    return (kind,name,identity=name)=>{
+      if(!pending.has(kind))pending.set(kind,new Set());
+      pending.get(kind).add(identity);
+      if(timer!==null)return;
+      timer=schedule(()=>{
+        timer=null;
+        const groups=[...pending];pending.clear();
+        if(groups.some(([kind])=>kind!=='watch')){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
+        const labels={missing:'Недоступных оригиналов: ',restored:'Восстановлено оригиналов: ',watch:'Недоступно наблюдение за файлами: '};
+        say(groups.map(([kind,names])=>t(labels[kind])+names.size).join(' · '));
+      },delay);
+    };
+  }
+  const reportMediaBatch=createMediaStateReporter();
+  window.stagebornFiles?.onState?.(state=>{applyMediaState(state,reportMediaBatch).catch(console.error);});
   function mediaRecord(file) {
     if(file.path) return {name:file.name,mime:file.type,path:file.path,size:file.size,lastModified:file.lastModified,kind:mediaKind(file)};
     return { name: file.name, mime: file.type, lastModified: file.lastModified,
@@ -70,10 +112,11 @@
       files.forEach((file, i) => fileKeys.set(file, result.keys.result[i]));
       selected = -1;
       libraryReady = true;
-      say('Восстановлено файлов: ' + files.length + ' (изображения: ' + files.filter(isImage).length + ', видео: ' + files.filter(isVideo).length + ', музыка: ' + files.filter(isAudio).length + ')');
+      syncMediaWatch();
+      say(t('Восстановлено файлов: ') + files.length + t(' (изображения: ') + files.filter(isImage).length + t(', видео: ') + files.filter(isVideo).length + t(', музыка: ') + files.filter(isAudio).length + ')');
     } catch (error) {
       console.error(error);
-      say('Не удалось открыть постоянную медиатеку: ' + error.message);
+      say(t('Не удалось открыть постоянную медиатеку: ') + error.message);
     }
     render();
   }
@@ -84,11 +127,12 @@
     try {
       const result = await libraryTransaction('readwrite', action);
       apply(result);
+      syncMediaWatch();
       render();
       say(message);
     } catch (error) {
       console.error(error);
-      say('Не удалось сохранить медиатеку: ' + error.message);
+      say(t('Не удалось сохранить медиатеку: ') + error.message);
     } finally { pendingWrites--; }
   }
   async function addFiles(added, folderImport=false, dropTarget=collectionId, scanned=null) {
@@ -104,12 +148,12 @@
     const makePath=parts=>parts.reduce((parent,part)=>ensureFolder(part,parent),base);
     for(const parts of scanned?.folders||[])makePath(parts);
     try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=existingByPath.get(ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
-    if(!persistent.length){saveCatalog();render();return say('Импорт завершён. Новых файлов: 0 · Пропущено: '+skipped);}
+    if(!persistent.length){saveCatalog();render();return say(t('Импорт завершён. Новых файлов: 0 · Пропущено: ')+skipped);}
     return changeLibrary(store => persistent.map(file => store.add(mediaRecord(file))), requests => {
       persistent.forEach((file, i) => {fileKeys.set(file, requests[i].result);const target=importedFolders.get(file.path);catalog.meta[keyFor(file)]={folders:target||[],tags:[],favorite:false};});saveCatalog();
       files = files.concat(persistent);
       selected = files.length - 1;selection.clear();if(files[selected])selection.add(files[selected]);
-    }, 'Добавлено файлов: ' + persistent.length + ' · Пропущено: '+skipped);
+    }, t('Добавлено файлов: ') + persistent.length + t(' · Пропущено: ')+skipped);
   }
 
 
@@ -129,15 +173,16 @@
       if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
       await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
       Object.assign(file, next);
+      syncMediaWatch();
       invalidateMediaCatalogIndex();
       try {
         for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
         render(); renderScreens(); renderPlaylist();
       } catch (error) { console.error(error); say('Оригинал сохранён. Обнови интерфейс перезапуском приложения.'); return true; }
-      say('Оригинал восстановлен: ' + file.name + '. При необходимости отправь материал на экран повторно.');
+      say(t('Оригинал восстановлен: ') + file.name + t('. При необходимости отправь материал на экран повторно.'));
       return true;
     } catch (error) {
-      say('Не удалось восстановить оригинал: ' + error.message);
+      say(t('Не удалось восстановить оригинал: ') + error.message);
       return false;
     } finally { pendingWrites--; }
   }

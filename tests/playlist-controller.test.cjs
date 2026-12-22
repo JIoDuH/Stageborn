@@ -6,12 +6,14 @@ const vm = require('node:vm');
 
 const read = name => fs.readFileSync(path.join(__dirname, '../src/audio', name), 'utf8');
 const source = read('playlist-state.js') + '\n' + read('controller-playlist.js');
-function setup({ ready = true, missing = false, empty = false, confirm = true } = {}) {
+const {translate}=require('../src/ui/theme.js');
+function setup({ language='ru', ready = true, missing = false, empty = false, confirm = true } = {}) {
   const track = { id: 1, name: 'test.wav', file: { missing } };
   const screen = { ready, playlist: empty ? [] : [track], playlistMode: 'sequence',
     currentTrackId: null, shuffleBag: [], playing: false, paused: false };
   const messages = [], notices = [];
   const context = vm.createContext({
+    t: value=>translate(value,language),
     screens: new Map([['controller', screen]]), musicId: 'controller',
     selectedPlaylistIndex: 0, getScreenName: () => 'Controller',
     sendToScreen: (id, message) => messages.push({ id, ...message }),
@@ -109,3 +111,16 @@ test('cancelled clear preserves playback and playlist', async () => {
   assert.equal(screen.playing, true);
   assert.deepEqual(messages.map(m => m.type), ['PLAY_AUDIO']);
 });
+
+test('English missing-file notice preserves original filename',()=>{
+  const {api,screen,notices}=setup({missing:true,language:'en'});
+  api.playNextTrack('controller',screen.playlist[0]);
+  assert.equal(notices.at(-1),'Original file unavailable: test.wav');
+});
+
+test('automatic sequence skips missing tracks without deleting them',()=>{const {api,screen,messages}=setup({missing:true});screen.playlist.push({id:2,name:'available.wav',file:{missing:false}});api.playNextTrack('controller');assert.equal(messages[0].trackId,2);assert.equal(screen.playlist.length,2);});
+test('shuffle skips unavailable queued tracks and allows recovered tracks next cycle',()=>{const {api,screen,messages}=setup({missing:true});screen.playlistMode='shuffle';screen.playlist.push({id:2,name:'available.wav',file:{}});screen.shuffleBag=[1,2];api.playNextTrack('controller');assert.equal(messages[0].trackId,2);screen.playlist[0].file.missing=false;api.playNextTrack('controller');assert.equal(messages[1].trackId,1);});
+test('automatic selection stops when all originals are missing',()=>{const {api,screen,messages,notices}=setup({missing:true});api.playNextTrack('controller');assert.equal(screen.playing,false);assert.deepEqual(messages.map(m=>m.type),['STOP_AUDIO']);assert.equal(notices.length,1);});
+
+test('resume refuses a track whose original disappeared during pause',()=>{const {api,screen,messages,notices}=setup();api.startPlaylist();api.pausePlaylist();screen.playlist[0].file.missing=true;api.resumePlaylist();assert.deepEqual(messages.map(m=>m.type),['PLAY_AUDIO','PAUSE_AUDIO','STOP_AUDIO']);assert.equal(screen.currentTrackId,null);assert.match(notices.at(-1),/недоступен/);});
+test('empty active playlist stops the renderer',()=>{const {api,screen,messages}=setup();api.startPlaylist();screen.playlist=[];api.playNextTrack('controller');assert.deepEqual(messages.map(m=>m.type),['PLAY_AUDIO','STOP_AUDIO']);assert.equal(screen.playing,false);});

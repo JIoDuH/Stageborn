@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../src/storage/controller-sessions.js'),'utf8');
 
-function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0}={}) {
+function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0, language='ru'}={}) {
   const elements=new Map(), notices=[], closed=[], messages=[], released=[];
   let persisted=stored, opens=0;
   const controller={playlist:[],playing:true,paused:false};
@@ -13,8 +13,9 @@ function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0}={}) {
   const screens=new Map([['controller',controller],['old',old]]);
   const file={name:'track.wav'};
   const context=vm.createContext({
-    document:{querySelector(id){if(!elements.has(id))elements.set(id,{value:'',replaceChildren(){},add(){}});return elements.get(id);}},
-    Option:function(){}, localStorage:{getItem:()=>persisted,setItem(k,v){if(failWrite)throw Error('quota');persisted=v;}},
+    t:value=>require('../src/ui/theme.js').translate(value,language),
+    document:{querySelector(id){if(!elements.has(id))elements.set(id,{value:'',replaceChildren(...options){this.options=options;},add(option){this.options.push(option);}});return elements.get(id);}},
+    Option:function(text,value){this.text=text;this.value=value;}, localStorage:{getItem:()=>persisted,setItem(k,v){if(failWrite)throw Error('quota');persisted=v;}},
     say:m=>notices.push(m), libraryReady:true,pendingWrites:0,screens,files:[file],fileKeys:new Map([[file,'track']]),
     askDialog:async()=>confirm,window:{},URL,visualDefaults:{},nextTrackId:1,activeScreenId:'old',
     openScreen(saved){opens++;if(opens===failOpenAt)return null;const id='new'+opens;screens.set(id,{...saved,window:{close:()=>closed.push(id)}});return id;},
@@ -73,3 +74,7 @@ test('failed restore preserves reused network screen state',async()=>{
   assert.equal(h.closed.length,0);
   assert.match(h.notices.at(-1),/Восстановление отменено/);
 });
+
+test('restore counts missing originals and deleted controller tracks while preserving recoverable references',async()=>{const saved={...item,controller:{tracks:['track','deleted']}};const h=setup({stored:JSON.stringify([saved])});h.file.missing=true;await load(h);assert.equal(h.controller.playlist[0].file,h.file);assert.equal(h.screens.get('new1').tracks[0],h.file);assert.match(h.notices.at(-1),/отсутствует файлов: 3/);});
+
+test('session selector translates system placeholder but preserves saved session name',()=>{const saved={...item,name:'Гроза'};const h=setup({stored:JSON.stringify([saved]),language:'en'});const options=h.elements.get('#sessionSelect').options;assert.equal(options[0].text,'Select session');assert.equal(options[1].text,'Гроза');});

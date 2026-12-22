@@ -20,14 +20,14 @@
 
     playlistScreenName.textContent = screen
       ? getScreenName(musicId)
-      : 'Экран не выбран';
+      : t('Экран не выбран');
 
     if (!screen) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Сначала открой экран телевизора и выбери его.';
+      empty.textContent = t('Сначала открой экран телевизора и выбери его.');
       playlistElement.append(empty);
-      playlistState.textContent = 'Выберите экран, чтобы настроить его музыкальное сопровождение.';
+      playlistState.textContent = t('Выберите экран, чтобы настроить его музыкальное сопровождение.');
       updateButtons();
       return;
     }
@@ -35,7 +35,7 @@
     if (!playlist.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.';
+      empty.textContent = t('Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.');
       playlistElement.append(empty);
     }
 
@@ -58,9 +58,9 @@
       state.className = 'playlist-track-state';
 
       if (screen.currentTrackId === track.id && screen.playing) {
-        state.textContent = '♫ играет';
+        state.textContent = t('♫ играет');
       } else if (screen.currentTrackId === track.id && screen.paused) {
-        state.textContent = 'Ⅱ пауза';
+        state.textContent = t('Ⅱ пауза');
       }
 
       row.append(number, name, state);
@@ -86,17 +86,17 @@
     if (screen.playing) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? '♫ Сейчас играет: ' + current.name
-        : '♫ Музыка воспроизводится.';
+        ? t('♫ Сейчас играет: ') + current.name
+        : t('♫ Музыка воспроизводится.');
     } else if (screen.paused) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? 'Пауза: ' + current.name
-        : 'Воспроизведение приостановлено.';
+        ? t('Пауза: ') + current.name
+        : t('Воспроизведение приостановлено.');
     } else {
       playlistState.textContent = playlist.length
-        ? 'Готов к воспроизведению.'
-        : 'Плейлист пуст.';
+        ? t('Готов к воспроизведению.')
+        : t('Плейлист пуст.');
     }
 
     updateButtons();
@@ -110,7 +110,7 @@
 
     const chosen=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
-    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say('Добавлено: '+chosen.length);
+    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say(t('Добавлено: ')+chosen.length);
   }
 
   /* Старт / следующий трек */
@@ -128,6 +128,11 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
+      if(screen.playlistMode!=='single'&&screen.playlist.length&&screen.playlist.every(item=>item.file.missing)){
+        sendToScreen(screenId,{type:'STOP_AUDIO'});
+        say(t('Оригинальный файл недоступен: ')+screen.playlist[0].name);
+      }
+      else if(screen.playing&&!screen.playlist.length)sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
       renderPlaylist();
       return;
@@ -136,7 +141,7 @@
     if (track.file.missing) {
       sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
-      renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
+      renderPlaylist(); say(t('Оригинальный файл недоступен: ')+track.name); return;
     }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
     screen.currentTrackId = track.id;
@@ -167,7 +172,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say(t('Запущен плейлист: ') + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -190,6 +195,14 @@
     if (!screen) return;
 
     if (!screen.paused || !screen.currentTrackId) return;
+    const track=screen.playlist.find(item=>item.id===screen.currentTrackId);
+    if(!track||track.file.missing){
+      sendToScreen(musicId,{type:'STOP_AUDIO'});
+      resetPlaybackState(screen);
+      renderPlaylist();
+      if(track)say(t('Оригинальный файл недоступен: ')+track.name);
+      return;
+    }
 
     sendToScreen(musicId, { type: 'RESUME_AUDIO' });
 
@@ -210,7 +223,7 @@
     screen.shuffleBag = [];
 
     renderPlaylist();
-    say('Плейлист остановлен на ' + getScreenName(musicId) + '.');
+    say(t('Плейлист остановлен на ') + getScreenName(musicId) + '.');
   }
 
   function shufflePlaylist() {
@@ -258,7 +271,7 @@
     }
 
     renderPlaylist();
-    say('Удалено из плейлиста: ' + track.name);
+    say(t('Удалено из плейлиста: ') + track.name);
   }
 
   async function clearPlaylist() {

@@ -36,6 +36,9 @@ else {
    controller=new BrowserWindow({width:1440,height:900,minWidth:800,minHeight:600,frame:false,autoHideMenuBar:true,icon:path.join(root,'assets/branding/icon.png'),webPreferences:{...prefs,preload:path.join(root,"src/preload/preload.cjs")}});
    ipcMain.handle("stageborn-register-file",(event,file,type)=>{if(event.sender!==controller.webContents||event.senderFrame?.url!==controller.webContents.getURL())throw Error("Unauthorized");return require("../network/network.cjs").register(file,type);});
    const authorize=event=>{if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');};
+   const mediaWatcher=require('../media/media-watcher.cjs').createMediaWatcher({notify:state=>{if(!controller.isDestroyed())controller.webContents.send('stageborn-media-state',state);}});
+   controller.once('closed',()=>mediaWatcher.close());
+   ipcMain.handle('stageborn-watch-media',(event,files)=>{authorize(event);if(!Array.isArray(files)||files.some(f=>typeof f!=='string'||!path.isAbsolute(f)))throw Error('Invalid media paths');return mediaWatcher.sync(files);});
    ipcMain.handle('stageborn-app-version',event=>{authorize(event);return app.getVersion();});
    ipcMain.handle('stageborn-web-source',async(event,id,action,url,settings)=>{
      authorize(event);
