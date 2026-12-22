@@ -22,6 +22,7 @@
       }catch{return;}
     }else{file.size=state.size;file.lastModified=state.lastModified;return;}
     invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();
+    say(t(file.missing?'Оригинальный файл недоступен: ':'Оригинальный файл восстановлен: ')+file.name);
   }
   window.stagebornFiles?.onState?.(state=>{applyMediaState(state).catch(console.error);});
   function mediaRecord(file) {
