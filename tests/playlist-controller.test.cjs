@@ -117,3 +117,7 @@ test('English missing-file notice preserves original filename',()=>{
   api.playNextTrack('controller',screen.playlist[0]);
   assert.equal(notices.at(-1),'Original file unavailable: test.wav');
 });
+
+test('automatic sequence skips missing tracks without deleting them',()=>{const {api,screen,messages}=setup({missing:true});screen.playlist.push({id:2,name:'available.wav',file:{missing:false}});api.playNextTrack('controller');assert.equal(messages[0].trackId,2);assert.equal(screen.playlist.length,2);});
+test('shuffle skips unavailable queued tracks and allows recovered tracks next cycle',()=>{const {api,screen,messages}=setup({missing:true});screen.playlistMode='shuffle';screen.playlist.push({id:2,name:'available.wav',file:{}});screen.shuffleBag=[1,2];api.playNextTrack('controller');assert.equal(messages[0].trackId,2);screen.playlist[0].file.missing=false;api.playNextTrack('controller');assert.equal(messages[1].trackId,1);});
+test('automatic selection stops when all originals are missing',()=>{const {api,screen,messages,notices}=setup({missing:true});api.playNextTrack('controller');assert.equal(screen.playing,false);assert.deepEqual(messages.map(m=>m.type),['STOP_AUDIO']);assert.equal(notices.length,1);});
