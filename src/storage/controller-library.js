@@ -4,7 +4,7 @@
   let pendingWrites = 0;
   const fileKeys = new WeakMap();
   function syncMediaWatch(){
-    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{if(failed.length)console.warn('Media watch unavailable:',failed.length);}).catch(console.warn);
+    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{for(const path of failed)reportMediaBatch('watch',path);}).catch(console.warn);
   }
   const mediaStateVersions=new WeakMap();
   async function applyMediaState(state,report=reportMediaState){
@@ -21,7 +21,7 @@
         Object.assign(file,ref,{sourceId:ref.id,missing:false});
       }catch{return;}
     }else{file.size=state.size;file.lastModified=state.lastModified;return;}
-    report(file.missing?'missing':'restored',file.name);
+    report(file.missing?'missing':'restored',file.name,file.path);
   }
   function reportMediaState(kind,name){
     if(kind!=='watch'){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
@@ -30,9 +30,9 @@
   function createMediaStateReporter({delay=150,schedule=setTimeout}={}){
     let timer=null;
     const pending=new Map();
-    return (kind,name)=>{
+    return (kind,name,identity=name)=>{
       if(!pending.has(kind))pending.set(kind,new Set());
-      pending.get(kind).add(name);
+      pending.get(kind).add(identity);
       if(timer!==null)return;
       timer=schedule(()=>{
         timer=null;
