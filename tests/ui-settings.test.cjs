@@ -106,3 +106,11 @@ test('renderer status stays canonical and translates in both directions with opa
  ui.setLanguage('en');assert.equal(ui.status(raw),'Audio playback error: Гроза.wav');
  assert.equal(ui.status(undefined),'');
 });
+
+test('audio routing and autoplay status labels are translated without changing canonical values',()=>{
+ const {translateStatus}=require('../src/ui/theme.js');
+ for(const [raw,expected] of [["Web: звук вкладки","Web: tab audio"],["Аудиовыход применён","Audio output applied"],["Выбранное устройство недоступно. Используется выход по умолчанию.","Selected device unavailable. Using default output."],["API аудиоустройств недоступен","Audio device API unavailable"],["Web Audio не поддерживает выбор устройства в этом Chromium","Web Audio device selection is unsupported in this Chromium"],["Браузер заблокировал запуск музыки. Разреши автовоспроизведение звука для Stageborn. После этого нажми «Старт» ещё раз.","The browser blocked music playback. Allow autoplay for Stageborn, then press Start again."],["Не удалось продолжить музыку. Проверь разрешение на воспроизведение звука.","Could not resume music. Check audio playback permissions."]]){
+  assert.equal(translateStatus(raw,'en'),expected);
+  assert.equal(translateStatus(raw,'ru'),raw);
+ }
+});
