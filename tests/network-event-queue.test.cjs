@@ -51,5 +51,5 @@ test('live SSE events use the required blank-line frame delimiter',()=>{
   const p=peer(),writes=[];
   p.out={writable:true,writableLength:0,write:data=>{writes.push(data);return true;}};
   emit(p,'out',{type:'PLAY'});
-  assert.deepEqual(writes,['data: {"type":"PLAY"}\\n\\n']);
+  assert.deepEqual(writes,['data: {"type":"PLAY"}'+String.fromCharCode(10,10)]);
 });
