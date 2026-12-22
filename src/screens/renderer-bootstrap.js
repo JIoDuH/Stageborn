@@ -19,7 +19,8 @@ if (controllerWindow) {
 }
 
 
-let screenName = 'Экран ' + screenId.replace('screen-', '');
+if(params.has('lang'))window.stagebornUI.setLanguage(params.get('lang'));
+let screenName = window.stagebornUI.t('Экран ') + screenId.replace('screen-', '');
 
 document.title = 'Stageborn — ' + screenName;
 

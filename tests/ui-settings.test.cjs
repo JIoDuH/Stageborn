@@ -39,3 +39,15 @@ test('language switching updates labels without changing theme or user data',()=
   assert.equal(label.textContent,'Настройки');
   assert.equal(count,1);
 });
+
+test('display page can use language service without settings controls',()=>{
+ const {mount}=require('../src/ui/theme.js');
+ const label={dataset:{i18n:'Хроники приключений'}};
+ const document={documentElement:{dataset:{}},getElementById:()=>null,querySelectorAll:s=>s==='[data-i18n]'?[label]:[]};
+ const ui=mount(document,{getItem:()=>null,setItem(){}});
+ ui.setLanguage('en');
+ assert.equal(label.textContent,'Adventure chronicles');
+ assert.equal(document.documentElement.lang,'en');
+ ui.setLanguage('invalid');
+ assert.equal(label.textContent,'Хроники приключений');
+});

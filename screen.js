@@ -19,7 +19,8 @@ if (controllerWindow) {
 }
 
 
-let screenName = 'Экран ' + screenId.replace('screen-', '');
+if(params.has('lang'))window.stagebornUI.setLanguage(params.get('lang'));
+let screenName = window.stagebornUI.t('Экран ') + screenId.replace('screen-', '');
 
 document.title = 'Stageborn — ' + screenName;
 
@@ -874,7 +875,7 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent="Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…";return;}
+  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
 
   switch (data.type) {
