@@ -240,14 +240,30 @@ function routeOutput(){
  try{ensureMixer();}catch(e){outputStatus('Web Audio недоступен: '+e.message);return;}
  mixer.master.gain.cancelScheduledValues(mixer.ctx.currentTime);mixer.master.gain.setValueAtTime(0,mixer.ctx.currentTime);
  routing=routing.catch(()=>{}).then(async()=>{
- if(epoch!==routeEpoch)return;
- const output=outputSettings.output,sink=output==='default'||output==='cast'?'':output;
- try{
- if(typeof mixer.ctx.setSinkId==='function'){if(mixer.ctx.sinkId!==sink)await mixer.ctx.setSinkId(sink);}
- else if(sink)throw new Error('Web Audio не поддерживает выбор устройства в этом Chromium');
- if(epoch!==routeEpoch)return;
- routeOK=true;refreshGains();if(mixer.ctx.state!=='running')mixer.ctx.resume().catch(()=>{});outputStatus(output==='cast'?'Web: звук вкладки':'Аудиовыход применён');
- }catch(e){if(epoch===routeEpoch)outputStatus('Звук отключён: '+e.message);}
+  if(epoch!==routeEpoch)return;
+  const output=outputSettings.output,sink=output==='default'||output==='cast'?'':output;
+  const canSelect=typeof mixer.ctx.setSinkId==='function';
+  const activate=text=>{
+   routeOK=true;refreshGains();
+   if(mixer.ctx.state!=='running')mixer.ctx.resume().catch(()=>{});
+   outputStatus(text);
+  };
+  try{
+   if(canSelect){if(mixer.ctx.sinkId!==sink)await mixer.ctx.setSinkId(sink);}
+   else if(sink)throw new Error('Web Audio не поддерживает выбор устройства в этом Chromium');
+   if(epoch!==routeEpoch)return;
+   activate(output==='cast'?'Web: звук вкладки':'Аудиовыход применён');
+  }catch(error){
+   if(epoch!==routeEpoch)return;
+   if(!sink){outputStatus('Звук отключён: '+error.message);return;}
+   try{
+    if(canSelect&&mixer.ctx.sinkId!=='')await mixer.ctx.setSinkId('');
+    if(epoch!==routeEpoch)return;
+    activate('Выбранное устройство недоступно. Используется выход по умолчанию.');
+   }catch(fallbackError){
+    if(epoch===routeEpoch)outputStatus('Звук отключён: '+fallbackError.message);
+   }
+  }
  });
 }
 function updateAudioOutput(settings){
