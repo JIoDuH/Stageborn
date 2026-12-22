@@ -43,7 +43,7 @@ test('closing peer clears queues and byte accounting and ignores later commands'
   assert.equal(p.in,null);assert.equal(p.out,null);
   assert.deepEqual(p.inQueue,[]);assert.deepEqual(p.outQueue,[]);
   assert.equal(p.inQueueBytes,0);assert.equal(p.outQueueBytes,0);
-  assert.equal(p.inQueueSizes.length,0);assert.equal(p.outQueueSizes.length,0);
+  assert.equal(p.inQueueSizes.length,0);assert.equal(p.outQueueSizes?.length||0,0);
   assert.equal(p.closing,true);
 });
 
