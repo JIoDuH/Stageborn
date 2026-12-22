@@ -1384,6 +1384,19 @@
   let libraryReady = false;
   let pendingWrites = 0;
   const fileKeys = new WeakMap();
+  function syncMediaWatch(){
+    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{if(failed.length)console.warn('Media watch unavailable:',failed.length);}).catch(console.warn);
+  }
+  window.stagebornFiles?.onState?.(async state=>{
+    if(state.watchUnavailable){console.warn('Media watch unavailable');return;}
+    const file=files.find(file=>file.path===state.path);
+    if(!file)return;
+    if(state.missing){if(file.missing)return;file.missing=true;}
+    else if(file.missing){
+      try{const ref=await window.stagebornFiles.restore(state.path,file.type);if(!files.includes(file)||file.path!==state.path)return;Object.assign(file,ref,{sourceId:ref.id,missing:false});}catch{return;}
+    }else{file.size=state.size;file.lastModified=state.lastModified;return;}
+    invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();
+  });
   function mediaRecord(file) {
     if(file.path) return {name:file.name,mime:file.type,path:file.path,size:file.size,lastModified:file.lastModified,kind:mediaKind(file)};
     return { name: file.name, mime: file.type, lastModified: file.lastModified,
@@ -1451,6 +1464,7 @@
       files.forEach((file, i) => fileKeys.set(file, result.keys.result[i]));
       selected = -1;
       libraryReady = true;
+      syncMediaWatch();
       say('Восстановлено файлов: ' + files.length + ' (изображения: ' + files.filter(isImage).length + ', видео: ' + files.filter(isVideo).length + ', музыка: ' + files.filter(isAudio).length + ')');
     } catch (error) {
       console.error(error);
@@ -1465,6 +1479,7 @@
     try {
       const result = await libraryTransaction('readwrite', action);
       apply(result);
+      syncMediaWatch();
       render();
       say(message);
     } catch (error) {
@@ -1510,6 +1525,7 @@
       if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
       await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
       Object.assign(file, next);
+      syncMediaWatch();
       invalidateMediaCatalogIndex();
       try {
         for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
