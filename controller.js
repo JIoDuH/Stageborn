@@ -5,13 +5,14 @@
       if(typeof version==='string'&&version.trim())versionLabel.textContent='Stageborn '+version;
     }).catch(()=>{});
   }
+  const t=value=>window.stagebornUI.t(value);
   const stageDialog=document.querySelector('#stageDialog');
   let dialogQueue=Promise.resolve();
   function askDialog(message, initial=null, action='Подтвердить') {
     const task=()=>new Promise(resolve=>{
       const field=document.querySelector('#stageDialogInput');
-      document.querySelector('#stageDialogText').textContent=message;
-      document.querySelector('#stageDialogOK').textContent=action;
+      document.querySelector('#stageDialogText').textContent=t(message);
+      document.querySelector('#stageDialogOK').textContent=t(action);
       field.hidden=initial===null;field.value=initial??'';
       stageDialog.returnValue='cancel';
       stageDialog.addEventListener('close',()=>resolve(stageDialog.returnValue==='ok'?(initial===null?true:field.value):null),{once:true});
@@ -67,9 +68,10 @@
   const say = s => status.textContent = s;
 
   function getScreenName(screenId) {
+    if(screenId==='controller')return t('Пульт');
     const screen = screens.get(screenId);
     if (screen && screen.name) return screen.name;
-    return 'Экран ' + screenId.replace('screen-', '');
+    return t('Экран ') + screenId.replace('screen-', '');
   }
 
   /* Типы файлов */
@@ -1975,6 +1977,7 @@
   renderScreens();
   refreshAudioDevices();
   renderPlaylist();
+  window.stagebornUI.onLanguageChange(()=>{renderScreens();renderPlaylist();});
   restoreLibrary();
 
 })();
