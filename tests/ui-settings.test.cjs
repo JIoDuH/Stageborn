@@ -63,3 +63,12 @@ test('screen language changes preserve custom titles and reject invalid values',
  context.customScreenName=true;context.document.title='Stageborn — Гроза';context.setScreenLanguage('ru');assert.equal(context.document.title,'Stageborn — Гроза');
  context.setScreenLanguage('invalid');assert.equal(language,'ru');
 });
+
+test('static localization markers and Russian accessibility labels have English translations',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {translate}=require('../src/ui/theme.js');
+ for(const file of ['index.html','screen.html']){
+ const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+ for(const match of html.matchAll(/(?:data-i18n|title|aria-label|placeholder)="([^"]*[А-Яа-яЁё][^"]*)"/g))assert.notEqual(translate(match[1],'en'),match[1],file+': '+match[1]);
+ }
+});
