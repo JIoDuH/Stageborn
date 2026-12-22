@@ -29,8 +29,9 @@ async function tickAmbient(){
 }
 function playThunder(){if(!thunderAudio||atmosphereMode!=='storm'||!visualSettings.atmosphereSound)return;const audio=thunderAudio;audio.pause();audio.src=`assets/audio/thunder-${Math.floor(Math.random()*3)}.ogg`;startAtmosphereAudio(audio);}
 window.addEventListener('pointerdown',()=>{if(ambientAudio?.paused&&visualSettings.atmosphereSound)startAtmosphereAudio(ambientAudio);});
-let atmosphereWorker=null;
+let atmosphereWorker=null, atmosphereVisibility=null;
 function stopAtmosphere(){
+  if(atmosphereVisibility){document.removeEventListener('visibilitychange',atmosphereVisibility);atmosphereVisibility=null;}
   atmosphereWorker?.terminate();atmosphereWorker=null;clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
 function syncAtmosphere(){
   const mode=visualSettings.atmosphere;
@@ -186,7 +187,15 @@ function syncAtmosphere(){
       if(bolt){const age=now-bolt.start;const pulse=(offset,width)=>age>=offset?Math.exp(-(age-offset)/width):0;const strength=Math.min(1,pulse(0,48)+.65*pulse(bolt.second,85)+.4*pulse(bolt.third,65))*bolt.power*intensity; if(age>1000)bolt=null;else if(strength>.005){ctx.save();ctx.globalAlpha=strength;const g=ctx.createRadialGradient(bolt.x,bolt.y,0,bolt.x,bolt.y,W*.95);g.addColorStop(0,'rgba(250,252,255,.98)');g.addColorStop(.25,'rgba(200,220,255,.75)');g.addColorStop(.65,'rgba(130,160,210,.25)');g.addColorStop(1,'rgba(90,120,180,.03)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();}}
 
     }
-    ctx.globalAlpha=1;atmosphereRAF=requestAnimationFrame(draw);
+    ctx.globalAlpha=1;
+    if(!document.hidden)atmosphereRAF=requestAnimationFrame(draw);
   }
-  atmosphereRAF=requestAnimationFrame(draw);
+  atmosphereVisibility=()=>{
+    if(atmosphereCanvas!==c)return;
+    if(document.hidden){cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;return;}
+    lastAtmosphere=0;
+    if(!atmosphereRAF)atmosphereRAF=requestAnimationFrame(draw);
+  };
+  document.addEventListener('visibilitychange',atmosphereVisibility);
+  if(!document.hidden)atmosphereRAF=requestAnimationFrame(draw);
 }
