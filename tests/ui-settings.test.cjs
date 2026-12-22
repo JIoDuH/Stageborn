@@ -76,3 +76,21 @@ test('static localization markers and Russian accessibility labels have English 
 });
 
 test('explicit Russian preference survives restart',()=>{assert.equal(readSettings({getItem:key=>key==='stageborn-ui-language'?'ru':null}).language,'ru');});
+
+test('all marked static labels and accessible attributes round-trip in both languages',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {mount,translate}=require('../src/ui/theme.js');
+ for(const file of ['index.html','screen.html']){
+  const html=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  const nodes=[...html.matchAll(/data-i18n="([^"]+)"/g)].map(m=>({dataset:{i18n:m[1]},textContent:m[1]}));
+  const attrs=[...html.matchAll(/(title|aria-label|placeholder)="([^"]*[А-Яа-яЁё][^"]*)"/g)].map(m=>{const values={[m[1]]:m[2]};return {key:m[1],original:m[2],getAttribute:k=>values[k],setAttribute:(k,v)=>values[k]=v};});
+  const doc={documentElement:{dataset:{}},getElementById:()=>null,querySelectorAll:s=>s==='[data-i18n]'?nodes:attrs};
+  const ui=mount(doc,{getItem:()=>null,setItem(){}});
+  for(const lang of ['en','ru','en']){
+   ui.setLanguage(lang);
+   for(const node of nodes)assert.equal(node.textContent,translate(node.dataset.i18n,lang));
+   for(const node of attrs)assert.equal(node.getAttribute(node.key),translate(node.original,lang));
+   if(lang==='en')for(const node of nodes)assert.doesNotMatch(node.textContent,/[А-Яа-яЁё]/);
+  }
+ }
+});
