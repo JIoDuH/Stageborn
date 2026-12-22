@@ -1,13 +1,13 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {readSettings,translate,normalizeTheme,normalizeLanguage}=require('../src/ui/theme.js');
-test('legacy theme preference is preserved and Russian remains default',()=>{
-  assert.deepEqual(readSettings({getItem:key=>key==='stageborn-ui-theme'?'relic':null}),{theme:'relic',language:'ru'});
+test('legacy theme preference is preserved and English is the default',()=>{
+  assert.deepEqual(readSettings({getItem:key=>key==='stageborn-ui-theme'?'relic':null}),{theme:'relic',language:'en'});
 });
 test('invalid or inaccessible preferences use safe defaults',()=>{
-  assert.deepEqual(readSettings({getItem(){throw Error('denied');}}),{theme:'classic',language:'ru'});
+  assert.deepEqual(readSettings({getItem(){throw Error('denied');}}),{theme:'classic',language:'en'});
   assert.equal(normalizeTheme('unknown'),'classic');
-  assert.equal(normalizeLanguage('unknown'),'ru');
+  assert.equal(normalizeLanguage('unknown'),'en');
 });
 test('translations are reversible and unknown strings remain unchanged',()=>{
   assert.equal(translate('Настройки','en'),'Settings');
@@ -48,8 +48,10 @@ test('display page can use language service without settings controls',()=>{
  ui.setLanguage('en');
  assert.equal(label.textContent,'Adventure chronicles');
  assert.equal(document.documentElement.lang,'en');
- ui.setLanguage('invalid');
+ ui.setLanguage('ru');
  assert.equal(label.textContent,'Хроники приключений');
+ ui.setLanguage('invalid');
+ assert.equal(label.textContent,'Adventure chronicles');
 });
 
 test('screen language changes preserve custom titles and reject invalid values',()=>{
@@ -72,3 +74,5 @@ test('static localization markers and Russian accessibility labels have English 
  for(const match of html.matchAll(/(?:data-i18n|title|aria-label|placeholder)="([^"]*[А-Яа-яЁё][^"]*)"/g))assert.notEqual(translate(match[1],'en'),match[1],file+': '+match[1]);
  }
 });
+
+test('explicit Russian preference survives restart',()=>{assert.equal(readSettings({getItem:key=>key==='stageborn-ui-language'?'ru':null}).language,'ru');});
