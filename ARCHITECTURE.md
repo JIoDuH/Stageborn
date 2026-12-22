@@ -1,7 +1,29 @@
 # Stageborn — Modular Architecture
 
-The Electron entry point is `src/main/main.cjs`; the sandboxed preload is `src/preload/preload.cjs`. The loopback server serves the controller and local screens on port 8765. The LAN server on port 8766 serves remote screens, SSE events and token-scoped media. The public URL paths are unchanged. Only explicitly allowed browser resources are served; main/preload source is not exposed by the HTTP allowlists.
+## Runtime
 
-`src/network` contains HTTP routing, JSON commands, SSE, interface discovery and the browser client. `src/media` contains file import and HTTP range streaming. `src/audio`, `src/screens`, `src/atmosphere`, `src/storage`, `src/core`, `src/ui` contain ordered renderer source sections. The renderer manifest defines concatenation order. These sections retain the original lexical scope and initialization order; they are not independent ES modules yet. Edit source sections, not generated root JS/CSS. Run `npm run build:renderers` to regenerate; prestart and predist also regenerate. CSS is served at the root to preserve asset URL resolution.
+The Electron entry point is `src/main/main.cjs`; the sandboxed preload is `src/preload/preload.cjs`. The loopback server serves the controller and local screens on port 8765. The LAN server on port 8766 serves remote screens, SSE events and token-scoped media. Public URL paths are unchanged. Only explicitly allowed browser resources are served; main/preload source is not exposed by the HTTP allowlists.
 
-Storage keys, IndexedDB schema, Electron application ID, IPC channels, screen tokens and media references are retained. No new dependencies or migration. Environment is a release vision, not implemented here. Future work: explicit renderer state interfaces, isolated modules, event/command contracts and broader regression coverage.
+`src/network` contains HTTP routing, JSON commands, SSE, interface discovery and the browser client. `src/media` contains file import and HTTP range streaming. `src/audio`, `src/screens`, `src/atmosphere`, `src/storage`, `src/core`, and `src/ui` contain ordered renderer source sections.
+
+## Renderer build
+
+The renderer manifest defines concatenation order. Source sections retain the original lexical scope and initialization order; they are not independent ES modules yet. Edit source sections, not generated root JS/CSS. Run `npm run build:renderers` to regenerate; prestart and predist also regenerate. CSS is served at the root to preserve asset URL resolution.
+
+## Performance and resource lifecycle
+
+- The media catalog builds sorted audio, image and video indexes once per library/metadata revision. Unrelated renders reuse the index; catalog writes and in-place file recovery invalidate it.
+- Library restoration uses bounded concurrency. Image thumbnails are loaded through an intersection observer and a single queue; detached thumbnail targets are skipped, and generated thumbnails use Cache Storage.
+- Collection lookup and drag selection use indexed/set-based paths to avoid repeatedly scanning the full library.
+- Fog rendering uses a worker where supported, with a main-thread fallback. Transition cloud particles are allocated only for mist transitions; an unavailable 2D context commits the media change without leaving a broken overlay.
+- Remote-screen heartbeat requests are single-flight. SSE writes check stream state, bound queued messages and destroy persistently backpressured connections.
+- Audio output changes are serialized and guarded by a request epoch. If a selected output disappears or cannot be selected, playback falls back to the system output while retaining the preferred device for a later retry.
+- Electron performance diagnostics are opt-in through environment flags; normal startup does not enable verbose diagnostics.
+
+## Compatibility and verification
+
+Storage keys, IndexedDB schema, Electron application ID, IPC channels, screen tokens and media references are retained. This branch adds no runtime dependencies or storage migration.
+
+Run `npm test` for the automated regression suite. CI verifies renderer generation, checks that generated bundles are synchronized, and runs the suite on Windows, Debian 12 and Debian 13. Coverage includes network races and cleanup, media recovery and indexing, bounded restoration, thumbnail cancellation, audio routing, soundboard rendering, atmosphere workers, collision-grid behavior and transition fallbacks.
+
+Future architectural work should introduce explicit renderer state interfaces, isolated modules and documented event/command contracts without changing established public paths or storage formats.
