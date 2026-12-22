@@ -9,6 +9,7 @@ function setup({ready=true,busy=0}={}) {
   let resolve,reject;
   const transaction=new Promise((yes,no)=>{resolve=yes;reject=no;});
   const ctx=vm.createContext({
+    t:value=>require('../src/ui/theme.js').translate(value,'ru'),
     syncMediaWatch(){},
     libraryReady:ready,pendingWrites:busy,
     say:m=>calls.push(m),render:()=>calls.push('render'),
