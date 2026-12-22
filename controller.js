@@ -1010,34 +1010,35 @@
   function metaFor(f){return catalog.meta[keyFor(f)]||{folders:[],tags:[],favorite:false};}
   function saveCatalog(){try{localStorage.setItem(collectionStorage,JSON.stringify(catalog));return true;}catch(e){say('Не удалось сохранить коллекции: '+e.message);return false;}}
   function createFolderPathResolver(folders) {
-  const byId = new Map(folders.map(folder => [folder.id, folder]));
-  const cache = new Map();
+    const byId = new Map(folders.map(folder => [folder.id, folder]));
+    const cache = new Map();
 
-  return function folderPath(id) {
-    if (cache.has(id)) return cache.get(id);
+    return function folderPath(id) {
+      if (cache.has(id)) return cache.get(id);
 
-    const names = [];
-    const seen = new Set();
-    let current = id;
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      const folder = byId.get(current);
-      if (!folder) break;
-      names.unshift(folder.name);
-      current = folder.parent;
-    }
+      const names = [];
+      const seen = new Set();
+      let current = id;
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        const folder = byId.get(current);
+        if (!folder) break;
+        names.unshift(folder.name);
+        current = folder.parent;
+      }
 
-    const result = names.join(' / ');
-    cache.set(id, result);
-    return result;
-  };
-}
+      const result = names.join(' / ');
+      cache.set(id, result);
+      return result;
+    };
+  }
 
-function selectFilesByKeys(files, keys, keyFor) {
-  const selectedKeys = new Set(keys);
-  return files.filter(file => selectedKeys.has(keyFor(file)));
-}
-  function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
+  function selectFilesByKeys(files, keys, keyFor) {
+    const selectedKeys = new Set(keys);
+    return files.filter(file => selectedKeys.has(keyFor(file)));
+  }
+
+function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
   function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
   const naturalOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
