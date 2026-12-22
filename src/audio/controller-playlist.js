@@ -110,7 +110,7 @@
 
     const chosen=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
-    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say('Добавлено: '+chosen.length);
+    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say(t('Добавлено: ')+chosen.length);
   }
 
   /* Старт / следующий трек */
@@ -136,7 +136,7 @@
     if (track.file.missing) {
       sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
-      renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
+      renderPlaylist(); say(t('Оригинальный файл недоступен: ')+track.name); return;
     }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
     screen.currentTrackId = track.id;
@@ -167,7 +167,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say(t('Запущен плейлист: ') + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -210,7 +210,7 @@
     screen.shuffleBag = [];
 
     renderPlaylist();
-    say('Плейлист остановлен на ' + getScreenName(musicId) + '.');
+    say(t('Плейлист остановлен на ') + getScreenName(musicId) + '.');
   }
 
   function shufflePlaylist() {
@@ -258,7 +258,7 @@
     }
 
     renderPlaylist();
-    say('Удалено из плейлиста: ' + track.name);
+    say(t('Удалено из плейлиста: ') + track.name);
   }
 
   async function clearPlaylist() {

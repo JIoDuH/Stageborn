@@ -65,7 +65,7 @@
 
   let thumbnailURLs = [];
 
-  const say = s => status.textContent = s;
+  const say = s => status.textContent = t(s);
 
   function getScreenName(screenId) {
     if(screenId==='controller')return t('Пульт');
@@ -783,7 +783,7 @@
 
     const chosen=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
-    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say('Добавлено: '+chosen.length);
+    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say(t('Добавлено: ')+chosen.length);
   }
 
   /* Старт / следующий трек */
@@ -809,7 +809,7 @@
     if (track.file.missing) {
       sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
-      renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
+      renderPlaylist(); say(t('Оригинальный файл недоступен: ')+track.name); return;
     }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
     screen.currentTrackId = track.id;
@@ -840,7 +840,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say(t('Запущен плейлист: ') + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -883,7 +883,7 @@
     screen.shuffleBag = [];
 
     renderPlaylist();
-    say('Плейлист остановлен на ' + getScreenName(musicId) + '.');
+    say(t('Плейлист остановлен на ') + getScreenName(musicId) + '.');
   }
 
   function shufflePlaylist() {
@@ -931,7 +931,7 @@
     }
 
     renderPlaylist();
-    say('Удалено из плейлиста: ' + track.name);
+    say(t('Удалено из плейлиста: ') + track.name);
   }
 
   async function clearPlaylist() {
@@ -1060,10 +1060,10 @@
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
     const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h))));
     const actualCols=Math.max(cols,Math.ceil(shown.length/maxRows));list.style.gridTemplateColumns=`repeat(${actualCols},minmax(0,1fr))`;list.style.gridTemplateRows=`repeat(${Math.max(1,Math.ceil(shown.length/actualCols))},minmax(0,1fr))`;
-    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+' · ПКМ: настройки';b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
+    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
     document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
   }
-  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML='<form method="dialog"><h2>Настройка звука</h2><label>Название<input name="name" required></label><label>Аудиофайл<input name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>Пиктограмма<select name="icon"></select></label><label>Громкость, %<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> Зацикливание</label><div class="effectTools"><button value="save">Сохранить</button><button value="cancel" formnovalidate>Отмена</button><button value="delete" formnovalidate>Удалить</button></div></form>';document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||'Выберите отдельный звуковой файл';fields.file.required=!item;fields.file.onchange=()=>{if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
+  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<input name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>${t('Пиктограмма')}<select name="icon"></select></label><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||t('Выберите отдельный звуковой файл');fields.file.required=!item;fields.file.onchange=()=>{if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};

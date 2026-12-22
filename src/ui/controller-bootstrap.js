@@ -65,7 +65,7 @@
 
   let thumbnailURLs = [];
 
-  const say = s => status.textContent = s;
+  const say = s => status.textContent = t(s);
 
   function getScreenName(screenId) {
     if(screenId==='controller')return t('Пульт');
