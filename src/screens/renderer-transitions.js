@@ -70,6 +70,17 @@ function transitionPlaceholder(){
   if(!currentMedia&&!initialVisual){commit();return;}
   animateVisual(mode,token,hint,commit);
 }
+/* Mist is the only transition that needs animated cloud particles. */
+function createTransitionClouds(mode, random = Math.random) {
+  if (mode === 'shadow' || mode === 'radiance' || mode === 'sunblind') return [];
+  return Array.from({length:32},()=>({
+    x:random()*600-60,
+    y:random()*350-40,
+    r:65+random()*100,
+    v:10+random()*40
+  }));
+}
+
 function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,seconds=visualSettings.duration){
   const duration=Math.max(500,Number(seconds)*1000||3000);
   const start=performance.now();let swapped=false;
@@ -89,7 +100,13 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
   const layer=document.createElement('canvas');transitionLayer=layer;
   layer.width=480;layer.height=270;layer.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:8;pointer-events:none';stage.append(layer);
   const ctx=layer.getContext('2d');
-  const clouds=Array.from({length:32},()=>({x:Math.random()*600-60,y:Math.random()*350-40,r:65+Math.random()*100,v:10+Math.random()*40}));
+  if(!ctx){
+    layer.remove();
+    if(transitionLayer===layer)transitionLayer=null;
+    commit();
+    return;
+  }
+  const clouds=createTransitionClouds(mode);
   function fill(color,alpha){ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.fillRect(0,0,480,270);ctx.globalAlpha=1;}
   const sunPeak=.5;
   function tick(now){
