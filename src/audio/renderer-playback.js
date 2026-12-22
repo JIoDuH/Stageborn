@@ -26,6 +26,7 @@ function revokeCurrentURL() {
 
 function stopAudio(sendStatus = true, notifyController = true) {
   const stoppedName = currentAudioName;
+  const hadAudio = !!currentAudio;
 
   if (currentAudio) {
     currentAudio.pause();
@@ -50,8 +51,8 @@ function stopAudio(sendStatus = true, notifyController = true) {
     });
   }
 
-  if (sendStatus && stoppedName) {
-    report('Музыка остановлена: ' + stoppedName);
+  if (sendStatus && hadAudio) {
+    report(stoppedName ? 'Музыка остановлена: ' + stoppedName : 'Музыка остановлена.');
   }
 }
 
@@ -147,7 +148,7 @@ function playAudio(file, name, trackId) {
   stopAudio(false, false);
 
   currentAudioURL = mediaURL(file);
-  currentAudioName = name || 'Без названия';
+  currentAudioName = name || '';
   currentAudioTrackId = trackId ?? null;
 
   const audio = new Audio(currentAudioURL);
@@ -163,7 +164,7 @@ function playAudio(file, name, trackId) {
 
     reportAudio('AUDIO_PLAYING');
 
-    report('♫ Музыка играет: ' + currentAudioName);
+    report(currentAudioName ? '♫ Музыка играет: ' + currentAudioName : '♫ Музыка играет.');
   });
 
   audio.addEventListener('pause', () => {
@@ -187,7 +188,7 @@ function playAudio(file, name, trackId) {
       trackId: finishedTrackId
     });
 
-    report('Композиция завершена: ' + finishedName);
+    report(finishedName ? 'Композиция завершена: ' + finishedName : 'Композиция завершена.');
   });
 
   audio.addEventListener('error', () => {
@@ -202,7 +203,7 @@ function playAudio(file, name, trackId) {
       type: 'AUDIO_ERROR',
       screenId,
       trackId: failedTrackId,
-      text: 'Ошибка воспроизведения аудио: ' + failedName
+      text: failedName ? 'Ошибка воспроизведения аудио: ' + failedName : 'Ошибка воспроизведения аудио.'
     });
   });
 
