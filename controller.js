@@ -158,22 +158,23 @@
   /* Отправка команды экрану */
 
   function sendRemoteCommand(remote, message) {
+    if (remote.closed) return;
     const network = window.stagebornNetwork;
     const direct = !(message.file instanceof Blob) &&
       ['SET_VISUAL', 'SET_FRAME', 'SET_AUDIO_OUTPUT'].includes(message.type);
 
     if (direct) {
       network.request(network.endpoint('/network/send', remote.token), message)
-        .catch(error => say(error.message));
+        .catch(error => { if (!remote.closed) say(error.message); });
       return;
     }
 
-    remote.queue = remote.queue.catch(() => {}).then(async () =>
-      network.request(
-        network.endpoint('/network/send', remote.token),
-        await network.encode(message, remote.token)
-      )
-    ).catch(error => say(error.message));
+    remote.queue = remote.queue.catch(() => {}).then(async () => {
+      if (remote.closed) return;
+      const encoded = await network.encode(message, remote.token);
+      if (remote.closed) return;
+      return network.request(network.endpoint('/network/send', remote.token), encoded);
+    }).catch(error => { if (!remote.closed) say(error.message); });
   }
 
   function sendToScreen(screenId, message) {
@@ -202,6 +203,7 @@
   /* Нормализуем синхронное и асинхронное закрытие окна. */
 
   function closeScreenWindow(screen) {
+    if (screen?.remote) screen.remote.closed = true;
     try {
       return Promise.resolve(screen?.window?.close?.());
     } catch (error) {
@@ -1657,7 +1659,7 @@
     const n=window.stagebornNetwork,id='screen-'+nextScreenNumber++;
     const info=await n.request('/network/create',{id,token:saved?.token});
     n.invalidate(info.token);
-    const remote={token:info.token,queue:Promise.resolve()};
+    const remote={token:info.token,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
     screens.set(id,{window:win,remote,ready:false,name:saved?.name||'Сетевой экран '+id.replace('screen-',''),frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
@@ -1729,7 +1731,13 @@
       const tracks=saved.tracks.map(k=>lookup.get(k)).filter(f=>{if(!f)missing++;return !!f;});
       let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
       if(!id) {
-        for(const sid of opened){if(old.some(([oid])=>oid===sid))continue;screens.get(sid).window.close();screens.delete(sid);}
+        for(const sid of opened){
+          if(old.some(([oid])=>oid===sid))continue;
+          const screen=screens.get(sid);if(!screen)continue;
+          closeScreenWindow(screen).catch(error=>say('Не удалось закрыть временный экран: '+error.message));
+          releaseScreenState(sid);
+          screens.delete(sid);
+        }
         activeScreenId=old[0]?.[0]||'controller'; renderScreens();renderPlaylist();
         return say('Восстановление отменено: разреши всплывающие окна и повтори.');
       }
@@ -1751,7 +1759,12 @@
       Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
       sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});handleMessage({type:'READY',screenId:id});
     }
-    for(const [id,screen] of old){if(opened.includes(id))continue;screen.window?.close();screens.delete(id);}
+    for(const [id,screen] of old){
+      if(opened.includes(id))continue;
+      closeScreenWindow(screen).catch(error=>say('Не удалось завершить старый экран: '+error.message));
+      releaseScreenState(id);
+      screens.delete(id);
+    }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=(item.controller?.tracks||[]).map(k=>lookup.get(k)).filter(Boolean).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
     activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
     render();renderScreens();renderPlaylist();
