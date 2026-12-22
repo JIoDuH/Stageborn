@@ -5,13 +5,14 @@
       if(typeof version==='string'&&version.trim())versionLabel.textContent='Stageborn '+version;
     }).catch(()=>{});
   }
+  const t=value=>window.stagebornUI.t(value);
   const stageDialog=document.querySelector('#stageDialog');
   let dialogQueue=Promise.resolve();
   function askDialog(message, initial=null, action='Подтвердить') {
     const task=()=>new Promise(resolve=>{
       const field=document.querySelector('#stageDialogInput');
-      document.querySelector('#stageDialogText').textContent=message;
-      document.querySelector('#stageDialogOK').textContent=action;
+      document.querySelector('#stageDialogText').textContent=t(message);
+      document.querySelector('#stageDialogOK').textContent=t(action);
       field.hidden=initial===null;field.value=initial??'';
       stageDialog.returnValue='cancel';
       stageDialog.addEventListener('close',()=>resolve(stageDialog.returnValue==='ok'?(initial===null?true:field.value):null),{once:true});
@@ -64,12 +65,14 @@
 
   let thumbnailURLs = [];
 
-  const say = s => status.textContent = s;
+  const say = s => status.textContent = window.stagebornUI.status(s);
+  window.stagebornUI.onLanguageChange(()=>{status.textContent='';});
 
   function getScreenName(screenId) {
+    if(screenId==='controller')return t('Пульт');
     const screen = screens.get(screenId);
     if (screen && screen.name) return screen.name;
-    return 'Экран ' + screenId.replace('screen-', '');
+    return t(screen?.remote?'Сетевой экран ':'Экран ') + screenId.replace('screen-', '');
   }
 
   /* Типы файлов */
@@ -119,7 +122,7 @@
   }
 
   function makeShuffleBag(screen) {
-    const ids = screen.playlist.map(track => track.id);
+    const ids = screen.playlist.filter(track=>!track.file?.missing).map(track => track.id);
     screen.shuffleBag = shuffleArray(ids);
 
     if (
@@ -135,7 +138,11 @@
     if (!screen.playlist.length) return null;
     if (screen.playlistMode === 'sequence') {
       const i=screen.playlist.findIndex(t=>t.id===screen.currentTrackId);
-      return screen.playlist[(i+1)%screen.playlist.length];
+      for(let offset=1;offset<=screen.playlist.length;offset++){
+        const track=screen.playlist[(i+offset)%screen.playlist.length];
+        if(!track.file?.missing)return track;
+      }
+      return null;
     }
     if (screen.playlistMode === 'single') return null;
 
@@ -143,7 +150,7 @@
       while (screen.shuffleBag.length) {
         const id = screen.shuffleBag.shift();
         const track = screen.playlist.find(item => item.id === id);
-        if (track) return track;
+        if (track&&!track.file?.missing) return track;
       }
       return null;
     };
@@ -242,7 +249,7 @@
     const playlist = screen ? screen.playlist : [];
     const hasPlaylist = playlist.length > 0;
 
-    playButton.textContent=sendLabel();
+    playButton.textContent=t(sendLabel());
     playButton.disabled =
       chosen.length!==1 || !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
@@ -259,7 +266,7 @@
 
     pausePlaylistButton.disabled =
       !connected || !screen || (!screen.playing && !screen.paused);
-    pausePlaylistButton.textContent=screen?.paused ? "▶ Продолжить" : "Ⅱ Пауза";
+    pausePlaylistButton.textContent=screen?.paused ? t('▶ Продолжить') : t('Ⅱ Пауза');
 
     stopPlaylistButton.disabled =
       !connected || !screen || (!screen.playing && !screen.currentTrackId);
@@ -276,11 +283,11 @@
       !playlist[selectedPlaylistIndex];
 
     clearPlaylistButton.disabled = !connected || !hasPlaylist;
-    document.querySelector('#selectionCount').textContent='Выбрано: '+chosen.length;
-    document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||'Музыка не играет');
+    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+chosen.length;
+    document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||t('Музыка не играет'));
     for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).disabled=document.getElementById(b).disabled;
     document.querySelector('#miniPlay').disabled=screen?.playing||screen?.paused?pausePlaylistButton.disabled:startPlaylistButton.disabled;
-    const mp=document.querySelector('#miniPlay');mp.innerHTML=screen?.playing?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg>';mp.title=screen?.playing?'Пауза':screen?.paused?'Продолжить':'Воспроизведение';mp.setAttribute('aria-label',mp.title);for(const mode of ['sequence','shuffle','single']){const b=document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1));b.disabled=!connected;b.setAttribute('aria-pressed',String(screen?.playlistMode===mode));}syncMiniVolume();
+    const mp=document.querySelector('#miniPlay');mp.innerHTML=screen?.playing?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l12 7-12 7z"/></svg>';mp.title=t(screen?.playing?'Пауза':screen?.paused?'Продолжить':'Воспроизведение');mp.setAttribute('aria-label',mp.title);for(const mode of ['sequence','shuffle','single']){const b=document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1));b.disabled=!connected;b.setAttribute('aria-pressed',String(screen?.playlistMode===mode));}syncMiniVolume();
     document.querySelector('#addEffect').disabled=!visual?.ready;document.querySelector('#quickAdd').disabled=addToPlaylistButton.disabled;document.querySelector('#playlistCount').textContent=playlist.length;updateMusicTime();
     document.querySelector('#stopEffects').disabled=!visual?.ready;
   }
@@ -325,14 +332,14 @@
   navigator.mediaDevices?.addEventListener('devicechange', refreshAudioDevices);
   function renderAudioPanel(id, screen) {
     const settings=audioSettings(id,screen), panel=document.createElement('div'); panel.className='audioPanel';
-    const label=document.createElement('label'); label.textContent='Аудиовыход';
-    const select=document.createElement('select'); select.setAttribute('aria-label','Аудиовыход '+getScreenName(id));
-    const options=[['default','По умолчанию'],...(id==='controller'?[]:[['cast','Web — звук вкладки']]),...audioDevices.map((d,i)=>[d.deviceId,d.label||'Аудиовыход '+(i+1)])];
-    if(!options.some(o=>o[0]===settings.output)) options.push([settings.output,'Сохранённое устройство (недоступно)']);
+    const label=document.createElement('label'); label.textContent=t('Аудиовыход');
+    const select=document.createElement('select'); select.setAttribute('aria-label',t('Аудиовыход ')+getScreenName(id));
+    const options=[['default',t('По умолчанию')],...(id==='controller'?[]:[['cast',t('Web — звук вкладки')]]),...audioDevices.map((d,i)=>[d.deviceId,d.label||t('Аудиовыход ')+(i+1)])];
+    if(!options.some(o=>o[0]===settings.output)) options.push([settings.output,t('Сохранённое устройство (недоступно)')]);
     for(const [value,text] of options) select.add(new Option(text,value));
     select.value=settings.output; select.onchange=()=>{settings.output=select.value;sendAudioSettings(id,screen);};
-    const refresh=document.createElement('button'); refresh.type='button';refresh.textContent='↻';refresh.title='Обновить список аудиоустройств';refresh.setAttribute('aria-label',refresh.title);refresh.onclick=refreshAudioDevices;
-    const permit=document.createElement('button');permit.type='button';permit.textContent='Разрешить аудиовыход';
+    const refresh=document.createElement('button'); refresh.type='button';refresh.textContent='↻';refresh.title=t('Обновить список аудиоустройств');refresh.setAttribute('aria-label',refresh.title);refresh.onclick=refreshAudioDevices;
+    const permit=document.createElement('button');permit.type='button';permit.textContent=t('Разрешить аудиовыход');
     permit.hidden=typeof navigator.mediaDevices?.selectAudioOutput!=='function';
     permit.onclick=async()=>{
       try {
@@ -347,19 +354,19 @@
         status.hidden = false;
       }
     };
-    const volume=document.createElement('label');volume.textContent='Общая громкость';
-    const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=settings.volume;range.setAttribute('aria-label','Громкость '+getScreenName(id));
+    const volume=document.createElement('label');volume.textContent=t('Общая громкость');
+    const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=settings.volume;range.setAttribute('aria-label',t('Громкость ')+getScreenName(id));
     const value=document.createElement('span');value.textContent=range.value+'%';range.oninput=()=>{settings.volume=Number(range.value);value.textContent=range.value+'%';sendAudioSettings(id,screen);};volume.append(range,value);
-    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);};mute.append(check,'Без звука');
-    const status=document.createElement('small');status.dataset.audioStatus=id;status.textContent=audioDeviceError||screen.audioStatus||'';status.hidden=!status.textContent||status.textContent==='Микшер активен';
+    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);};mute.append(check,t('Без звука'));
+    const status=document.createElement('small');status.dataset.audioStatus=id;const raw=audioDeviceError||screen.audioStatus||'';status.textContent=window.stagebornUI.status(raw);status.hidden=!raw||raw==='Микшер активен';
     const tools=document.createElement("div");tools.className="audioTools";tools.append(permit);tools.hidden=permit.hidden;
     const outputRow=document.createElement('div');outputRow.className='audioOutputRow';outputRow.append(select,refresh);
     panel.append(label,outputRow,volume,mute,tools,status);
     for(const [key,name] of [['music','Музыка'],['atmosphere','Атмосфера'],['effects','Звуки'],['video','Видео']]){
       if(id==='controller'&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
-      const row=document.createElement('label'), title=document.createElement('strong');title.textContent=name;
-      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label','Без звука: '+name);mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);};row.append(title,mute,'Без звука');
-      const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',name);value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);
+      const row=document.createElement('label'), title=document.createElement('strong');title.textContent=t(name);
+      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);};row.append(title,mute,t('Без звука'));
+      const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',t(name));slider.dataset.audioChannel=key;value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);
     }return panel;
   }
   const visualDefaults = {transition:'fade', duration:3, brightness:100, contrast:100, saturation:100, atmosphere:'none', atmosphereIntensity:50, atmosphereSpeed:100, atmosphereSound:false, atmosphereVolume:40};
@@ -370,33 +377,33 @@
   }
   function visualPanel(id,screen,editing=false) {
     const panel=document.createElement('details');
-    const summary=document.createElement('summary'); summary.textContent='Изображение и переходы'; panel.append(summary);panel.open=!!screen.visualExpanded;panel.addEventListener('toggle',()=>{screen.visualExpanded=panel.open;});
+    const summary=document.createElement('summary'); summary.textContent=t('Изображение и переходы'); panel.append(summary);panel.open=!!screen.visualExpanded;panel.addEventListener('toggle',()=>{screen.visualExpanded=panel.open;});
     const settings=screen.visualSettings={...visualDefaults,...screen.visualSettings};
     for(const key of ['brightness','contrast','saturation']) settings[key]=Math.max(0,Math.min(150,Math.round((Number(settings[key])||0)/25)*25));
-    const field=(label,key,control)=>{const row=document.createElement('label');row.className='frameField';row.append(label,control);panel.append(row);control.value=settings[key];control.addEventListener('input',()=>{settings[key]=control.type==='range'?Number(control.value):control.value;if(!editing)visualSettings(id,screen);});};
+    const field=(label,key,control)=>{const row=document.createElement('label');row.className='frameField';row.append(typeof label==='string'?t(label):label,control);panel.append(row);control.value=settings[key];control.addEventListener('input',()=>{settings[key]=control.type==='range'?Number(control.value):control.value;if(!editing)visualSettings(id,screen);});};
     const select=document.createElement('select');
-    for(const [value,label] of [['fade','Растворение'],['shadow','Тьма'],['radiance','Выцветание'],['mist','Завеса тумана'],['sunblind','Ослепление'],['none','Мгновенно']])select.add(new Option(label,value));
+    for(const [value,label] of [['fade','Растворение'],['shadow','Тьма'],['radiance','Выцветание'],['mist','Завеса тумана'],['sunblind','Ослепление'],['none','Мгновенно']])select.add(new Option(t(label),value));
     field('Переход', 'transition',select);
     for(const [key,label,min,max,step] of [['duration','Длительность, сек.',0.5,8,0.5],['brightness','Яркость, %',0,150,25],['contrast','Контрастность, %',0,150,25],['saturation','Насыщенность, %',0,150,25]]){
       const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;
-      const value=document.createElement('span');value.textContent=label+' '+settings[key];field(value,key,input);input.addEventListener('input',()=>value.textContent=label+' '+input.value);
+      const value=document.createElement('span');value.textContent=t(label)+' '+settings[key];field(value,key,input);input.addEventListener('input',()=>value.textContent=t(label)+' '+input.value);
     }
     return panel;
   }
   function atmospherePanel(id,screen,editing=false){
     const panel=document.createElement('details');
-    const summary=document.createElement('summary');summary.textContent=id==='controller'?'Звуковая атмосфера':'Живые обои';panel.append(summary);panel.open=screen.atmosphereExpanded===true;summary.addEventListener('click',event=>{event.preventDefault();screen.atmosphereExpanded=!panel.open;panel.open=screen.atmosphereExpanded;});panel.className='atmospherePanel';
+    const summary=document.createElement('summary');summary.textContent=id==='controller'?t('Звуковая атмосфера'):t('Живые обои');panel.append(summary);panel.open=screen.atmosphereExpanded===true;summary.addEventListener('click',event=>{event.preventDefault();screen.atmosphereExpanded=!panel.open;panel.open=screen.atmosphereExpanded;});panel.className='atmospherePanel';
     const settings=screen.visualSettings;
     const select=document.createElement('select');
-    for(const [v,l] of [['none','Без эффекта'],['rain','Дождь'],['storm','Гроза'],['snow','Снег'],['fog','Стелющийся туман'],['fireflies','Светлячки'],['embers','Искры и угольки'],['leaves','Опадающие листья'],['magic','Магические частицы']])select.add(new Option(l,v));
-    select.value=settings.atmosphere;const row=document.createElement('label');row.className='frameField';row.append('Атмосфера',select);panel.append(row);
+    for(const [v,l] of [['none','Без эффекта'],['rain','Дождь'],['storm','Гроза'],['snow','Снег'],['fog','Стелющийся туман'],['fireflies','Светлячки'],['embers','Искры и угольки'],['leaves','Опадающие листья'],['magic','Магические частицы']])select.add(new Option(t(l),v));
+    select.value=settings.atmosphere;const row=document.createElement('label');row.className='frameField';row.append(t('Атмосфера'),select);panel.append(row);
     select.onchange=()=>{settings.atmosphere=select.value;if(!editing)visualSettings(id,screen);};
     for(const [key,label,min,max] of [['atmosphereIntensity','Интенсивность',0,100],['atmosphereSpeed','Скорость',25,200],['atmosphereVolume','Громкость атмосферы',0,100]]){
-      if(id==='controller'&&key!=='atmosphereVolume')continue;const row=document.createElement('label');row.className='frameField';const text=document.createElement('span');const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=key==='atmosphereVolume'?5:25;input.value=settings[key];text.textContent=label+' '+input.value+'%';row.append(text,input);panel.append(row);input.oninput=()=>{settings[key]=Number(input.value);text.textContent=label+' '+input.value+'%';if(!editing)visualSettings(id,screen);};
+      if(id==='controller'&&key!=='atmosphereVolume')continue;const row=document.createElement('label');row.className='frameField';const text=document.createElement('span');const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=key==='atmosphereVolume'?5:25;input.value=settings[key];text.textContent=t(label)+' '+input.value+'%';row.append(text,input);panel.append(row);input.oninput=()=>{settings[key]=Number(input.value);text.textContent=t(label)+' '+input.value+'%';if(!editing)visualSettings(id,screen);};
     }
-    const sound=document.createElement('input');sound.type='checkbox';sound.checked=settings.atmosphereSound===true;const soundLabel=document.createElement('label');soundLabel.className='atmosphereToggle';soundLabel.append(sound,' Звуки атмосферы');panel.append(soundLabel);sound.onchange=()=>{settings.atmosphereSound=sound.checked;if(!editing)visualSettings(id,screen);};
-    const test=document.createElement('button');test.type='button';test.textContent='Проверить звук атмосферы';test.onclick=()=>{visualSettings(id,screen);sendToScreen(id,{type:'TEST_ATMOSPHERE'});};if(!editing)panel.append(test);
-    const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=screen.atmosphereStatus||'Выберите атмосферу';if(!editing)panel.append(status);
+    const sound=document.createElement('input');sound.type='checkbox';sound.checked=settings.atmosphereSound===true;const soundLabel=document.createElement('label');soundLabel.className='atmosphereToggle';soundLabel.append(sound,t(' Звуки атмосферы'));panel.append(soundLabel);sound.onchange=()=>{settings.atmosphereSound=sound.checked;if(!editing)visualSettings(id,screen);};
+    const test=document.createElement('button');test.type='button';test.textContent=t('Проверить звук атмосферы');test.onclick=()=>{visualSettings(id,screen);sendToScreen(id,{type:'TEST_ATMOSPHERE'});};if(!editing)panel.append(test);
+    const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=window.stagebornUI.status(screen.atmosphereStatus||'Выберите атмосферу');if(!editing)panel.append(status);
     return panel;
   }
   function webSourcePanel(id,screen){
@@ -412,9 +419,9 @@
       if(screens.get(id)!==screen||screen.webBusy||!panel.isConnected)return;
       if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
     }).catch(()=>{});
-    const config=iconButton('Web Source: адрес','<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
+    const config=iconButton(t('Web Source: адрес'),'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
     const battle=screen.webMode==='battle';
-    const toggle=iconButton(battle?'Бой → Мир':'Мир → Бой',battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
+    const toggle=iconButton(battle?t('Бой → Мир'):t('Мир → Бой'),battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
     toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     config.disabled=!!screen.webBusy||screen.webMode==='battle';
     config.onclick=async()=>{
@@ -426,11 +433,11 @@
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
-      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
+      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
       catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    const retry=iconButton('Переподключить Web Source','<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
+    const retry=iconButton(t('Переподключить Web Source'),'<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
     retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     retry.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
@@ -439,7 +446,7 @@
       catch(e){screen.webMode='world';say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    const control=iconButton('Управление Web Source','<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
+    const control=iconButton(t('Управление Web Source'),'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
     control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
     control.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
@@ -461,7 +468,7 @@
     document.querySelector('#inspectorHeading').hidden=controller;
     button.hidden=!available;
     button.setAttribute('aria-expanded',String(!collapsed));
-    button.title=button.getAttribute('aria-expanded')==='true'?'Свернуть свойства экрана':'Развернуть свойства экрана';
+    button.title=button.getAttribute('aria-expanded')==='true'?t('Свернуть свойства экрана'):t('Развернуть свойства экрана');
     button.setAttribute('aria-label',button.title);
     document.querySelector('#currentMaterial').hidden=controller||collapsed;
     document.querySelector('#inspectorTabs').hidden=!available||collapsed;
@@ -479,24 +486,24 @@
     
   }
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
-  function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||'Нет визуального материала';}
+  function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||t('Нет визуального материала');}
   function renderScreens() {
     for(const id of selectedScreenIds)if(!screens.has(id)||screens.get(id).window?.closed)selectedScreenIds.delete(id);
     if(!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
     renderEffectsForScreen(activeScreenId);
     const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();
-    document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):'Настройки экрана';updateCurrentMaterial();
+    document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):t('Настройки экрана');updateCurrentMaterial();
     const isController=activeScreenId==='controller';
     applyInspectorCollapse();
     document.querySelector('#soundboard').classList.toggle('controllerSounds',isController);
     showInspectorTab();
-    if(!getActiveScreen())inspector.textContent='Выберите или добавьте экран.';
+    if(!getActiveScreen())inspector.textContent=t('Выберите или добавьте экран.');
     screenSelector.replaceChildren();
 
     if (screens.size === 0) {
       const message = document.createElement('div');
       message.className = 'noScreens';
-      message.textContent = 'Нет открытых экранов';
+      message.textContent = t('Нет открытых экранов');
       screenSelector.append(message);
       updateButtons();
       return;
@@ -504,7 +511,7 @@
 
     for (const [screenId, screen] of screens) {
       if(screenId==='controller'){
-        const card=document.createElement('div');card.className='screenCard controllerCard connected';card.classList.toggle('active',activeScreenId===screenId);const b=document.createElement('button');b.type='button';b.className='screenSelect';b.setAttribute('aria-pressed',String(activeScreenId===screenId));b.title='Выбрать Пульт';const title=document.createElement('span');title.className='screenTitle';title.textContent='Пульт';const status=document.createElement('span');status.className='screenConnection';status.textContent='Локальный звук';b.append(title,status);b.onclick=()=>selectScreen(screenId);const heading=document.createElement('div');heading.className='screenHeading';heading.append(b);card.append(heading);screenSelector.prepend(card);
+        const card=document.createElement('div');card.className='screenCard controllerCard connected';card.classList.toggle('active',activeScreenId===screenId);const b=document.createElement('button');b.type='button';b.className='screenSelect';b.setAttribute('aria-pressed',String(activeScreenId===screenId));b.title=t('Выбрать Пульт');const title=document.createElement('span');title.className='screenTitle';title.textContent=t('Пульт');const status=document.createElement('span');status.className='screenConnection';status.textContent=t('Локальный звук');b.append(title,status);b.onclick=()=>selectScreen(screenId);const heading=document.createElement('div');heading.className='screenHeading';heading.append(b);card.append(heading);screenSelector.prepend(card);
         if(activeScreenId===screenId){document.querySelector('#mixerDock').append(renderAudioPanel(screenId,screen));showInspectorTab();}continue;
       }
       const card = document.createElement('div');
@@ -520,7 +527,7 @@
       selectButton.className = 'screenSelect';
       selectButton.setAttribute('aria-pressed', String(selectedScreenIds.has(screenId)));
       
-      selectButton.title='Выбрать экран';
+      selectButton.title=t('Выбрать экран');
 
       const title = document.createElement('span');
       title.className = 'screenTitle';
@@ -529,9 +536,9 @@
       const connection = document.createElement('span');
       connection.className = 'screenConnection';
       connection.textContent = screen.ready
-        ? 'Подключён'
-        : screen.everReady ? 'Соединение потеряно' : 'Ожидание подключения';
-      if(screen.remote && screen.ready && screen.audioGate) connection.textContent += ' · '+screen.audioGate;
+        ? t('Подключён')
+        : screen.everReady ? t('Соединение потеряно') : t('Ожидание подключения');
+      if(screen.remote && screen.ready && screen.audioGate) connection.textContent += ' · '+t(screen.audioGate);
 
       const statusText = getScreenName(screenId)+ '\n' + connection.textContent;
       const dot = document.createElement('span');
@@ -556,8 +563,8 @@
       renameButton.type = 'button';
       renameButton.className = 'screenAction';
       renameButton.textContent = '✎';
-      renameButton.title = 'Переименовать экран';
-      renameButton.setAttribute('aria-label', 'Переименовать экран');
+      renameButton.title = t('Переименовать экран');
+      renameButton.setAttribute('aria-label', t('Переименовать экран'));
       renameButton.addEventListener('click', event => {
         event.stopPropagation();
         renameScreen(screenId);
@@ -567,24 +574,24 @@
       closeButton.type = 'button';
       closeButton.className = 'screenAction closeScreen';
       closeButton.textContent = '×';
-      closeButton.title = 'Закрыть экран';
-      closeButton.setAttribute('aria-label', 'Закрыть экран');
+      closeButton.title = t('Закрыть экран');
+      closeButton.setAttribute('aria-label', t('Закрыть экран'));
       closeButton.addEventListener('click', event => {
         event.stopPropagation();
         closeScreen(screenId);
       });
 
       const frameSelect=document.createElement('select');
-      frameSelect.setAttribute('aria-label','Рамка экрана');
+      frameSelect.setAttribute('aria-label',t('Рамка экрана'));
       for(const [id,label] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']]) {
-        const option=document.createElement('option'); option.value=id; option.textContent=label; frameSelect.append(option);
+        const option=document.createElement('option'); option.value=id; option.textContent=t(label); frameSelect.append(option);
       }
       frameSelect.value=screen.frameId || 'original';
       frameSelect.addEventListener('change',()=>{screen.frameId=frameSelect.value;sendToScreen(screenId,{type:'SET_FRAME',frameId:screen.frameId});});
-      if(screen.remote){const link=document.createElement('button');link.type='button';link.className='screenAction';link.textContent='↗';link.title='Показать ссылки подключения';link.setAttribute('aria-label',link.title);link.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg>';link.onclick=e=>{e.stopPropagation();showNetworkLinks(screenId).catch(e=>say(e.message));};actions.append(link);}
+      if(screen.remote){const link=document.createElement('button');link.type='button';link.className='screenAction';link.textContent='↗';link.title=t('Показать ссылки подключения');link.setAttribute('aria-label',link.title);link.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg>';link.onclick=e=>{e.stopPropagation();showNetworkLinks(screenId).catch(e=>say(e.message));};actions.append(link);}
       actions.append(renameButton, closeButton);
       const heading = document.createElement("div"); heading.className="screenHeading"; heading.append(selectButton, actions);
-      const frameLabel=document.createElement("label"); frameLabel.className="frameField"; frameLabel.append("Рамка",frameSelect);
+      const frameLabel=document.createElement("label"); frameLabel.className="frameField"; frameLabel.append(t('Рамка'),frameSelect);
       card.append(heading);
       if(active){
         const visual=visualPanel(screenId,screen), atmosphere=atmospherePanel(screenId,screen), audio=renderAudioPanel(screenId,screen);
@@ -611,12 +618,12 @@
     renderScreens();
     renderPlaylist();
 
-    if(selectedScreenIds.size>1){say('Выбрано экранов: '+selectedScreenIds.size);return;}
+    if(selectedScreenIds.size>1){say(t('Выбрано экранов: ')+selectedScreenIds.size);return;}
     if(!selectedScreenIds.size&&screenId!=='controller'){say('Экраны не выбраны.');return;}
     if (screen.ready) {
-      say(getScreenName(screenId) + ' выбран для отправки.');
+      say(getScreenName(screenId) + t(' выбран для отправки.'));
     } else {
-      say(getScreenName(screenId) + ' выбран. Ожидаем подключения.');
+      say(getScreenName(screenId) + t(' выбран. Ожидаем подключения.'));
     }
   }
 
@@ -645,7 +652,7 @@
 
     renderScreens();
     renderPlaylist();
-    say('Экран переименован: ' + trimmedName);
+    say(t('Экран переименован: ') + trimmedName);
   }
 
   async function closeScreen(screenId) {
@@ -653,7 +660,7 @@
     if (!screen) return;
 
     const name = getScreenName(screenId);
-    if (!await askDialog('Закрыть «' + name + '»?',null,'Закрыть')) return;
+    if (!await askDialog(t('Закрыть «') + name + t('»?'),null,'Закрыть')) return;
 
     const closing = screen.window && !screen.window.closed
       ? closeScreenWindow(screen)
@@ -663,10 +670,10 @@
     screens.delete(screenId);
     renderScreens();
     renderPlaylist();
-    say(name + ' закрыт.');
+    say(name + t(' закрыт.'));
 
     // Network screens close asynchronously; do not leak rejected close requests.
-    closing.catch(error => say('Экран удалён из списка, но отключение не подтверждено: ' + error.message));
+    closing.catch(error => say(t('Экран удалён из списка, но отключение не подтверждено: ') + error.message));
   }
 
   /* Состояние выбора принадлежит музыкальному экрану. */
@@ -691,14 +698,14 @@
 
     playlistScreenName.textContent = screen
       ? getScreenName(musicId)
-      : 'Экран не выбран';
+      : t('Экран не выбран');
 
     if (!screen) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Сначала открой экран телевизора и выбери его.';
+      empty.textContent = t('Сначала открой экран телевизора и выбери его.');
       playlistElement.append(empty);
-      playlistState.textContent = 'Выберите экран, чтобы настроить его музыкальное сопровождение.';
+      playlistState.textContent = t('Выберите экран, чтобы настроить его музыкальное сопровождение.');
       updateButtons();
       return;
     }
@@ -706,7 +713,7 @@
     if (!playlist.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-playlist';
-      empty.textContent = 'Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.';
+      empty.textContent = t('Плейлист пуст. Выбери аудиофайл в медиатеке и добавь его сюда.');
       playlistElement.append(empty);
     }
 
@@ -729,9 +736,9 @@
       state.className = 'playlist-track-state';
 
       if (screen.currentTrackId === track.id && screen.playing) {
-        state.textContent = '♫ играет';
+        state.textContent = t('♫ играет');
       } else if (screen.currentTrackId === track.id && screen.paused) {
-        state.textContent = 'Ⅱ пауза';
+        state.textContent = t('Ⅱ пауза');
       }
 
       row.append(number, name, state);
@@ -757,17 +764,17 @@
     if (screen.playing) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? '♫ Сейчас играет: ' + current.name
-        : '♫ Музыка воспроизводится.';
+        ? t('♫ Сейчас играет: ') + current.name
+        : t('♫ Музыка воспроизводится.');
     } else if (screen.paused) {
       const current = getActiveTrack();
       playlistState.textContent = current
-        ? 'Пауза: ' + current.name
-        : 'Воспроизведение приостановлено.';
+        ? t('Пауза: ') + current.name
+        : t('Воспроизведение приостановлено.');
     } else {
       playlistState.textContent = playlist.length
-        ? 'Готов к воспроизведению.'
-        : 'Плейлист пуст.';
+        ? t('Готов к воспроизведению.')
+        : t('Плейлист пуст.');
     }
 
     updateButtons();
@@ -781,7 +788,7 @@
 
     const chosen=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
-    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say('Добавлено: '+chosen.length);
+    selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say(t('Добавлено: ')+chosen.length);
   }
 
   /* Старт / следующий трек */
@@ -799,6 +806,11 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
+      if(screen.playlistMode!=='single'&&screen.playlist.length&&screen.playlist.every(item=>item.file.missing)){
+        sendToScreen(screenId,{type:'STOP_AUDIO'});
+        say(t('Оригинальный файл недоступен: ')+screen.playlist[0].name);
+      }
+      else if(screen.playing&&!screen.playlist.length)sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
       renderPlaylist();
       return;
@@ -807,7 +819,7 @@
     if (track.file.missing) {
       sendToScreen(screenId,{type:'STOP_AUDIO'});
       resetPlaybackState(screen);
-      renderPlaylist(); say('Оригинальный файл недоступен: '+track.name); return;
+      renderPlaylist(); say(t('Оригинальный файл недоступен: ')+track.name); return;
     }
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
     screen.currentTrackId = track.id;
@@ -838,7 +850,7 @@
 
     screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
-    if (screen.playing) say('Запущен плейлист: ' + getScreenName(musicId));
+    if (screen.playing) say(t('Запущен плейлист: ') + getScreenName(musicId));
   }
 
   function pausePlaylist() {
@@ -861,6 +873,14 @@
     if (!screen) return;
 
     if (!screen.paused || !screen.currentTrackId) return;
+    const track=screen.playlist.find(item=>item.id===screen.currentTrackId);
+    if(!track||track.file.missing){
+      sendToScreen(musicId,{type:'STOP_AUDIO'});
+      resetPlaybackState(screen);
+      renderPlaylist();
+      if(track)say(t('Оригинальный файл недоступен: ')+track.name);
+      return;
+    }
 
     sendToScreen(musicId, { type: 'RESUME_AUDIO' });
 
@@ -881,7 +901,7 @@
     screen.shuffleBag = [];
 
     renderPlaylist();
-    say('Плейлист остановлен на ' + getScreenName(musicId) + '.');
+    say(t('Плейлист остановлен на ') + getScreenName(musicId) + '.');
   }
 
   function shufflePlaylist() {
@@ -929,7 +949,7 @@
     }
 
     renderPlaylist();
-    say('Удалено из плейлиста: ' + track.name);
+    say(t('Удалено из плейлиста: ') + track.name);
   }
 
   async function clearPlaylist() {
@@ -1004,7 +1024,7 @@
     }
 
     if (!screen.ready) {
-      say(getScreenName(activeScreenId) + ' ещё не подключён.');
+      say(getScreenName(activeScreenId) + t(' ещё не подключён.'));
       updateButtons();
       return null;
     }
@@ -1022,7 +1042,7 @@
     screen.visualFile = null;renderScreens();
     sendToScreen(activeScreenId, { type: 'CLEAR_SCREEN' });
 
-    say(getScreenName(activeScreenId) + ' очищен. Музыка продолжает играть.');
+    say(getScreenName(activeScreenId) + t(' очищен. Музыка продолжает играть.'));
   }
 
   /* Медиатека */
@@ -1058,16 +1078,16 @@
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
     const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h))));
     const actualCols=Math.max(cols,Math.ceil(shown.length/maxRows));list.style.gridTemplateColumns=`repeat(${actualCols},minmax(0,1fr))`;list.style.gridTemplateRows=`repeat(${Math.max(1,Math.ceil(shown.length/actualCols))},minmax(0,1fr))`;
-    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+' · ПКМ: настройки';b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
+    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
     document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
   }
-  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML='<form method="dialog"><h2>Настройка звука</h2><label>Название<input name="name" required></label><label>Аудиофайл<input name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>Пиктограмма<select name="icon"></select></label><label>Громкость, %<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> Зацикливание</label><div class="effectTools"><button value="save">Сохранить</button><button value="cancel" formnovalidate>Отмена</button><button value="delete" formnovalidate>Удалить</button></div></form>';document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||'Выберите отдельный звуковой файл';fields.file.required=!item;fields.file.onchange=()=>{if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
+  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<input name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>${t('Пиктограмма')}<select name="icon"></select></label><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||t('Выберите отдельный звуковой файл');fields.file.required=!item;fields.file.onchange=()=>{if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
   new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
   function syncMiniVolume(){const screen=getMusicScreen(),v=document.querySelector('#miniVolume');v.disabled=!screen?.ready;if(screen){v.value=audioSettings(musicId,screen).channels.music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}}
-  document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[aria-label="Музыка"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
+  document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
   for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
   document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();document.querySelector('#inspectorPlaylist').hidden=false;document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');updateButtons();};
   function updateMusicTime(){const screen=getMusicScreen(),t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
@@ -1174,11 +1194,11 @@
     const branch=catalog.folders.some(f=>f.parent===id);
     const d=document.createElement('dialog');d.className='effectDialog';
     const form=document.createElement('form');form.method='dialog';
-    const h=document.createElement('h2');h.textContent='Удаление: '+folder.name;form.append(h);
-    const note=document.createElement('p');note.textContent='Оригиналы на диске и материалы других коллекций сохраняются.';form.append(note);
+    const h=document.createElement('h2');h.textContent=t('Удаление: ')+folder.name;form.append(h);
+    const note=document.createElement('p');note.textContent=t('Оригиналы на диске и материалы других коллекций сохраняются.');form.append(note);
     const options=branch?[['single','Только выбранную коллекцию (вложенные сохраняются)'],['tree','Всё дерево коллекций, без удаления материалов'],['all','Всё дерево вместе с содержимым']]:[['single','Только коллекцию'],['all','Коллекцию вместе с содержимым']];
-    for(const [value,label] of options){const l=document.createElement('label'),r=document.createElement('input');r.type='radio';r.name='mode';r.value=value;r.checked=value==='single';l.append(r,document.createTextNode(label));form.append(l);}
-    for(const [value,label] of [['cancel','Отмена'],['delete','Удалить']]){const b=document.createElement('button');b.value=value;b.textContent=label;form.append(b);}
+    for(const [value,label] of options){const l=document.createElement('label'),r=document.createElement('input');r.type='radio';r.name='mode';r.value=value;r.checked=value==='single';l.append(r,document.createTextNode(t(label)));form.append(l);}
+    for(const [value,label] of [['cancel','Отмена'],['delete','Удалить']]){const b=document.createElement('button');b.value=value;b.textContent=t(label);form.append(b);}
     d.append(form);document.body.append(d);d.returnValue='cancel';
     d.onclose=()=>{const mode=form.elements.mode.value;const confirmed=d.returnValue==='delete';d.remove();if(!confirmed||!catalog.folders.includes(folder))return;
       const {ids,removed}=collectionDeletion(id,mode);
@@ -1191,15 +1211,15 @@
     };d.showModal();
   }
   function renderTree(){
-    const root=document.querySelector('#collectionTree');root.hidden=catalog.collapsed;document.querySelector('#toggleCollections').textContent=catalog.collapsed?'Коллекции ▸':'Коллекции ▾';root.replaceChildren();
+    const root=document.querySelector('#collectionTree');root.hidden=catalog.collapsed;document.querySelector('#toggleCollections').textContent=t(catalog.collapsed?'Коллекции ▸':'Коллекции ▾');root.replaceChildren();
     const byId=new Map(),children=new Map(),closedIds=new Set(catalog.closed||[]);
     for(const folder of catalog.folders){byId.set(folder.id,folder);if(!children.has(folder.parent))children.set(folder.parent,[]);children.get(folder.parent).push(folder);}
     const add=(id,name,depth=0)=>{
       const folder=byId.get(id),branch=!!folder&&children.has(id),closed=closedIds.has(id);
       const row=document.createElement('div');row.className='collectionRow';row.style.marginLeft=depth*10+'px';row.dataset.selected=String(collectionId===id);
-      if(folder){const toggle=document.createElement('button');toggle.className='collectionToggle';toggle.textContent=branch?(closed?'▸':'▾'):'•';toggle.disabled=!branch;toggle.title=closed?'Развернуть':'Свернуть';if(branch)toggle.setAttribute('aria-expanded',String(!closed));toggle.onclick=()=>{catalog.closed=closed?(catalog.closed||[]).filter(x=>x!==id):[...(catalog.closed||[]),id];saveCatalog();renderTree();};row.append(toggle);}
+      if(folder){const toggle=document.createElement('button');toggle.className='collectionToggle';toggle.textContent=branch?(closed?'▸':'▾'):'•';toggle.disabled=!branch;toggle.title=t(closed?'Развернуть':'Свернуть');if(branch)toggle.setAttribute('aria-expanded',String(!closed));toggle.onclick=()=>{catalog.closed=closed?(catalog.closed||[]).filter(x=>x!==id):[...(catalog.closed||[]),id];saveCatalog();renderTree();};row.append(toggle);}
       const b=document.createElement('button');b.className='collectionName';b.textContent=name;b.title=name;b.setAttribute('aria-pressed',String(collectionId===id));b.onclick=()=>switchCollection(id);row.append(b);
-      if(folder){const del=document.createElement('button');del.className='collectionDelete';del.title='Удалить коллекцию';del.setAttribute('aria-label','Удалить коллекцию '+name);del.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';del.onclick=()=>deleteCollection(id);row.append(del);
+      if(folder){const del=document.createElement('button');del.className='collectionDelete';del.title=t('Удалить коллекцию');del.setAttribute('aria-label',t('Удалить коллекцию ') + name);del.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';del.onclick=()=>deleteCollection(id);row.append(del);
         b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-folder',id);e.dataTransfer.effectAllowed='move';};
         row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
         row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.style.outline='';};
@@ -1207,7 +1227,7 @@
         b.oncontextmenu=async e=>{e.preventDefault();const name=await askDialog('Переименовать коллекцию',folder.name,'Сохранить');if(name?.trim()){folder.name=name.trim();saveCatalog();renderTree();}};
       }root.append(row);
     };
-    add('all','Все материалы');add('favorite','★ Избранное');add('recent','Недавние');
+    add('all',t('Все материалы'));add('favorite',t('★ Избранное'));add('recent',t('Недавние'));
     const walk=(parent,depth)=>{for(const f of (children.get(parent)||[]).sort((a,b)=>naturalOrder.compare(a.name,b.name))){add(f.id,f.name,depth);if(!closedIds.has(f.id))walk(f.id,depth+1);}};walk(null,0);
   }
   document.querySelector('#toggleCollections').onclick=()=>{catalog.collapsed=!catalog.collapsed;saveCatalog();renderTree();};
@@ -1245,9 +1265,9 @@
   }
   const normalizeTag=t=>t.trim().replace(/^#+/,'').toLocaleLowerCase();
   const menuIcons={preview:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',send:'M3 3l18 9-18 9 4-9-4-9m4 9h14',star:'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',tag:'M3 3h8l10 10-8 8L3 11z M7 7h.01',folder:'M3 6h7l2 2h9v12H3z',edit:'M4 16L16 4l4 4L8 20H4z',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',close:'M6 6l12 12M18 6L6 18'};
-  function popupMenu(event,groups){document.querySelector('.materialPopup')?.remove();const d=document.createElement('div');d.className='materialPopup';d.setAttribute('role','menu');for(const group of groups){if(d.childElementCount)d.append(document.createElement('hr'));for(const [icon,label,fn,disabled] of group){const b=document.createElement('button');b.type='button';b.disabled=!!disabled;b.setAttribute('role','menuitem');b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${menuIcons[icon]}"/></svg>`;b.dataset.action=icon;const labelEl=document.createElement("span");labelEl.textContent=label;b.append(labelEl);b.onclick=()=>{dismiss();fn();};d.append(b);}}document.body.append(d);const rect=d.getBoundingClientRect();d.style.left=Math.max(4,Math.min(event.clientX,innerWidth-rect.width-4))+'px';d.style.top=Math.max(4,Math.min(event.clientY,innerHeight-rect.height-4))+'px';function dismiss(){d.remove();document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',dismiss);}function outside(e){if(!d.contains(e.target))dismiss();}function escape(e){if(e.key==='Escape'){e.stopPropagation();dismiss();}}document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape,true);window.addEventListener('blur',dismiss);d.querySelector('button:not(:disabled)')?.focus();}
+  function popupMenu(event,groups){document.querySelector('.materialPopup')?.remove();const d=document.createElement('div');d.className='materialPopup';d.setAttribute('role','menu');for(const group of groups){if(d.childElementCount)d.append(document.createElement('hr'));for(const [icon,label,fn,disabled] of group){const b=document.createElement('button');b.type='button';b.disabled=!!disabled;b.setAttribute('role','menuitem');b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${menuIcons[icon]}"/></svg>`;b.dataset.action=icon;const labelEl=document.createElement("span");labelEl.textContent=t(label);b.append(labelEl);b.onclick=()=>{dismiss();fn();};d.append(b);}}document.body.append(d);const rect=d.getBoundingClientRect();d.style.left=Math.max(4,Math.min(event.clientX,innerWidth-rect.width-4))+'px';d.style.top=Math.max(4,Math.min(event.clientY,innerHeight-rect.height-4))+'px';function dismiss(){d.remove();document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',dismiss);}function outside(e){if(!d.contains(e.target))dismiss();}function escape(e){if(e.key==='Escape'){e.stopPropagation();dismiss();}}document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape,true);window.addEventListener('blur',dismiss);d.querySelector('button:not(:disabled)')?.focus();}
   function previewMaterial(file){
-    if(file.missing){say('Оригинальный файл недоступен: '+file.name);return;}
+    if(file.missing){say(t('Оригинальный файл недоступен: ')+file.name);return;}
     document.querySelector('.mediaPreview')?.close();
     const d=document.createElement('dialog');d.className='mediaPreview effectDialog';
     const h=document.createElement('h2');h.textContent=metaFor(file).alias||file.name;
@@ -1258,11 +1278,11 @@
     const media=document.createElement(isImage(file)?'img':isAudio(file)?'audio':'video');
     const url=file.url||URL.createObjectURL(file);const owned=!file.url;
     const tools=document.createElement('div');tools.className='mediaPreviewTools';
-    const close=document.createElement('button');close.textContent='Закрыть';close.onclick=()=>d.close();
+    const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>d.close();
     if(isImage(file)){media.alt=file.name;media.onload=()=>details(media.naturalWidth+' × '+media.naturalHeight);media.onclick=()=>media.classList.toggle('zoomed');}
     else{media.controls=true;media.preload='metadata';media.volume=0.5;media.onloadedmetadata=()=>{const t=Number.isFinite(media.duration)?Math.floor(media.duration):null;details(...(isVideo(file)?[media.videoWidth+' × '+media.videoHeight]:[]),...(t===null?[]:[Math.floor(t/60)+':'+String(t%60).padStart(2,'0')]));};}
     media.onerror=()=>{details('Не удалось открыть материал: формат или кодек не поддерживается, либо файл недоступен');};
-    if(!isAudio(file)){const send=document.createElement('button');send.textContent=sendLabel();send.disabled=!readyVisualTargets().length;send.onclick=()=>{selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();d.close();sendSelected();};tools.append(send);}
+    if(!isAudio(file)){const send=document.createElement('button');send.textContent=t(sendLabel());send.disabled=!readyVisualTargets().length;send.onclick=()=>{selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();d.close();sendSelected();};tools.append(send);}
     tools.append(close);stage.append(media);d.append(h,stage,info,tools);document.body.append(d);
     d.addEventListener('close',()=>{if(media instanceof HTMLMediaElement){media.pause();media.removeAttribute('src');media.load();}else media.removeAttribute('src');if(owned)URL.revokeObjectURL(url);d.remove();},{once:true});
     d.showModal();media.src=url;
@@ -1270,11 +1290,11 @@
   function materialProfile(file){const p=metaFor(file).profile||{};return {frameId:p.frameId||'original',visualSettings:{...visualDefaults,...p.visualSettings}};}
   function applyProfile(screen,file){const p=materialProfile(file);screen.frameId=p.frameId;screen.visualSettings=p.visualSettings;}
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
-  function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent='Оформление: '+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,t] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t,v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append('Рамка',select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [t,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
-  function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [t,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t;b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent='Отмена';b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent=t('Оформление: ')+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,labelText] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t(labelText),v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append(t('Рамка'),select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [labelText,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t(labelText);b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
+  function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [labelText,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t(labelText);b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
+  function materialMenu(file,event){if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
-  async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent='Коллекции: '+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,t] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t;form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
+  async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
   document.querySelector('#mediaSearch').addEventListener('input',filterMedia);
   document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
@@ -1305,7 +1325,7 @@
       if (!columnFiles.length) {
         const empty = document.createElement('div');
         empty.className = 'library-empty';
-        empty.textContent = column.empty;
+        empty.textContent = t(column.empty);
         column.element.append(empty);
         return;
       }
@@ -1348,12 +1368,12 @@
             : 'Видео';
 
         kind.textContent =
-          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + ' МБ' + (file.missing ? ' · Файл недоступен' : '');
+          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + t(' МБ') + (file.missing ? t(' · Файл недоступен') : '');
 
         info.append(name, kind);
         row.append(thumb, info);
         const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
-        if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title='Избранное';row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
+        if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
 
         const choose = (event={}) => {
           if(event.shiftKey&&anchor!==null){const visible=visibleIndices(),a=visible.indexOf(anchor),b=visible.indexOf(index);if(!event.ctrlKey)selection.clear();for(const i of a<0?[index]:visible.slice(Math.min(a,b),Math.max(a,b)+1))selection.add(files[i]);}
@@ -1382,6 +1402,48 @@
   let libraryReady = false;
   let pendingWrites = 0;
   const fileKeys = new WeakMap();
+  function syncMediaWatch(){
+    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{for(const path of failed)reportMediaBatch('watch',path);}).catch(console.warn);
+  }
+  const mediaStateVersions=new WeakMap();
+  async function applyMediaState(state,report=reportMediaState){
+    if(state.watchUnavailable){if(files.some(file=>file.path===state.path))report('watch',state.path);return;}
+    const file=files.find(file=>file.path===state.path);
+    if(!file)return;
+    const version=(mediaStateVersions.get(file)||0)+1;
+    mediaStateVersions.set(file,version);
+    if(state.missing){if(file.missing)return;file.missing=true;}
+    else if(file.missing){
+      try{
+        const ref=await window.stagebornFiles.restore(state.path,file.type);
+        if(!ref||!files.includes(file)||file.path!==state.path||mediaStateVersions.get(file)!==version)return;
+        Object.assign(file,ref,{sourceId:ref.id,missing:false});
+      }catch{return;}
+    }else{file.size=state.size;file.lastModified=state.lastModified;return;}
+    report(file.missing?'missing':'restored',file.name,file.path);
+  }
+  function reportMediaState(kind,name){
+    if(kind!=='watch'){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
+    say(t(kind==='watch'?'Наблюдение за файлом недоступно: ':kind==='missing'?'Оригинальный файл недоступен: ':'Оригинальный файл восстановлен: ')+name);
+  }
+  function createMediaStateReporter({delay=150,schedule=setTimeout}={}){
+    let timer=null;
+    const pending=new Map();
+    return (kind,name,identity=name)=>{
+      if(!pending.has(kind))pending.set(kind,new Set());
+      pending.get(kind).add(identity);
+      if(timer!==null)return;
+      timer=schedule(()=>{
+        timer=null;
+        const groups=[...pending];pending.clear();
+        if(groups.some(([kind])=>kind!=='watch')){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
+        const labels={missing:'Недоступных оригиналов: ',restored:'Восстановлено оригиналов: ',watch:'Недоступно наблюдение за файлами: '};
+        say(groups.map(([kind,names])=>t(labels[kind])+names.size).join(' · '));
+      },delay);
+    };
+  }
+  const reportMediaBatch=createMediaStateReporter();
+  window.stagebornFiles?.onState?.(state=>{applyMediaState(state,reportMediaBatch).catch(console.error);});
   function mediaRecord(file) {
     if(file.path) return {name:file.name,mime:file.type,path:file.path,size:file.size,lastModified:file.lastModified,kind:mediaKind(file)};
     return { name: file.name, mime: file.type, lastModified: file.lastModified,
@@ -1449,10 +1511,11 @@
       files.forEach((file, i) => fileKeys.set(file, result.keys.result[i]));
       selected = -1;
       libraryReady = true;
-      say('Восстановлено файлов: ' + files.length + ' (изображения: ' + files.filter(isImage).length + ', видео: ' + files.filter(isVideo).length + ', музыка: ' + files.filter(isAudio).length + ')');
+      syncMediaWatch();
+      say(t('Восстановлено файлов: ') + files.length + t(' (изображения: ') + files.filter(isImage).length + t(', видео: ') + files.filter(isVideo).length + t(', музыка: ') + files.filter(isAudio).length + ')');
     } catch (error) {
       console.error(error);
-      say('Не удалось открыть постоянную медиатеку: ' + error.message);
+      say(t('Не удалось открыть постоянную медиатеку: ') + error.message);
     }
     render();
   }
@@ -1463,11 +1526,12 @@
     try {
       const result = await libraryTransaction('readwrite', action);
       apply(result);
+      syncMediaWatch();
       render();
       say(message);
     } catch (error) {
       console.error(error);
-      say('Не удалось сохранить медиатеку: ' + error.message);
+      say(t('Не удалось сохранить медиатеку: ') + error.message);
     } finally { pendingWrites--; }
   }
   async function addFiles(added, folderImport=false, dropTarget=collectionId, scanned=null) {
@@ -1483,12 +1547,12 @@
     const makePath=parts=>parts.reduce((parent,part)=>ensureFolder(part,parent),base);
     for(const parts of scanned?.folders||[])makePath(parts);
     try {for(const file of added){try{const ref=scanned?await window.stagebornFiles.restore(file.path,''):await window.stagebornNetwork.register(file);if(!ref){skipped++;continue;}let target=scanned?makePath(file.parts):base;if(folderImport){target=null;for(const part of (file.webkitRelativePath||file.name).split('/').slice(0,-1))target=ensureFolder(part,target);}if(paths.has(ref.path)){const existing=existingByPath.get(ref.path);if(existing&&target){const m=metaFor(existing);m.folders=[...new Set([...m.folders,target])];catalog.meta[keyFor(existing)]=m;}if(!existing&&target){const prior=importedFolders.get(ref.path)||[];importedFolders.set(ref.path,[...new Set([...prior,target])]);}skipped++;continue;}importedFolders.set(ref.path,target?[target]:[]);paths.add(ref.path);persistent.push({...ref,sourceId:ref.id,name:file.name,type:ref.type});}catch(e){skipped++;console.warn(e);}}}finally{pendingWrites--;}
-    if(!persistent.length){saveCatalog();render();return say('Импорт завершён. Новых файлов: 0 · Пропущено: '+skipped);}
+    if(!persistent.length){saveCatalog();render();return say(t('Импорт завершён. Новых файлов: 0 · Пропущено: ')+skipped);}
     return changeLibrary(store => persistent.map(file => store.add(mediaRecord(file))), requests => {
       persistent.forEach((file, i) => {fileKeys.set(file, requests[i].result);const target=importedFolders.get(file.path);catalog.meta[keyFor(file)]={folders:target||[],tags:[],favorite:false};});saveCatalog();
       files = files.concat(persistent);
       selected = files.length - 1;selection.clear();if(files[selected])selection.add(files[selected]);
-    }, 'Добавлено файлов: ' + persistent.length + ' · Пропущено: '+skipped);
+    }, t('Добавлено файлов: ') + persistent.length + t(' · Пропущено: ')+skipped);
   }
 
 
@@ -1508,15 +1572,16 @@
       if (mediaKind(next) !== mediaKind(file)) { say('Тип оригинала не совпадает.'); return false; }
       await libraryTransaction('readwrite', store => store.put(mediaRecord(next), key));
       Object.assign(file, next);
+      syncMediaWatch();
       invalidateMediaCatalogIndex();
       try {
         for (const screen of screens.values()) for (const track of screen.playlist || []) if (track.file === file) track.name = file.name;
         render(); renderScreens(); renderPlaylist();
       } catch (error) { console.error(error); say('Оригинал сохранён. Обнови интерфейс перезапуском приложения.'); return true; }
-      say('Оригинал восстановлен: ' + file.name + '. При необходимости отправь материал на экран повторно.');
+      say(t('Оригинал восстановлен: ') + file.name + t('. При необходимости отправь материал на экран повторно.'));
       return true;
     } catch (error) {
-      say('Не удалось восстановить оригинал: ' + error.message);
+      say(t('Не удалось восстановить оригинал: ') + error.message);
       return false;
     } finally { pendingWrites--; }
   }
@@ -1539,7 +1604,7 @@
     if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
 
     const file = files[selected];
-    if(file.missing)return say("Оригинальный файл недоступен: "+file.name);
+    if(file.missing)return say(t('Оригинальный файл недоступен: ')+file.name);
 
     if (isAudio(file)) {
       say('Музыку нужно добавлять в плейлист выбранного экрана.');
@@ -1562,7 +1627,7 @@
 
     }
     renderScreens();
-    say('Отправлено на экраны: '+ready.length+' из '+targets.length+' · '+file.name+(ready.length<targets.length?' (неподключённые пропущены)':''));
+    say(t('Отправлено на экраны: ')+ready.length+t(' из ')+targets.length+' · '+file.name+(ready.length<targets.length?t(' (неподключённые пропущены)'):''));
   }
 
   function supportedMediaFiles(items) {
@@ -1587,7 +1652,7 @@
     const dropped=Array.from(event.dataTransfer.files||[]);
     if(!dropped.length||scanningDrop||pendingWrites)return;
     scanningDrop=true;say('Сканирование каталогов…');
-    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=supportedMediaFiles(scanned.entries);scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say('Ошибка импорта: '+e.message);}finally{scanningDrop=false;}
+    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=supportedMediaFiles(scanned.entries);scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say(t('Ошибка импорта: ')+e.message);}finally{scanningDrop=false;}
   }
   mediaPanel.addEventListener('dragover',event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect='copy';mediaPanel.classList.add('drag-over');});
   mediaPanel.addEventListener('dragleave',event=>{if(!mediaPanel.contains(event.relatedTarget))mediaPanel.classList.remove('drag-over');});
@@ -1639,21 +1704,21 @@
     if(screens.get(id)!==screen)return;
     if(document.querySelector('dialog.networkDialog[open]'))return;
       const dlg=document.createElement('dialog');dlg.className='networkDialog';
-      const title=document.createElement('h2');title.textContent='Подключение: '+getScreenName(id);
-      const label=document.createElement('p');label.textContent='Выбери адрес интерфейса, доступного другому устройству. Не передавай ссылку посторонним.';
+      const title=document.createElement('h2');title.textContent=t('Подключение: ')+getScreenName(id);
+      const label=document.createElement('p');label.textContent=t('Выбери адрес интерфейса, доступного другому устройству. Не передавай ссылку посторонним.');
       dlg.append(title,label);
       for(const entry of info.addresses){
         const card=document.createElement('section');card.className='networkAddress';
-        const heading=document.createElement('strong');heading.textContent=entry.label;
+        const heading=document.createElement('strong');heading.textContent=t(entry.label);
         const detail=document.createElement('small');detail.textContent=entry.name+' · '+entry.ip;
         const row=document.createElement('div');row.className='networkAddressRow';
-        const field=document.createElement('input');field.type='text';field.readOnly=true;field.value=entry.url;field.setAttribute('aria-label','Ссылка: '+entry.name);
-        const copy=document.createElement('button');copy.textContent='Копировать';
-        copy.onclick=async()=>{try{await navigator.clipboard.writeText(entry.url);copy.textContent='Скопировано';}catch(e){field.select();try{copy.textContent=document.execCommand('copy')?'Скопировано':'Ctrl+C';}catch(_){copy.textContent='Ctrl+C';}}};
-        const qr=document.createElement('button');qr.className='networkQrButton';qr.title='Показать QR-код';qr.setAttribute('aria-label',qr.title);qr.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM12 3v6M3 12h6M12 12h9M12 15v6"/></svg>';qr.onclick=async()=>{try{const result=await n.request('/network/qr',{url:entry.url});const q=document.createElement('dialog');q.className='networkDialog qrDialog';const h=document.createElement('h2');h.textContent=getScreenName(id);const img=document.createElement('img');img.src=result.image;img.alt='QR-код подключения';const close=document.createElement('button');close.textContent='Закрыть';close.onclick=()=>q.close();q.append(h,img,close);document.body.append(q);q.onclose=()=>q.remove();q.onclick=e=>{if(e.target===q){const r=q.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)q.close();}};q.showModal();}catch(e){say('QR: '+e.message);}};row.append(field,copy,qr);card.append(heading,detail,row);dlg.append(card);
+        const field=document.createElement('input');field.type='text';field.readOnly=true;field.value=entry.url;field.setAttribute('aria-label',t('Ссылка: ')+entry.name);
+        const copy=document.createElement('button');copy.textContent=t('Копировать');
+        copy.onclick=async()=>{try{await navigator.clipboard.writeText(entry.url);copy.textContent=t('Скопировано');}catch(e){field.select();try{copy.textContent=document.execCommand('copy')?t('Скопировано'):'Ctrl+C';}catch(_){copy.textContent='Ctrl+C';}}};
+        const qr=document.createElement('button');qr.className='networkQrButton';qr.title=t('Показать QR-код');qr.setAttribute('aria-label',qr.title);qr.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM12 3v6M3 12h6M12 12h9M12 15v6"/></svg>';qr.onclick=async()=>{try{const result=await n.request('/network/qr',{url:entry.url});const q=document.createElement('dialog');q.className='networkDialog qrDialog';const h=document.createElement('h2');h.textContent=getScreenName(id);const img=document.createElement('img');img.src=result.image;img.alt=t('QR-код подключения');const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>q.close();q.append(h,img,close);document.body.append(q);q.onclose=()=>q.remove();q.onclick=e=>{if(e.target===q){const r=q.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)q.close();}};q.showModal();}catch(e){say('QR: '+e.message);}};row.append(field,copy,qr);card.append(heading,detail,row);dlg.append(card);
       }
-      if(!info.addresses.length){const empty=document.createElement('p');empty.textContent='Нет доступных сетевых IPv4-адресов.';dlg.append(empty);}
-      const close=document.createElement('button');close.textContent='Закрыть';close.onclick=()=>dlg.close();dlg.append(close);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
+      if(!info.addresses.length){const empty=document.createElement('p');empty.textContent=t('Нет доступных сетевых IPv4-адресов.');dlg.append(empty);}
+      const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>dlg.close();dlg.append(close);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
   }
   async function openNetwork(saved=null){
     const n=window.stagebornNetwork,id='screen-'+nextScreenNumber++;
@@ -1661,7 +1726,7 @@
     n.invalidate(info.token);
     const remote={token:info.token,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
-    screens.set(id,{window:win,remote,ready:false,name:saved?.name||'Сетевой экран '+id.replace('screen-',''),frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
+    screens.set(id,{window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
   document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};
@@ -1672,44 +1737,45 @@
   const sessionSelect = document.querySelector('#sessionSelect');
   const sessionKey = 'stageborn.sessions.v1';
   let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))); } catch (_) {}
+  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))&&(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks)))); } catch (_) {}
   function renderSessions(id = sessionSelect.value) {
-    sessionSelect.replaceChildren(new Option('Выбери сессию', ''));
+    sessionSelect.replaceChildren(new Option(t('Выбери сессию'), ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
     sessionSelect.value = sessions.some(x=>x.id===id) ? id : '';
   }
   function commitSessions(next,id) {
     try { localStorage.setItem(sessionKey,JSON.stringify(next)); }
-    catch(e) { say('Не удалось сохранить сессии: '+e.message); return false; }
+    catch(e) { say(t('Не удалось сохранить сессии: ')+e.message); return false; }
     sessions=next; renderSessions(id); return true;
   }
   async function saveSession(asNew) {
-    if (!libraryReady || pendingWrites) return say('Дождись готовности медиатеки.');
+    if (!libraryReady || pendingWrites) return say(t('Дождись готовности медиатеки.'));
     pruneClosedScreens();
 
     const existing = !asNew && sessions.find(x=>x.id===sessionSelect.value);
-    const name = existing ? existing.name : await askDialog('Название игровой сессии:','','Сохранить');
+    const name = existing ? existing.name : await askDialog(t('Название игровой сессии:'),'','Сохранить');
     if (!name?.trim()) return;
     const id = existing ? existing.id : crypto.randomUUID();
     const libraryFiles=new Set(files);
     const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
+    const trackKeys=playlist=>playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;});
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.visualFile ? key(screen.visualFile) : null,
-      playlistMode:screen.playlistMode, tracks:screen.playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;})}));
+      playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
-    if(missing && !await askDialog('Некоторые файлы удалены из медиатеки ('+missing+'). Сохранить без них?',null,'Сохранить')) return;
-    const local=screens.get('controller');const controller={audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:local.playlist.map(t=>key(t.file)).filter(k=>k!=null)};
+    const local=screens.get('controller');const controller={audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
+    if(missing && !await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить')) return;
     const item={id,name:name.trim(),controller,screens:saved,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
-    if(commitSessions([...sessions.filter(x=>x.id!==id),item],id)) say('Сессия сохранена: '+item.name);
+    if(commitSessions([...sessions.filter(x=>x.id!==id),item],id)) say(t('Сессия сохранена: ')+item.name);
   }
   document.querySelector('#sessionSave').onclick=()=>saveSession(false);
   document.querySelector('#sessionNew').onclick=()=>saveSession(true);
   document.querySelector('#sessionDelete').onclick=async()=>{
     const item=sessions.find(x=>x.id===sessionSelect.value);
-    if(item && await askDialog('Удалить сессию «'+item.name+'»?',null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')) say('Сессия удалена. Медиатека сохранена.');
+    if(item && await askDialog(t('Удалить сессию «')+item.name+t('»?'),null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')) say(t('Сессия удалена. Медиатека сохранена.'));
   };
   // Reuse only an unambiguous, live local screen with the same configured URL.
   function reusableWebScreen(old,saved,opened){
@@ -1719,27 +1785,28 @@
     return matches.length===1?matches[0]:null;
   }
   document.querySelector('#sessionLoad').onclick=async()=>{
-    if(!libraryReady || pendingWrites) return say('Дождись готовности медиатеки.');
+    if(!libraryReady || pendingWrites) return say(t('Дождись готовности медиатеки.'));
     const item=sessions.find(x=>x.id===sessionSelect.value);
-    if(!item) return say('Выбери сессию.');
-    if(screens.size && !await askDialog('Заменить текущие экраны сохранённой сессией?',null,'Восстановить')) return;
+    if(!item) return say(t('Выбери сессию.'));
+    if(screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
     const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
+    const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f;});
     for(const saved of item.screens) {
       const visual=lookup.get(saved.visual)||null;
-      if(saved.visual!=null && !visual) missing++;
-      const tracks=saved.tracks.map(k=>lookup.get(k)).filter(f=>{if(!f)missing++;return !!f;});
+      if(saved.visual!=null && (!visual||visual.missing)) missing++;
+      const tracks=resolveTracks(saved.tracks);
       let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
       if(!id) {
         for(const sid of opened){
           if(old.some(([oid])=>oid===sid))continue;
           const screen=screens.get(sid);if(!screen)continue;
-          closeScreenWindow(screen).catch(error=>say('Не удалось закрыть временный экран: '+error.message));
+          closeScreenWindow(screen).catch(error=>say(t('Не удалось закрыть временный экран: ')+error.message));
           releaseScreenState(sid);
           screens.delete(sid);
         }
         activeScreenId=old[0]?.[0]||'controller'; renderScreens();renderPlaylist();
-        return say('Восстановление отменено: разреши всплывающие окна и повтори.');
+        return say(t('Восстановление отменено: разреши всплывающие окна и повтори.'));
       }
       opened.push(id);
     }
@@ -1748,7 +1815,7 @@
       try{await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none'});}
       catch(e){
         for(const sid of opened){if(old.some(([oid])=>oid===sid))continue;screens.get(sid)?.window.close();screens.delete(sid);}
-        renderScreens();renderPlaylist();return say('Восстановление отменено: '+e.message);
+        renderScreens();renderPlaylist();return say(t('Восстановление отменено: ')+e.message);
       }
       screen.webMode='world';
     }
@@ -1761,14 +1828,14 @@
     }
     for(const [id,screen] of old){
       if(opened.includes(id))continue;
-      closeScreenWindow(screen).catch(error=>say('Не удалось завершить старый экран: '+error.message));
+      closeScreenWindow(screen).catch(error=>say(t('Не удалось завершить старый экран: ')+error.message));
       releaseScreenState(id);
       screens.delete(id);
     }
-    const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=(item.controller?.tracks||[]).map(k=>lookup.get(k)).filter(Boolean).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
+    const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
     activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
     render();renderScreens();renderPlaylist();
-    say('Сессия восстановлена: '+item.name+(missing?' — отсутствует файлов: '+missing:''));
+    say(t('Сессия восстановлена: ')+item.name+(missing?t(' — отсутствует файлов: ')+missing:''));
   };
   renderSessions();
 
@@ -1815,7 +1882,7 @@
   document.querySelector('#remove').addEventListener('click', () => {
     const removed=chosenFiles();if(!removed.length)return;
     const removedSet=new Set(removed);
-    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removedSet.has(f));selection.clear();selected=-1;anchor=null;},'Удалено: '+removed.length);
+    changeLibrary(store=>{for(const file of removed)if(fileKeys.has(file))store.delete(fileKeys.get(file));},()=>{for(const f of removed)delete catalog.meta[keyFor(f)];saveCatalog();files=files.filter(f=>!removedSet.has(f));selection.clear();selected=-1;anchor=null;},t('Удалено: ')+removed.length);
   });
 
   /* Очистить медиатеку */
@@ -1830,6 +1897,10 @@
 
   /* Сообщения от экранов */
 
+  function sendScreenLanguage(id){
+    if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
+  }
+
   function handleMessage(data) {
 
     if (!data || !data.type || !data.screenId) return;
@@ -1841,16 +1912,17 @@
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
     if(data.type==='EFFECT_STATUS'){let set=activeEffects.get(data.screenId);if(!set)activeEffects.set(data.screenId,set=new Set());if(data.playing)set.add(data.effectId);else set.delete(data.effectId);if(data.screenId===activeScreenId)renderEffects();return;}
-    if(data.type==='ATMOSPHERE_STATUS'){screen.atmosphereStatus=data.text;for(const node of document.querySelectorAll('[data-atmosphere-status]'))if(node.dataset.atmosphereStatus===data.screenId)node.textContent=data.text;return;}
+    if(data.type==='ATMOSPHERE_STATUS'){screen.atmosphereStatus=data.text;for(const node of document.querySelectorAll('[data-atmosphere-status]'))if(node.dataset.atmosphereStatus===data.screenId)node.textContent=window.stagebornUI.status(data.text);return;}
     if (data.type === 'AUDIO_OUTPUT_STATUS') {
       screen.audioStatus=data.text;
-      for(const node of document.querySelectorAll('[data-audio-status]')) if(node.dataset.audioStatus===data.screenId){node.textContent=audioDeviceError||data.text;node.hidden=!node.textContent||node.textContent==='Микшер активен';}
+      for(const node of document.querySelectorAll('[data-audio-status]')) if(node.dataset.audioStatus===data.screenId){const raw=audioDeviceError||data.text;node.textContent=window.stagebornUI.status(raw);node.hidden=!raw||raw==='Микшер активен';}
       return;
     }
     if (data.type === 'READY') {
       screen.everReady=true;
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
+      sendScreenLanguage(data.screenId);
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
@@ -1869,10 +1941,10 @@
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
         sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});
-        if (file?.missing) say('Оригинальный файл недоступен: '+file.name);
+        if (file?.missing) say(t('Оригинальный файл недоступен: ')+file.name);
       }
       if (data.screenId === activeScreenId && !file?.missing) {
-        say(getScreenName(data.screenId) + ' подключён.');
+        say(getScreenName(data.screenId) + t(' подключён.'));
       }
 
       return;
@@ -1915,7 +1987,7 @@
       renderMusicTargets();
       if (data.screenId === musicId) {
         renderPlaylist();
-        say(data.text || 'Ошибка воспроизведения музыки.');
+        say(window.stagebornUI.status(data.text || 'Ошибка воспроизведения музыки.'));
       }
       return;
     }
@@ -1975,6 +2047,8 @@
   renderScreens();
   refreshAudioDevices();
   renderPlaylist();
+  window.stagebornUI.onLanguageChange(()=>{for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenLanguage(id);
+    render();renderSessions();renderScreens();renderPlaylist();renderEffects();});
   restoreLibrary();
 
 })();

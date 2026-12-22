@@ -8,7 +8,7 @@
     if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
 
     const file = files[selected];
-    if(file.missing)return say("Оригинальный файл недоступен: "+file.name);
+    if(file.missing)return say(t('Оригинальный файл недоступен: ')+file.name);
 
     if (isAudio(file)) {
       say('Музыку нужно добавлять в плейлист выбранного экрана.');
@@ -31,7 +31,7 @@
 
     }
     renderScreens();
-    say('Отправлено на экраны: '+ready.length+' из '+targets.length+' · '+file.name+(ready.length<targets.length?' (неподключённые пропущены)':''));
+    say(t('Отправлено на экраны: ')+ready.length+t(' из ')+targets.length+' · '+file.name+(ready.length<targets.length?t(' (неподключённые пропущены)'):''));
   }
 
   function supportedMediaFiles(items) {
@@ -56,7 +56,7 @@
     const dropped=Array.from(event.dataTransfer.files||[]);
     if(!dropped.length||scanningDrop||pendingWrites)return;
     scanningDrop=true;say('Сканирование каталогов…');
-    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=supportedMediaFiles(scanned.entries);scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say('Ошибка импорта: '+e.message);}finally{scanningDrop=false;}
+    try{const scanned=await window.stagebornFiles.scan(dropped);const supported=supportedMediaFiles(scanned.entries);scanned.skipped+=scanned.entries.length-supported.length;await addFiles(supported,false,target,scanned);}catch(e){say(t('Ошибка импорта: ')+e.message);}finally{scanningDrop=false;}
   }
   mediaPanel.addEventListener('dragover',event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect='copy';mediaPanel.classList.add('drag-over');});
   mediaPanel.addEventListener('dragleave',event=>{if(!mediaPanel.contains(event.relatedTarget))mediaPanel.classList.remove('drag-over');});

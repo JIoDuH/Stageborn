@@ -1,5 +1,9 @@
   /* Сообщения от экранов */
 
+  function sendScreenLanguage(id){
+    if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
+  }
+
   function handleMessage(data) {
 
     if (!data || !data.type || !data.screenId) return;
@@ -11,16 +15,17 @@
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
     if(data.type==='EFFECT_STATUS'){let set=activeEffects.get(data.screenId);if(!set)activeEffects.set(data.screenId,set=new Set());if(data.playing)set.add(data.effectId);else set.delete(data.effectId);if(data.screenId===activeScreenId)renderEffects();return;}
-    if(data.type==='ATMOSPHERE_STATUS'){screen.atmosphereStatus=data.text;for(const node of document.querySelectorAll('[data-atmosphere-status]'))if(node.dataset.atmosphereStatus===data.screenId)node.textContent=data.text;return;}
+    if(data.type==='ATMOSPHERE_STATUS'){screen.atmosphereStatus=data.text;for(const node of document.querySelectorAll('[data-atmosphere-status]'))if(node.dataset.atmosphereStatus===data.screenId)node.textContent=window.stagebornUI.status(data.text);return;}
     if (data.type === 'AUDIO_OUTPUT_STATUS') {
       screen.audioStatus=data.text;
-      for(const node of document.querySelectorAll('[data-audio-status]')) if(node.dataset.audioStatus===data.screenId){node.textContent=audioDeviceError||data.text;node.hidden=!node.textContent||node.textContent==='Микшер активен';}
+      for(const node of document.querySelectorAll('[data-audio-status]')) if(node.dataset.audioStatus===data.screenId){const raw=audioDeviceError||data.text;node.textContent=window.stagebornUI.status(raw);node.hidden=!raw||raw==='Микшер активен';}
       return;
     }
     if (data.type === 'READY') {
       screen.everReady=true;
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
+      sendScreenLanguage(data.screenId);
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
@@ -39,10 +44,10 @@
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
         sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});
-        if (file?.missing) say('Оригинальный файл недоступен: '+file.name);
+        if (file?.missing) say(t('Оригинальный файл недоступен: ')+file.name);
       }
       if (data.screenId === activeScreenId && !file?.missing) {
-        say(getScreenName(data.screenId) + ' подключён.');
+        say(getScreenName(data.screenId) + t(' подключён.'));
       }
 
       return;
@@ -85,7 +90,7 @@
       renderMusicTargets();
       if (data.screenId === musicId) {
         renderPlaylist();
-        say(data.text || 'Ошибка воспроизведения музыки.');
+        say(window.stagebornUI.status(data.text || 'Ошибка воспроизведения музыки.'));
       }
       return;
     }

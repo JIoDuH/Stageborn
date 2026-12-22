@@ -12,7 +12,7 @@ function setup(existing = []) {
     catalog:{folders:[{id:'target'}],meta}, fileKeys:keys,
     keyFor:f=>String(keys.get(f)), metaFor:f=>meta[keys.get(f)]||{folders:[],tags:[],favorite:false},
     window:{stagebornNetwork:{register:async f=>({path:f.path,id:f.path,type:'image/png'})}},
-    say:m=>notices.push(m), saveCatalog(){}, render(){}, selection:new Set(),
+    t:value=>require('../src/ui/theme.js').translate(value,'ru'),say:m=>notices.push(m), saveCatalog(){}, render(){}, selection:new Set(),
     mediaRecord:f=>f, selected:-1,
     changeLibrary:async(action,apply)=>{const requests=action({add:f=>{writes.push(f);return {result:100+writes.length};}});apply(requests);}
   });

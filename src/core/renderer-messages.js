@@ -4,10 +4,14 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent="Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…";return;}
+  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
 
   switch (data.type) {
+
+    case 'SET_LANGUAGE':
+      setScreenLanguage(data.language);
+      break;
 
     case 'SET_AUDIO_OUTPUT':
       updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
@@ -56,6 +60,7 @@ channel.onmessage = event => {
 
     case 'RENAME_SCREEN':
       if (typeof data.name === 'string' && data.name.trim()) {
+        customScreenName=true;
         screenName = data.name.trim();
         document.title = 'Stageborn — ' + screenName;
       }

@@ -1,5 +1,5 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
-contextBridge.exposeInMainWorld('stagebornFiles',{register(file){const path=webUtils.getPathForFile(file);return path?ipcRenderer.invoke('stageborn-register-file',path,file.type):Promise.resolve(null);},scan(files){return ipcRenderer.invoke("stageborn-scan-drop",files.map(f=>webUtils.getPathForFile(f)).filter(Boolean));},reveal(path){return ipcRenderer.invoke("stageborn-reveal",path);},restore(path,type){return ipcRenderer.invoke('stageborn-register-file',path,type);}});
+contextBridge.exposeInMainWorld('stagebornFiles',{register(file){const path=webUtils.getPathForFile(file);return path?ipcRenderer.invoke('stageborn-register-file',path,file.type):Promise.resolve(null);},scan(files){return ipcRenderer.invoke("stageborn-scan-drop",files.map(f=>webUtils.getPathForFile(f)).filter(Boolean));},reveal(path){return ipcRenderer.invoke("stageborn-reveal",path);},watch(paths){return ipcRenderer.invoke('stageborn-watch-media',paths);},onState(callback){ipcRenderer.on('stageborn-media-state',(_event,state)=>callback(state));},restore(path,type){return ipcRenderer.invoke('stageborn-register-file',path,type);}});
 
 contextBridge.exposeInMainWorld('stagebornWindow',{action:action=>ipcRenderer.invoke('stageborn-window-action',action)});
 
