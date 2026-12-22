@@ -40,7 +40,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
   </button>
   <button id="openNetwork" style="width:100%;margin-top:5px"><span data-i18n="＋ Добавить сетевой экран">＋ Добавить сетевой экран</span></button>
   <div class="screenSelector" id="screenSelector">
-    <div class="noScreens">Нет открытых экранов</div>
+    <div class="noScreens" data-i18n="Нет открытых экранов">Нет открытых экранов</div>
   </div>
 
 <h2><span data-i18n="Микшер">Микшер</span></h2><div id="mixerDock"></div></aside>
@@ -82,7 +82,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
           <div class="library-column-files" id="filesAudio"></div>
         </div>
 
-      </div></div><div id="selectionCount" aria-live="polite">Выбрано: 0</div>
+      </div></div><div id="selectionCount" aria-live="polite" data-i18n="Выбрано: 0">Выбрано: 0</div>
     </section>
 
 
@@ -101,7 +101,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
         <span data-i18n="Музыкальное сопровождение выбранного экрана.">Музыкальное сопровождение выбранного экрана.</span>
       </div>
 
-      <div id="playlistScreenName">Экран не выбран</div>
+      <div id="playlistScreenName" data-i18n="Экран не выбран">Экран не выбран</div>
 
       <label hidden><span data-i18n="Режим воспроизведения">Режим воспроизведения</span> <select id="playlistMode"><option value="shuffle" data-i18n="Случайный">Случайный</option><option value="sequence" data-i18n="Последовательный">Последовательный</option><option value="single" data-i18n="Одиночный">Одиночный</option></select></label>
       <p class="playlistHelp" data-i18n="Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.">Двойной щелчок — запуск трека. Перетащите треки для изменения порядка.</p><div id="playlist"></div>
@@ -109,7 +109,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
       <div class="playlist-controls">
         <button id="addToPlaylist" disabled><span data-i18n="＋ Добавить выбранное">＋ Добавить выбранное</span></button>
         <button hidden id="startPlaylist" class="primary" disabled data-i18n="▶ Старт">▶ Старт</button>
-        <button hidden id="pausePlaylist" disabled>Ⅱ Пауза</button>
+        <button hidden id="pausePlaylist" disabled data-i18n="Ⅱ Пауза">Ⅱ Пауза</button>
         <button hidden id="stopPlaylist" disabled data-i18n="■ Стоп">■ Стоп</button>
         <button hidden id="prevTrack" disabled data-i18n="⏮ Предыдущий">⏮ Предыдущий</button><button hidden id="nextTrack" disabled data-i18n="⏭ Следующий">⏭ Следующий</button><button type="button" id="moveTrackUp" class="playerIcon " title="Переместить выше" aria-label="Переместить выше"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><button type="button" id="moveTrackDown" class="playerIcon " title="Переместить ниже" aria-label="Переместить ниже"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
         <button type="button" id="shufflePlaylist" class="playerIcon " title="Перемешать порядок треков" aria-label="Перемешать порядок треков"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 4-3 5-5m3-4c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg></button>
@@ -117,7 +117,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
         <button type="button" id="clearPlaylist" class="playerIcon " title="Очистить плейлист" aria-label="Очистить плейлист"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>
       </div>
 
-      <div id="playlistState" class="playlist-state">
+      <div id="playlistState" class="playlist-state" data-i18n="Выберите экран, чтобы настроить его музыкальное сопровождение.">
         Выберите экран, чтобы настроить его музыкальное сопровождение.
       </div>
     </section>
@@ -133,7 +133,7 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
 <div id="controlPanel">
 
   <div class="footerRow">
-    <div id="status" class="status" role="status">
+    <div id="status" class="status" role="status" data-i18n="Добавьте материалы в медиатеку и откройте экран, чтобы начать историю.">
       Добавьте материалы в медиатеку и откройте экран, чтобы начать историю.
     </div>
     <small style="color:#c5a15e;white-space:nowrap" id="buildVersion">Stageborn</small> <a href="https://github.com/JIoDuH/Stageborn" target="_blank" rel="noopener noreferrer" style="color:inherit;font-size:11px"><span data-i18n="Исходный код">Исходный код</span></a> <a href="LICENSE" target="_blank" style="color:inherit;font-size:11px">AGPL v3</a>
