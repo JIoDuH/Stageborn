@@ -121,7 +121,7 @@
   }
 
   function makeShuffleBag(screen) {
-    const ids = screen.playlist.map(track => track.id);
+    const ids = screen.playlist.filter(track=>!track.file?.missing).map(track => track.id);
     screen.shuffleBag = shuffleArray(ids);
 
     if (
@@ -137,7 +137,11 @@
     if (!screen.playlist.length) return null;
     if (screen.playlistMode === 'sequence') {
       const i=screen.playlist.findIndex(t=>t.id===screen.currentTrackId);
-      return screen.playlist[(i+1)%screen.playlist.length];
+      for(let offset=1;offset<=screen.playlist.length;offset++){
+        const track=screen.playlist[(i+offset)%screen.playlist.length];
+        if(!track.file?.missing)return track;
+      }
+      return null;
     }
     if (screen.playlistMode === 'single') return null;
 
@@ -145,7 +149,7 @@
       while (screen.shuffleBag.length) {
         const id = screen.shuffleBag.shift();
         const track = screen.playlist.find(item => item.id === id);
-        if (track) return track;
+        if (track&&!track.file?.missing) return track;
       }
       return null;
     };
@@ -801,6 +805,10 @@
     const track = chosen || getNextTrack(screen);
 
     if (!track) {
+      if(screen.playlistMode!=='single'&&screen.playlist.length&&screen.playlist.every(item=>item.file.missing)){
+        sendToScreen(screenId,{type:'STOP_AUDIO'});
+        say(t('Оригинальный файл недоступен: ')+screen.playlist[0].name);
+      }
       resetPlaybackState(screen);
       renderPlaylist();
       return;
