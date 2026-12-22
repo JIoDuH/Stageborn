@@ -3,7 +3,7 @@
   let sessions = [];
   try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))&&(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks)))); } catch (_) {}
   function renderSessions(id = sessionSelect.value) {
-    sessionSelect.replaceChildren(new Option('Выбери сессию', ''));
+    sessionSelect.replaceChildren(new Option(t('Выбери сессию'), ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
     sessionSelect.value = sessions.some(x=>x.id===id) ? id : '';
   }
