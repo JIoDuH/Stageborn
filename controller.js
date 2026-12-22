@@ -1216,9 +1216,9 @@
     const add=(id,name,depth=0)=>{
       const folder=byId.get(id),branch=!!folder&&children.has(id),closed=closedIds.has(id);
       const row=document.createElement('div');row.className='collectionRow';row.style.marginLeft=depth*10+'px';row.dataset.selected=String(collectionId===id);
-      if(folder){const toggle=document.createElement('button');toggle.className='collectionToggle';toggle.textContent=branch?(closed?'▸':'▾'):'•';toggle.disabled=!branch;toggle.title=closed?'Развернуть':'Свернуть';if(branch)toggle.setAttribute('aria-expanded',String(!closed));toggle.onclick=()=>{catalog.closed=closed?(catalog.closed||[]).filter(x=>x!==id):[...(catalog.closed||[]),id];saveCatalog();renderTree();};row.append(toggle);}
+      if(folder){const toggle=document.createElement('button');toggle.className='collectionToggle';toggle.textContent=branch?(closed?'▸':'▾'):'•';toggle.disabled=!branch;toggle.title=t(closed?'Развернуть':'Свернуть');if(branch)toggle.setAttribute('aria-expanded',String(!closed));toggle.onclick=()=>{catalog.closed=closed?(catalog.closed||[]).filter(x=>x!==id):[...(catalog.closed||[]),id];saveCatalog();renderTree();};row.append(toggle);}
       const b=document.createElement('button');b.className='collectionName';b.textContent=name;b.title=name;b.setAttribute('aria-pressed',String(collectionId===id));b.onclick=()=>switchCollection(id);row.append(b);
-      if(folder){const del=document.createElement('button');del.className='collectionDelete';del.title='Удалить коллекцию';del.setAttribute('aria-label','Удалить коллекцию '+name);del.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';del.onclick=()=>deleteCollection(id);row.append(del);
+      if(folder){const del=document.createElement('button');del.className='collectionDelete';del.title=t('Удалить коллекцию');del.setAttribute('aria-label',t('Удалить коллекцию ') + name);del.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';del.onclick=()=>deleteCollection(id);row.append(del);
         b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-folder',id);e.dataTransfer.effectAllowed='move';};
         row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
         row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.style.outline='';};
@@ -1266,7 +1266,7 @@
   const menuIcons={preview:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',send:'M3 3l18 9-18 9 4-9-4-9m4 9h14',star:'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',tag:'M3 3h8l10 10-8 8L3 11z M7 7h.01',folder:'M3 6h7l2 2h9v12H3z',edit:'M4 16L16 4l4 4L8 20H4z',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',close:'M6 6l12 12M18 6L6 18'};
   function popupMenu(event,groups){document.querySelector('.materialPopup')?.remove();const d=document.createElement('div');d.className='materialPopup';d.setAttribute('role','menu');for(const group of groups){if(d.childElementCount)d.append(document.createElement('hr'));for(const [icon,label,fn,disabled] of group){const b=document.createElement('button');b.type='button';b.disabled=!!disabled;b.setAttribute('role','menuitem');b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${menuIcons[icon]}"/></svg>`;b.dataset.action=icon;const labelEl=document.createElement("span");labelEl.textContent=t(label);b.append(labelEl);b.onclick=()=>{dismiss();fn();};d.append(b);}}document.body.append(d);const rect=d.getBoundingClientRect();d.style.left=Math.max(4,Math.min(event.clientX,innerWidth-rect.width-4))+'px';d.style.top=Math.max(4,Math.min(event.clientY,innerHeight-rect.height-4))+'px';function dismiss(){d.remove();document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',dismiss);}function outside(e){if(!d.contains(e.target))dismiss();}function escape(e){if(e.key==='Escape'){e.stopPropagation();dismiss();}}document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape,true);window.addEventListener('blur',dismiss);d.querySelector('button:not(:disabled)')?.focus();}
   function previewMaterial(file){
-    if(file.missing){say('Оригинальный файл недоступен: '+file.name);return;}
+    if(file.missing){say(t('Оригинальный файл недоступен: ')+file.name);return;}
     document.querySelector('.mediaPreview')?.close();
     const d=document.createElement('dialog');d.className='mediaPreview effectDialog';
     const h=document.createElement('h2');h.textContent=metaFor(file).alias||file.name;
@@ -1367,7 +1367,7 @@
             : 'Видео';
 
         kind.textContent =
-          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + ' МБ' + (file.missing ? ' · Файл недоступен' : '');
+          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + t(' МБ') + (file.missing ? t(' · Файл недоступен') : '');
 
         info.append(name, kind);
         row.append(thumb, info);
