@@ -1405,8 +1405,8 @@
     window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{if(failed.length)console.warn('Media watch unavailable:',failed.length);}).catch(console.warn);
   }
   const mediaStateVersions=new WeakMap();
-  async function applyMediaState(state){
-    if(state.watchUnavailable){console.warn('Media watch unavailable');return;}
+  async function applyMediaState(state,report=reportMediaState){
+    if(state.watchUnavailable){if(files.some(file=>file.path===state.path))report('watch',state.path);return;}
     const file=files.find(file=>file.path===state.path);
     if(!file)return;
     const version=(mediaStateVersions.get(file)||0)+1;
@@ -1419,10 +1419,30 @@
         Object.assign(file,ref,{sourceId:ref.id,missing:false});
       }catch{return;}
     }else{file.size=state.size;file.lastModified=state.lastModified;return;}
-    invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();
-    say(t(file.missing?'Оригинальный файл недоступен: ':'Оригинальный файл восстановлен: ')+file.name);
+    report(file.missing?'missing':'restored',file.name);
   }
-  window.stagebornFiles?.onState?.(state=>{applyMediaState(state).catch(console.error);});
+  function reportMediaState(kind,name){
+    if(kind!=='watch'){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
+    say(t(kind==='watch'?'Наблюдение за файлом недоступно: ':kind==='missing'?'Оригинальный файл недоступен: ':'Оригинальный файл восстановлен: ')+name);
+  }
+  function createMediaStateReporter({delay=150,schedule=setTimeout}={}){
+    let timer=null;
+    const pending=new Map();
+    return (kind,name)=>{
+      if(!pending.has(kind))pending.set(kind,new Set());
+      pending.get(kind).add(name);
+      if(timer!==null)return;
+      timer=schedule(()=>{
+        timer=null;
+        const groups=[...pending];pending.clear();
+        if(groups.some(([kind])=>kind!=='watch')){invalidateMediaCatalogIndex();render();renderScreens();renderPlaylist();}
+        const labels={missing:'Недоступных оригиналов: ',restored:'Восстановлено оригиналов: ',watch:'Недоступно наблюдение за файлами: '};
+        say(groups.map(([kind,names])=>t(labels[kind])+names.size).join(' · '));
+      },delay);
+    };
+  }
+  const reportMediaBatch=createMediaStateReporter();
+  window.stagebornFiles?.onState?.(state=>{applyMediaState(state,reportMediaBatch).catch(console.error);});
   function mediaRecord(file) {
     if(file.path) return {name:file.name,mime:file.type,path:file.path,size:file.size,lastModified:file.lastModified,kind:mediaKind(file)};
     return { name: file.name, mime: file.type, lastModified: file.lastModified,
