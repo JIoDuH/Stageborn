@@ -86,7 +86,7 @@ test('effect pads refresh only when active screen or connection state changes',(
   ]);
   const context=vm.createContext({screens,renderEffects:()=>{renders++;}});
   const renderForScreen=vm.runInContext(
-    soundboard.slice(start,end)+'\\nrenderEffectsForScreen',
+    soundboard.slice(start,end)+'\nrenderEffectsForScreen',
     context
   );
   assert.equal(renderForScreen('screen-1'),true);
