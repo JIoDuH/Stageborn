@@ -62,7 +62,7 @@
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
-      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?'Бой':'Мир'));}
+      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
       catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
@@ -247,12 +247,12 @@
     renderScreens();
     renderPlaylist();
 
-    if(selectedScreenIds.size>1){say('Выбрано экранов: '+selectedScreenIds.size);return;}
+    if(selectedScreenIds.size>1){say(t('Выбрано экранов: ')+selectedScreenIds.size);return;}
     if(!selectedScreenIds.size&&screenId!=='controller'){say('Экраны не выбраны.');return;}
     if (screen.ready) {
-      say(getScreenName(screenId) + ' выбран для отправки.');
+      say(getScreenName(screenId) + t(' выбран для отправки.'));
     } else {
-      say(getScreenName(screenId) + ' выбран. Ожидаем подключения.');
+      say(getScreenName(screenId) + t(' выбран. Ожидаем подключения.'));
     }
   }
 
@@ -281,7 +281,7 @@
 
     renderScreens();
     renderPlaylist();
-    say('Экран переименован: ' + trimmedName);
+    say(t('Экран переименован: ') + trimmedName);
   }
 
   async function closeScreen(screenId) {
@@ -289,7 +289,7 @@
     if (!screen) return;
 
     const name = getScreenName(screenId);
-    if (!await askDialog('Закрыть «' + name + '»?',null,'Закрыть')) return;
+    if (!await askDialog(t('Закрыть «') + name + t('»?'),null,'Закрыть')) return;
 
     const closing = screen.window && !screen.window.closed
       ? closeScreenWindow(screen)
@@ -299,9 +299,9 @@
     screens.delete(screenId);
     renderScreens();
     renderPlaylist();
-    say(name + ' закрыт.');
+    say(name + t(' закрыт.'));
 
     // Network screens close asynchronously; do not leak rejected close requests.
-    closing.catch(error => say('Экран удалён из списка, но отключение не подтверждено: ' + error.message));
+    closing.catch(error => say(t('Экран удалён из списка, но отключение не подтверждено: ') + error.message));
   }
 
