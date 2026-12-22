@@ -10,6 +10,7 @@ function setup({fail=false,duplicate=false}={}) {
   const track={file,name:file.name};
   const writes=[],notices=[];let invalidations=0;
   const ctx=vm.createContext({
+    t:value=>require('../src/ui/theme.js').translate(value,'ru'),
     syncMediaWatch(){},
     libraryReady:true,pendingWrites:0,files:duplicate?[file,{path:'/new.png'}]:[file],
     invalidateMediaCatalogIndex(){invalidations++;},
