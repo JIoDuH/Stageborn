@@ -113,7 +113,7 @@
       selected = -1;
       libraryReady = true;
       syncMediaWatch();
-      say('Восстановлено файлов: ' + files.length + ' (изображения: ' + files.filter(isImage).length + ', видео: ' + files.filter(isVideo).length + ', музыка: ' + files.filter(isAudio).length + ')');
+      say(t('Восстановлено файлов: ') + files.length + t(' (изображения: ') + files.filter(isImage).length + t(', видео: ') + files.filter(isVideo).length + t(', музыка: ') + files.filter(isAudio).length + ')');
     } catch (error) {
       console.error(error);
       say('Не удалось открыть постоянную медиатеку: ' + error.message);
