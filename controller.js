@@ -191,6 +191,24 @@
     channel.postMessage({ ...message, screenId });
   }
 
+  /* Освобождение состояния экрана принадлежит профильным модулям. */
+
+  function releaseScreenState(screenId) {
+    forgetScreenSelection(screenId);
+    forgetScreenPlaylistState(screenId);
+    forgetScreenEffects(screenId);
+  }
+
+  /* Нормализуем синхронное и асинхронное закрытие окна. */
+
+  function closeScreenWindow(screen) {
+    try {
+      return Promise.resolve(screen?.window?.close?.());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
   /* Учёт закрытых окон экранов */
 
   function pruneClosedScreens() {
@@ -198,12 +216,9 @@
 
     for (const [screenId, screen] of screens) {
       if (screen.window && screen.window.closed) {
+        releaseScreenState(screenId);
         screens.delete(screenId);
         changed = true;
-
-        if (activeScreenId === screenId) {
-          activeScreenId = 'controller';
-        }
       }
     }
 
@@ -613,22 +628,30 @@
     if (!screen) return;
 
     const name = getScreenName(screenId);
-
     if (!await askDialog('Закрыть «' + name + '»?',null,'Закрыть')) return;
 
-    if (screen.window && !screen.window.closed) {
-      screen.window.close();
-    }
+    const closing = screen.window && !screen.window.closed
+      ? closeScreenWindow(screen)
+      : Promise.resolve();
 
+    releaseScreenState(screenId);
     screens.delete(screenId);
-
-    if (activeScreenId === screenId) {
-      activeScreenId = 'controller';
-    }
-
     renderScreens();
     renderPlaylist();
     say(name + ' закрыт.');
+
+    // Network screens close asynchronously; do not leak rejected close requests.
+    closing.catch(error => say('Экран удалён из списка, но отключение не подтверждено: ' + error.message));
+  }
+
+  /* Состояние выбора принадлежит музыкальному экрану. */
+
+  function forgetScreenPlaylistState(screenId) {
+    musicSelections.delete(screenId);
+    if (musicId === screenId) {
+      musicId = 'controller';
+      selectedPlaylistIndex = -1;
+    }
   }
 
   /* Отрисовка плейлиста */
@@ -903,6 +926,12 @@
   }
 
   const selectedScreenIds=new Set();let screenAnchor=null;
+  function forgetScreenSelection(screenId) {
+    selectedScreenIds.delete(screenId);
+    if (screenAnchor === screenId) screenAnchor = null;
+    if (activeScreenId === screenId) activeScreenId = 'controller';
+  }
+
   function screenSelection(order, current, anchor, id, event = {}) {
     const ids = new Set([...current].filter(value => order.includes(value)));
     if (id === 'controller') {
@@ -979,6 +1008,13 @@
   document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.ctrlKey&&e.key.toLowerCase()==='a'&&mediaPanel.contains(document.activeElement)){e.preventDefault();selection.clear();for(const i of visibleIndices())selection.add(files[i]);}else if(e.key==='Escape'){selection.clear();anchor=null;}else return;selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();});
   let effectSerial=0;const effectPages=new Map(), activeEffects=new Map();
   let renderedEffectsScreen=null;
+  function forgetScreenEffects(screenId) {
+    effects.delete(screenId);
+    activeEffects.delete(screenId);
+    effectPages.delete(screenId);
+    if (renderedEffectsScreen?.id === screenId) renderedEffectsScreen = null;
+  }
+
   function renderEffectsForScreen(screenId){
     const screen=screens.get(screenId);
     const ready=!!screen?.ready;
@@ -1538,8 +1574,10 @@
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     for (const screen of screens.values()) {
-      try { if (screen.window && !screen.window.closed) screen.window.close(); }
-      catch (error) { console.warn('Не удалось закрыть экран:', error); }
+      if (!screen.window || screen.window.closed) continue;
+      closeScreenWindow(screen).catch(error => {
+        console.warn('Не удалось закрыть экран:', error);
+      });
     }
   });
 

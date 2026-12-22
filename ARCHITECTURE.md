@@ -18,6 +18,7 @@ The renderer manifest defines concatenation order. Source sections retain the or
 - Fog rendering uses a worker where supported, with a main-thread fallback. Transition cloud particles are allocated only for mist transitions; an unavailable 2D context commits the media change without leaving a broken overlay.
 - Remote-screen heartbeat requests are single-flight. Per-screen media upload caches are invalidated when a peer is closed or recreated, so reused session tokens cannot point at media IDs from an earlier peer. SSE writes check stream state, cap buffered writes, and bound each offline event queue by both message count (128) and serialized payload size (1 MiB), retaining the newest events under pressure.
 - Audio output changes are serialized and guarded by a request epoch. If a selected output disappears or cannot be selected, playback falls back to the system output while retaining the preferred device for a later retry.
+- Closing a screen releases its playlist-selection state, soundboard Blob references, active-effect state and render cache through module-owned cleanup hooks. Audio output preferences remain persisted by screen slot for restoration; asynchronous network-close failures are handled without retaining stale controller state.
 - Electron performance diagnostics are opt-in through environment flags; normal startup does not enable verbose diagnostics.
 
 ## Compatibility and verification
