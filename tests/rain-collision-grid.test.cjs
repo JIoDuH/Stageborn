@@ -65,14 +65,22 @@ test('collision grid agrees with the original ordered scan over deterministic dr
     if (actual) {
       actual.r = Math.min(10, Math.hypot(actual.r, indexedDrop.r));
       actual.v = Math.max(actual.v, indexedDrop.v);
-    } else {
-      grid.add(indexedDrop, index);
     }
 
     if (expected) {
       expected.r = Math.min(10, Math.hypot(expected.r, referenceDrop.r));
       expected.v = Math.max(expected.v, referenceDrop.v);
+      const replacement = {
+        id: 'replacement-' + index,
+        x: 8 + random() * 944,
+        y: -15 + random() * 351,
+        r: 0.7 + random() * 5.8,
+        v: 0
+      };
+      grid.add({...replacement}, index);
+      reference.push({...replacement});
     } else {
+      grid.add(indexedDrop, index);
       reference.push(referenceDrop);
     }
   }
@@ -87,4 +95,35 @@ test('collision grid clears buckets without retaining old candidates', () => {
 
   grid.clear();
   assert.equal(grid.find({x: 11, y: 10, r: 2, v: 0}), null);
+});
+
+test('collision checks stay local as the drop count grows', () => {
+  const grid = createDropCollisionGrid();
+  const count = 240;
+  let coordinateReads = 0;
+  const positions = [];
+
+  for (let index = 0; index < count; index++) {
+    const x = 8 + (index % 20) * 40;
+    const y = 8 + Math.floor(index / 20) * 40;
+    positions.push({x, y});
+
+    const drop = {id: index, r: 1, v: 0};
+    Object.defineProperties(drop, {
+      x: {get() { coordinateReads++; return x; }},
+      y: {get() { coordinateReads++; return y; }}
+    });
+    grid.add(drop, index);
+  }
+
+  coordinateReads = 0;
+  for (const {x, y} of positions) {
+    grid.find({x: x + 4, y: y + 4, r: 1});
+  }
+
+  const naiveCoordinateReads = count * (count - 1);
+  assert.ok(
+    coordinateReads < naiveCoordinateReads / 10,
+    'spatial lookup should inspect far fewer candidates than a full ordered scan'
+  );
 });
