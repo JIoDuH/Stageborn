@@ -72,12 +72,13 @@ test('failed default fallback keeps output muted and reports the actual failure'
 });
 
 test('stale failed device switch cannot override a newer default-output request',async()=>{
-  let rejectSwitch;
+  let rejectSwitch,signalStarted;
+  const started=new Promise(resolve=>{signalStarted=resolve;});
   const h=setup({
-    setSinkId:id=>id==='speaker-1'?new Promise((_,reject)=>{rejectSwitch=reject;}):Promise.resolve()
+    setSinkId:id=>id==='speaker-1'?new Promise((_,reject)=>{rejectSwitch=reject;signalStarted();}):Promise.resolve()
   });
   h.run();
-  await Promise.resolve();
+  await started;
   assert.deepEqual(h.calls,['speaker-1']);
   h.context.outputSettings.output='default';
   h.run();
