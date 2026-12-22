@@ -345,7 +345,30 @@
   "Браузер заблокировал запуск музыки. Разреши автовоспроизведение звука для Stageborn. После этого нажми «Старт» ещё раз.": "The browser blocked music playback. Allow autoplay for Stageborn, then press Start again.",
   "Не удалось продолжить музыку. Проверь разрешение на воспроизведение звука.": "Could not resume music. Check audio playback permissions.",
   "Удалено: ": "Removed: ",
-  "Без названия": "Untitled"
+  "Без названия": "Untitled",
+  "Не удалось сохранить коллекции: ": "Could not save collections: ",
+  "Нельзя переместить коллекцию внутрь себя.": "Cannot move a collection into itself.",
+  "Сетевой экран недоступен: ": "Network screen unavailable: ",
+  "Разреши всплывающие окна для Stageborn.": "Allow pop-ups for Stageborn.",
+  "Все экраны закрыты.": "All screens closed.",
+  "Коллекция и материалы удалены из медиатеки.": "Collection and media removed from library.",
+  "Не удалось загрузить рамку": "Could not load frame",
+  "Музыка остановлена: ": "Music stopped: ",
+  "♫ Музыка играет: ": "♫ Music playing: ",
+  "Композиция завершена: ": "Track finished: ",
+  "Экран очищен. Музыка продолжает играть.": "Screen cleared. Music continues playing.",
+  "Ошибка воспроизведения видео": "Video playback error",
+  "Воспроизведение: ": "Playing: ",
+  "Видео на паузе": "Video paused",
+  "Нажмите на экран для запуска видео": "Click the screen to start video",
+  "Видео: автоматический запуск со звуком заблокирован": "Video: autoplay with sound blocked",
+  "Изображение открыто: ": "Image opened: ",
+  "Не удалось запустить видео": "Could not start video",
+  "Звук выключен": "Sound off",
+  "Звук включён": "Sound on",
+  "Включите звуки атмосферы": "Enable atmosphere sounds",
+  "Сначала выведите изображение или видео": "Display an image or video first",
+  "Выберите атмосферу и интенсивность выше нуля": "Select an atmosphere and intensity above zero"
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
@@ -358,9 +381,10 @@
     return language==='en'&&Object.hasOwn(english,value)?english[value]:value;
   }
   // Renderer status messages use canonical Russian labels with optional opaque details.
-  const statusPrefixes=['Ошибка звука: ','Ошибка загрузки: ','Ошибка микшера: ','Web Audio недоступен: ','Звук отключён: ','Ошибка воспроизведения аудио: '];
+  const statusPrefixes=Object.keys(english).filter(key=>key.endsWith(': ')).sort((a,b)=>b.length-a.length);
   function translateStatus(value,language){
     if(typeof value!=='string')return '';
+    if(Object.hasOwn(english,value))return translate(value,language);
     const prefix=statusPrefixes.find(key=>value.startsWith(key));
     return prefix?translate(prefix,language)+value.slice(prefix.length):translate(value,language);
   }
