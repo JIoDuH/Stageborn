@@ -73,3 +73,5 @@ test('failed restore preserves reused network screen state',async()=>{
   assert.equal(h.closed.length,0);
   assert.match(h.notices.at(-1),/Восстановление отменено/);
 });
+
+test('restore counts missing originals and deleted controller tracks while preserving recoverable references',async()=>{const saved={...item,controller:{tracks:['track','deleted']}};const h=setup({stored:JSON.stringify([saved])});h.file.missing=true;await load(h);assert.equal(h.controller.playlist[0].file,h.file);assert.equal(h.screens.get('new1').tracks[0],h.file);assert.match(h.notices.at(-1),/отсутствует файлов: 3/);});
