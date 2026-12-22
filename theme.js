@@ -174,7 +174,7 @@
   "Экраны не выбраны.": "No screens selected.",
   "Дождись завершения записи медиатеки.": "Wait for the library write to finish.",
   "Закрыть Stageborn и завершить трансляции?": "Close Stageborn and end broadcasts?",
-  "Добавьте материалы в медиатеку и откройте экран, чтобы начать историю.": "Add media and open a screen to begin your story.",
+  "Добавьте материалы в медиатеку и откройте экран, чтобы начать историю.": "Add media to the library and open a screen to begin the story.",
   "ЛКМ — запуск / стоп · ПКМ — настройки": "Left click — play / stop · Right click — settings",
   "Очистить медиатеку": "Clear media library",
   "Коллекции ▾": "Collections ▾",
@@ -209,7 +209,8 @@
   "Удалено из плейлиста: ": "Removed from playlist: ",
   "Хроники приключений": "Adventure chronicles",
   "История ждёт своего начала": "The story awaits its beginning",
-  "Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…": "Screen disconnected. The host ended the broadcast. Waiting for reconnection…"
+  "Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…": "Screen disconnected. The host ended the broadcast. Waiting for reconnection…",
+  "Выбрано: 0": "Selected: 0"
 };
   const keys={theme:'stageborn-ui-theme',language:'stageborn-ui-language'};
   function normalizeTheme(value){return value==='relic'?'relic':'classic';}
