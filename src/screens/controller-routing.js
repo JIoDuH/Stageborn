@@ -1,22 +1,23 @@
   /* Отправка команды экрану */
 
   function sendRemoteCommand(remote, message) {
+    if (remote.closed) return;
     const network = window.stagebornNetwork;
     const direct = !(message.file instanceof Blob) &&
       ['SET_VISUAL', 'SET_FRAME', 'SET_AUDIO_OUTPUT'].includes(message.type);
 
     if (direct) {
       network.request(network.endpoint('/network/send', remote.token), message)
-        .catch(error => say(error.message));
+        .catch(error => { if (!remote.closed) say(error.message); });
       return;
     }
 
-    remote.queue = remote.queue.catch(() => {}).then(async () =>
-      network.request(
-        network.endpoint('/network/send', remote.token),
-        await network.encode(message, remote.token)
-      )
-    ).catch(error => say(error.message));
+    remote.queue = remote.queue.catch(() => {}).then(async () => {
+      if (remote.closed) return;
+      const encoded = await network.encode(message, remote.token);
+      if (remote.closed) return;
+      return network.request(network.endpoint('/network/send', remote.token), encoded);
+    }).catch(error => { if (!remote.closed) say(error.message); });
   }
 
   function sendToScreen(screenId, message) {
@@ -45,6 +46,7 @@
   /* Нормализуем синхронное и асинхронное закрытие окна. */
 
   function closeScreenWindow(screen) {
+    if (screen?.remote) screen.remote.closed = true;
     try {
       return Promise.resolve(screen?.window?.close?.());
     } catch (error) {
