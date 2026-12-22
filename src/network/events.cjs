@@ -29,7 +29,7 @@ function enqueue(p,side,message,data){
 }
 function emit(p,side,m){
   if(p.closing)return;
-  const data='data: '+JSON.stringify(m)+'\\n\\n';
+  const data='data: '+JSON.stringify(m)+'\n\n';
   if(write(p[side],data))return;
   enqueue(p,side,m,data);
 }
@@ -45,7 +45,7 @@ function events(req,res,p,side){
   res.once('close',cleanup);res.once('finish',cleanup);
   p[side]=res;if(writable(old))old.end();
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive','X-Accel-Buffering':'no'});
-  if(!write(res,': connected\\n\\n')){cleanup();return;}
+  if(!write(res,': connected\n\n')){cleanup();return;}
   if(side==='out'){p.lastSeen=Date.now();presence(p,true);}
   const queue=p[side+'Queue'];
   const pending=queue.splice(0);
@@ -55,7 +55,7 @@ function events(req,res,p,side){
   if(side==='in')emit(p,'in',{type:'NETWORK_PRESENCE',screenId:p.id,online:!!p.online});
   if(!writable(res)){cleanup();return;}
   timer=setInterval(()=>{
-    if(!write(res,': heartbeat\\n\\n')){cleanup();return;}
+    if(!write(res,': heartbeat\n\n')){cleanup();return;}
     if(side==='out'&&Date.now()-p.lastSeen>15000){cleanup();res.destroy();}
   },2000);
 }

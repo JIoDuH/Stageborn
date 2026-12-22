@@ -23,7 +23,7 @@ test('a single oversized event is not retained in an offline queue',()=>{
   const p=peer();
   emit(p,'out',{payload:'x'.repeat(MAX_QUEUE_BYTES)});
   assert.deepEqual(p.outQueue,[]);
-  assert.equal(p.outQueueBytes,undefined);
+  assert.equal(p.outQueueBytes,0);
 });
 test('overloaded stream is destroyed and message queued',()=>{
   const p=peer();
@@ -45,4 +45,11 @@ test('closing peer clears queues and byte accounting and ignores later commands'
   assert.equal(p.inQueueBytes,0);assert.equal(p.outQueueBytes,0);
   assert.equal(p.inQueueSizes.length,0);assert.equal(p.outQueueSizes.length,0);
   assert.equal(p.closing,true);
+});
+
+test('live SSE events use the required blank-line frame delimiter',()=>{
+  const p=peer(),writes=[];
+  p.out={writable:true,writableLength:0,write:data=>{writes.push(data);return true;}};
+  emit(p,'out',{type:'PLAY'});
+  assert.deepEqual(writes,['data: {"type":"PLAY"}\\n\\n']);
 });
