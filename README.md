@@ -82,7 +82,7 @@ Stageborn не является VTT: он дополняет игровой ст
 
 ## План развития
 
-Следующий приоритет — Internationalization & Reliability Update: английский и русский интерфейс, единые настройки и улучшения надёжности. Сейчас интерфейс преимущественно русскоязычный.
+Internationalization & Reliability Update завершён: интерфейс поддерживает русский и английский языки. Следующий этап в разработке — **Stageborn 1.2.0: Battlemap Engine** для физических игровых столов.
 
 Далее: Battlemap Engine для физических игровых столов, Scene Director, распространение в каталогах Linux, модульная архитектура, Atmosphere Engine, Cinematic Engine, Chromecast Engine, Player Companion и Stageborn Workshop. Это планы, а не доступные функции или обещания сроков. [Полная дорожная карта](ROADMAP.md).
 
