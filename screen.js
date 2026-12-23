@@ -548,12 +548,14 @@ let currentAudioTrackId = null;
   function source(file,urls=URL){
     if(!available(file))throw Error('unavailable local media');
     const owned=file instanceof Blob,url=owned?urls.createObjectURL(file):file.url;
-    return {url,close:()=>{if(owned)urls.revokeObjectURL(url);}};
+    let closed=false;
+    return {url,close:()=>{if(closed)return;closed=true;if(owned)urls.revokeObjectURL(url);}};
   }
   const MAX_LAYER_PIXELS=64*1024*1024;
   function checkBudget(images,extra){
     let total=0;
     for(const image of [...images,extra].filter(Boolean)){
+      if(!Number.isSafeInteger(image.width)||image.width<=0||!Number.isSafeInteger(image.height)||image.height<=0)throw Error('invalid image dimensions');
       const pixels=image.width*image.height;
       if(!Number.isSafeInteger(pixels)||pixels<=0)throw Error('invalid image dimensions');
       total+=pixels;if(total>MAX_LAYER_PIXELS)throw Error('layer pixel budget exceeded');

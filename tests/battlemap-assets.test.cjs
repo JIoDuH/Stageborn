@@ -36,3 +36,11 @@ test('local fetch receives cancellation signal and rejects redirects',async()=>{
   const abort=new AbortController();
   await assert.rejects(assets.bitmap({url:'/network/local-media?id=abc'},()=>assert.fail('decode'),async(url,opts)=>{assert.equal(opts.signal,abort.signal);assert.equal(opts.redirect,'error');abort.abort();return {ok:true,blob:async()=>new Blob()};},abort.signal),{name:'AbortError'});
 });
+
+test('asset cleanup is idempotent',()=>{
+  let revoked=0;const urls={createObjectURL:()=> 'blob:test',revokeObjectURL:()=>revoked++};
+  const source=assets.source(new Blob(),urls);source.close();source.close();assert.equal(revoked,1);
+});
+test('layer dimensions must individually be positive safe integers',()=>{
+  for(const [width,height] of [[-2,-3],[0.5,4],[4,0.5],['2',3],[0,4]])assert.throws(()=>assets.checkBudget([],{width,height}),/dimensions/);
+});
