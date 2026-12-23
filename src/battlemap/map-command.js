@@ -8,6 +8,7 @@
     return !!old&&old.file===next.file&&old.kind===next.kind&&old.doc.id===next.doc.id&&
       old.doc.map.width===next.doc.map.width&&old.doc.map.height===next.doc.map.height&&old.doc.map.assetId===next.doc.map.assetId&&
       old.layerFiles.length===next.layerFiles.length&&next.layerFiles.every(a=>old.layerFiles.some(b=>b.id===a.id&&b.file===a.file))&&
+      old.doc.layers.length===next.doc.layers.length&&
       next.doc.layers.every(a=>old.doc.layers.some(b=>b.id===a.id&&b.assetId===a.assetId));
   }
   function liveAction(confirmed,next,{pending=false,freezePending=false,failed=false,thaw=false}={}){

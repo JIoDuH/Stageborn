@@ -54,3 +54,10 @@ test('reentrant supersession retains the newest request and only its timer',()=>
  assert.deepEqual(calls,[['second',false,'superseded'],['third',true,'applied',{}]]);
  assert.equal(timers.size,0);
 });
+
+test('metadata update cannot silently remove a document layer while retaining its file',()=>{
+ const file={},layerFile={},map={width:100,height:100,assetId:'base'};
+ const old={file,kind:'image',doc:{id:'map',map,layers:[{id:'layer',assetId:'asset'}]},layerFiles:[{id:'layer',file:layerFile}]};
+ const next={...old,doc:{...old.doc,layers:[]}};
+ assert.equal(api.canUpdate(old,next),false);
+});
