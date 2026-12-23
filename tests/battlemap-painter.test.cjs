@@ -30,3 +30,13 @@ test('painter clips to map, draws image before grid and restores context',()=>{
   assert.ok(names.indexOf('drawImage')<names.indexOf('stroke'));
   assert.equal(names[0],'save');assert.equal(names.at(-1),'restore');
 });
+
+test('failed layer composition blacks out the intermediate frame before propagating',()=>{
+  const doc=model.createMapDocument();
+  doc.fog.enabled=true;
+  doc.layers=[{id:'missing',name:'Missing',visible:true,locked:false,opacity:1,order:0,assetId:'missing'}];
+  const calls=[];
+  const ctx={save(){calls.push('save');},restore(){calls.push('restore');},fillRect(){calls.push('black');},transform(){},beginPath(){},rect(){},clip(){},drawImage(){calls.push('image');}};
+  assert.throws(()=>painter.paint(ctx,{},doc,{width:800,height:600}),/missing layer/);
+  assert.deepEqual(calls,['save','black','image','restore','save','black','restore']);
+});

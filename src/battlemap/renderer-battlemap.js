@@ -41,7 +41,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
-    for(const [id,blob] of assets){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
+    for(const [id,blob] of assets){if(token!==visualGeneration)break;const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
   }catch{for(const bitmap of layerImages.values())bitmap.close();
     if(token===visualGeneration)cancelTransition();
     return;
@@ -58,7 +58,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   let stopFrames=null;
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
-    if(!width||!height)return;
+    if(!width||!height)throw Error('display has no drawable area');
     const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16777216/(width*height)));
     const w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
     if(canvas.width!==w)canvas.width=w;
@@ -71,10 +71,10 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
   battlemapPresentation=presentation;
-  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation)presentation.redraw();});
+  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation){try{presentation.redraw();}catch{}}});
   presentation.observer.observe(stage);
   if(kind==='video'){
-    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation)presentation.redraw();});
+    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation){try{presentation.redraw();}catch{}}});
     image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   return true;

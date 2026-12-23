@@ -4,7 +4,7 @@
     const api=globalThis.stagebornBattlemapCommand;
     if(!battlemapCommands||battlemapLocalTarget(id)!==screen)return false;
     const requestId=crypto.randomUUID();
-    const update=!forceOpen&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
+    const update=!forceOpen&&!battlemapCommands.has(id)&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
     battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
       if(screens.get(id)!==screen)return;
       if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;screen.visualFile=null;renderScreens();}
@@ -35,7 +35,7 @@
   }
   if(freezeButton)freezeButton.onclick=()=>{
     if(!battlemapEdit?.screen||!battlemapLocalTarget(battlemapEdit.id))return;
-    if(!battlemapEdit.screen.battlemap)return;
+    if(!battlemapEdit.screen.battlemapConfirmed||battlemapCommands?.has(battlemapEdit.id))return;
     hideBattlemapRuler();
     battlemapFreezeActive=!battlemapFreezeActive;
     sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_FREEZE',show:battlemapFreezeActive});

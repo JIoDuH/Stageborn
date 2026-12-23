@@ -622,18 +622,24 @@
       layers.paint(ctx,doc,options.layerImages);
       const cells=visibleCells(doc,viewport);
       if(cells.length){
-      ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
-      ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
-      ctx.beginPath();
-      for(const cell of cells){
-        const vertices=geometry.cellVertices(cell,doc.grid);
-        ctx.moveTo(vertices[0].x,vertices[0].y);
-        for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
-        ctx.closePath();
+        ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
+        ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
+        ctx.beginPath();
+        for(const cell of cells){
+          const vertices=geometry.cellVertices(cell,doc.grid);
+          ctx.moveTo(vertices[0].x,vertices[0].y);
+          for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
+          ctx.closePath();
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
-      }
-    }finally{ctx.restore();}
+    }catch(error){
+      // Never leave an unmasked intermediate frame visible after a drawing error.
+      ctx.restore();
+      ctx.save();try{ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);}finally{ctx.restore();}
+      throw error;
+    }
+    ctx.restore();
     if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
     tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
@@ -2737,7 +2743,7 @@
     const api=globalThis.stagebornBattlemapCommand;
     if(!battlemapCommands||battlemapLocalTarget(id)!==screen)return false;
     const requestId=crypto.randomUUID();
-    const update=!forceOpen&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
+    const update=!forceOpen&&!battlemapCommands.has(id)&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
     battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
       if(screens.get(id)!==screen)return;
       if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;screen.visualFile=null;renderScreens();}
@@ -2768,7 +2774,7 @@
   }
   if(freezeButton)freezeButton.onclick=()=>{
     if(!battlemapEdit?.screen||!battlemapLocalTarget(battlemapEdit.id))return;
-    if(!battlemapEdit.screen.battlemap)return;
+    if(!battlemapEdit.screen.battlemapConfirmed||battlemapCommands?.has(battlemapEdit.id))return;
     hideBattlemapRuler();
     battlemapFreezeActive=!battlemapFreezeActive;
     sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_FREEZE',show:battlemapFreezeActive});

@@ -581,18 +581,24 @@ let currentAudioTrackId = null;
       layers.paint(ctx,doc,options.layerImages);
       const cells=visibleCells(doc,viewport);
       if(cells.length){
-      ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
-      ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
-      ctx.beginPath();
-      for(const cell of cells){
-        const vertices=geometry.cellVertices(cell,doc.grid);
-        ctx.moveTo(vertices[0].x,vertices[0].y);
-        for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
-        ctx.closePath();
+        ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
+        ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
+        ctx.beginPath();
+        for(const cell of cells){
+          const vertices=geometry.cellVertices(cell,doc.grid);
+          ctx.moveTo(vertices[0].x,vertices[0].y);
+          for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
+          ctx.closePath();
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
-      }
-    }finally{ctx.restore();}
+    }catch(error){
+      // Never leave an unmasked intermediate frame visible after a drawing error.
+      ctx.restore();
+      ctx.save();try{ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);}finally{ctx.restore();}
+      throw error;
+    }
+    ctx.restore();
     if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
     tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
@@ -663,7 +669,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
-    for(const [id,blob] of assets){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
+    for(const [id,blob] of assets){if(token!==visualGeneration)break;const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
   }catch{for(const bitmap of layerImages.values())bitmap.close();
     if(token===visualGeneration)cancelTransition();
     return;
@@ -680,7 +686,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   let stopFrames=null;
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
-    if(!width||!height)return;
+    if(!width||!height)throw Error('display has no drawable area');
     const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16777216/(width*height)));
     const w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
     if(canvas.width!==w)canvas.width=w;
@@ -693,10 +699,10 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
   battlemapPresentation=presentation;
-  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation)presentation.redraw();});
+  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation){try{presentation.redraw();}catch{}}});
   presentation.observer.observe(stage);
   if(kind==='video'){
-    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation)presentation.redraw();});
+    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation){try{presentation.redraw();}catch{}}});
     image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   return true;
