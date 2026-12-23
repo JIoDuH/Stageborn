@@ -2,6 +2,8 @@
 (function(root){
   'use strict';
   const english = {
+    'Экран подключён':'Display connected',
+    'Нет подключения к экрану':'Display disconnected',
     'Настройки слоя':'Layer settings',
     'Развернуть редактор':'Expand editor',
     'Экран не подтвердил карту. Повтори синхронизацию.':'Display did not confirm the map. Retry synchronization.',

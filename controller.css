@@ -1177,3 +1177,7 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 #battlemapDialog .battlemapLayer details{grid-column:1/-1;min-width:0}
 #battlemapDialog .battlemapLayer details label{display:grid;gap:4px;margin-block:6px}
 #battlemapDialog [hidden]{display:none!important}
+
+#battlemapConnection{font-size:.85em;color:#d6b879;white-space:normal}
+#battlemapConnection[data-connected="true"]{color:#9bc58a}
+#battlemapConnection::before{content:'●';margin-inline-end:.4em}
