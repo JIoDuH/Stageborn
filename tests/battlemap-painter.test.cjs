@@ -82,3 +82,11 @@ test('failed fog composition uses opaque black source-over regardless of inherit
  paint(ctx,{},doc,viewport);
  assert.deepEqual(fills.at(-1),[1,'source-over','#000']);
 });
+
+test('cached grid geometry is reused when only its appearance changes',()=>{
+ const doc=documentFor(),calls=[],noop=()=>{};
+ const ctx=new Proxy({moveTo(...p){calls.push(p);},lineTo(...p){calls.push(p);}},{get:(o,k)=>o[k]??noop});
+ paint(ctx,{},doc,viewport);const before=calls.slice();calls.length=0;
+ doc.grid.color='#ff0000';doc.grid.opacity=.25;paint(ctx,{},doc,viewport);
+ assert.deepEqual(calls,before);assert.equal(ctx.strokeStyle,'#ff0000');
+});

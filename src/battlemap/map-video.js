@@ -11,7 +11,7 @@
     const schedule=()=>{if(active)handle=native?video.requestVideoFrameCallback(tick):scheduler.requestAnimationFrame(tick);};
     function tick(){
       handle=null;if(!active)return;
-      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){lastTime=video.currentTime;draw();}}
+      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){draw();lastTime=video.currentTime;}else if(video.readyState<2){lastTime=-1;}}
       catch{active=false;}
       finally{schedule();}
     }

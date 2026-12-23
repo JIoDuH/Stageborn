@@ -593,7 +593,7 @@ let currentAudioTrackId = null;
     const schedule=()=>{if(active)handle=native?video.requestVideoFrameCallback(tick):scheduler.requestAnimationFrame(tick);};
     function tick(){
       handle=null;if(!active)return;
-      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){lastTime=video.currentTime;draw();}}
+      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){draw();lastTime=video.currentTime;}else if(video.readyState<2){lastTime=-1;}}
       catch{active=false;}
       finally{schedule();}
     }
@@ -628,7 +628,8 @@ let currentAudioTrackId = null;
   const maskCache=new WeakMap();
   const gridCache=new WeakMap();
   function gridVertices(ctx,doc,viewport){
-    const key=JSON.stringify([doc.map.width,doc.map.height,doc.view,doc.grid,viewport.width,viewport.height]);
+    const g=doc.grid;
+    const key=JSON.stringify([doc.map.width,doc.map.height,doc.view,g.type,g.visible,g.cellSize,g.originX,g.originY,g.orientation,viewport.width,viewport.height]);
     const cached=gridCache.get(ctx);
     if(cached?.key===key)return cached.vertices;
     const vertices=visibleCells(doc,viewport).map(cell=>geometry.cellVertices(cell,doc.grid));
@@ -671,12 +672,12 @@ let currentAudioTrackId = null;
       layers.paint(ctx,doc,options.layerImages);
       const cells=gridVertices(ctx,doc,viewport);
       if(cells.length){
-        ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
+        ctx.strokeStyle=doc.grid.color;
         ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
         ctx.beginPath();
         for(const vertices of cells){
           ctx.moveTo(vertices[0].x,vertices[0].y);
-          for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
+          for(let i=1;i<vertices.length;i++)ctx.lineTo(vertices[i].x,vertices[i].y);
           ctx.closePath();
         }
         ctx.stroke();

@@ -23,3 +23,9 @@ test('drawing failure stops callback loop',()=>{
   const s=scheduler(),video={readyState:2,currentTime:0};
   watch(video,()=>{throw Error('draw');},s);s.tick();assert.equal(s.queue.size,0);
 });
+
+test('fallback redraws recovered frames at the same media timestamp',()=>{
+ const s=scheduler(),video={readyState:2,currentTime:0};let draws=0;
+ const stop=watch(video,()=>draws++,s);s.tick();video.readyState=1;s.tick();video.readyState=2;s.tick();
+ assert.equal(draws,2);stop();
+});
