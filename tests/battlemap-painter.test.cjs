@@ -75,3 +75,10 @@ test('cached grid matches fresh geometry after mutable camera and grid edits',()
   paint(other,{},doc,viewport);assert.deepEqual(changed,fresh);
   doc.grid.visible=false;assert.deepEqual(frame(),[]);
 });
+
+test('failed fog composition uses opaque black source-over regardless of inherited blend mode',()=>{
+ const doc=documentFor();doc.fog.enabled=true;const fills=[],noop=()=>{};
+ const ctx=new Proxy({canvas:{width:800,height:600},globalCompositeOperation:'destination-out',fillRect(){fills.push([this.globalAlpha,this.globalCompositeOperation,this.fillStyle]);}},{get:(o,k)=>o[k]??noop});
+ paint(ctx,{},doc,viewport);
+ assert.deepEqual(fills.at(-1),[1,'source-over','#000']);
+});

@@ -714,7 +714,7 @@ let currentAudioTrackId = null;
     const target=ctx.canvas,mask=options.mask,transition=options.fogTransition;
     ctx.save();
     try{
-      ctx.globalAlpha=1;ctx.fillStyle='#000';
+      ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
       if(!mask||!target)throw Error('missing fog surface');
       const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0]);
       if(transition||maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
@@ -744,7 +744,7 @@ let currentAudioTrackId = null;
       }
       ctx.globalAlpha=options.gmPreview?.35:1;
       ctx.drawImage(mask,0,0,viewport.width,viewport.height);
-    }catch{if(mask)maskCache.delete(mask);ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
+    }catch{if(mask)maskCache.delete(mask);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,viewport.width,viewport.height);}
     finally{ctx.restore();}
   }
   return Object.freeze({visibleCells,paint});
