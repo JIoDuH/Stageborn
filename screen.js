@@ -770,6 +770,9 @@ function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}catch{}
 }
+function cleanupBattlemap(...actions){
+  for(const action of actions){try{action();}catch(error){console.error('Battlemap cleanup failed',error);}}
+}
 function releaseBattlemapLayers(images){
   for(const bitmap of images.values()){try{bitmap.close();}catch(error){console.error('Battlemap bitmap cleanup failed',error);}}
   images.clear();
@@ -777,9 +780,7 @@ function releaseBattlemapLayers(images){
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   const p=battlemapPresentation;battlemapPresentation=null;
-  p.observer?.disconnect();
-  if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);
-  try{p.stopVideo?.();}finally{releaseBattlemapLayers(p.layerImages);}
+  cleanupBattlemap(()=>p.observer?.disconnect(),()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);},()=>p.stopVideo?.(),()=>releaseBattlemapLayers(p.layerImages));
 }
 function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
@@ -820,7 +821,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   const mask=document.createElement('canvas');
   const transitionMask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
-  if(kind==='video')presentation.stopVideo=()=>{stopFrames?.();image.pause();image.removeAttribute('src');image.load();};
+  if(kind==='video')presentation.stopVideo=()=>cleanupBattlemap(()=>stopFrames?.(),()=>image.pause(),()=>image.removeAttribute('src'),()=>image.load());
   let stopFrames=null;
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;

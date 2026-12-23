@@ -154,3 +154,10 @@ test('layer disposal continues when one bitmap fails to close',async()=>{
  await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
  context.disposeBattlemap();context.disposeBattlemap();assert.equal(closed,2);
 });
+
+test('video cleanup failures do not interrupt remaining disposal operations',()=>{
+ const {context}=harness(),calls=[];context.console={error(){}};
+ vm.runInContext("battlemapPresentation={observer:{disconnect(){throw Error('observer');}},stopVideo(){throw Error('video');},layerImages:new Map([['a',{close(){cleanupCalls.push('layer');}}]])}",Object.assign(context,{cleanupCalls:calls}));
+ context.disposeBattlemap();context.disposeBattlemap();assert.deepEqual(calls,['layer']);
+ const actions=[];context.cleanupBattlemap(()=>{throw Error('pause');},()=>actions.push('detach'),()=>actions.push('load'));assert.deepEqual(actions,['detach','load']);
+});
