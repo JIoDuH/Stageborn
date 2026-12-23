@@ -2880,7 +2880,7 @@
   let battlemapEdit=null,battlemapOpening=false;
   const battlemapPreview=document.querySelector('#battlemapPreview');
   const fogToggle=document.querySelector('#battlemapFogEnabled'),fogMode=document.querySelector('#battlemapFogMode');
-  let fogPreviewMask=null;
+  let fogPreviewMask=null,previewSurface=null;
   let battlemapTool=null,battlemapFreezeActive=false;
   const battlemapFreezeCommands=globalThis.stagebornBattlemapCommand?.tracker({timeout:5000});
   const freezeButton=document.querySelector('#battlemapFreeze');
@@ -3000,7 +3000,15 @@
         const d=Math.min(window.devicePixelRatio||1,2);const w=Math.round(battlemapPreview.clientWidth*d),h=Math.round(battlemapPreview.clientHeight*d);if(battlemapPreview.width!==w)battlemapPreview.width=w;if(battlemapPreview.height!==h)battlemapPreview.height=h;
         const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#302219';ctx.fillRect(0,0,battlemapPreview.clientWidth,battlemapPreview.clientHeight);ctx.strokeStyle='#806035';ctx.lineWidth=1;ctx.beginPath();for(let x=-battlemapPreview.clientHeight;x<battlemapPreview.clientWidth;x+=12){ctx.moveTo(x,0);ctx.lineTo(x+battlemapPreview.clientHeight,battlemapPreview.clientHeight);}ctx.stroke();ctx.save();ctx.translate(v.x,v.y);ctx.beginPath();ctx.rect(0,0,v.width,v.height);ctx.clip();
         if(!fogPreviewMask)fogPreviewMask=document.createElement('canvas');
-        try{globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps,tool:battlemapTool,language:window.stagebornUI.language});
+        try{
+          if(!previewSurface)previewSurface=document.createElement('canvas');
+          const pw=Math.max(1,Math.round(v.width*d)),ph=Math.max(1,Math.round(v.height*d));
+          if(previewSurface.width!==pw)previewSurface.width=pw;
+          if(previewSurface.height!==ph)previewSurface.height=ph;
+          const pc=previewSurface.getContext('2d');if(!pc)throw Error('preview canvas unavailable');
+          pc.setTransform(pw/v.width,0,0,ph/v.height,0,0);
+          globalThis.stagebornBattlemapPainter.paint(pc,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps,tool:battlemapTool,language:window.stagebornUI.language});
+          ctx.drawImage(previewSurface,0,0,v.width,v.height);
           const drag=battlemapDrag;if(drag&&['reveal','hide'].includes(drag.mode)){const geo=globalThis.stagebornBattlemapGeometry,view=previewView(doc),point=p=>geo.screenToMap(previewPoint(p.x,p.y,v),view,v);const points=globalThis.stagebornBattlemapFog.selection(drag.shape,point({x:drag.startX,y:drag.startY}),point(drag),doc.map,drag.trail.map(point),drag.square);if(points.length){ctx.beginPath();points.forEach((p,i)=>{const q=geo.mapToScreen(p,view,v);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();}}
         }finally{ctx.restore();}
         ctx.strokeStyle='#e0c17e';ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,Math.max(0,v.width-2),Math.max(0,v.height-2));
@@ -3199,7 +3207,7 @@
     document.querySelector('#battlemapCalibrate').click();
   };
   document.querySelector('#battlemapCancel').onclick=()=>battlemapDialog.close();
-  battlemapDialog.addEventListener('close',()=>{if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
+  battlemapDialog.addEventListener('close',()=>{if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;
