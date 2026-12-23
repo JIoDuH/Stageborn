@@ -153,3 +153,7 @@ Freeze now uses a separate short acknowledgement tracker, reusing map-command. A
 Catalog records and session assignments share the same version-1 map/reference validation. Invalid stored catalogs and structurally malformed sessions are not silently overwritten. Stale localStorage snapshots reject writes when a change is detected; this is optimistic conflict detection, not an atomic cross-window transaction. Reopen the controller after a conflict. Failed map restoration never falls back to a bare visual or web source in the local window configuration. Missing tracks are excluded. Original file keys and schema versions remain unchanged.
 
 Regression correction: valid sessions in a partially malformed collection remain readable, while writes are blocked to preserve the original data. Recoverable missing media references in playlists remain intact so relinking continues to work.
+
+## UI and localization audit
+
+The prepared-map catalog belongs to the media library, not the top-level application layout. Dynamic editor target/status labels are refreshed when the language changes. Display-only buttons are disabled for offline drafts. Layer numeric inputs have visible translated labels and can wrap within narrow layouts. Preview accessibility links its navigation instructions. Static and dynamic English label coverage is checked automatically; actual narrow-window rendering and keyboard-only interaction still need acceptance.

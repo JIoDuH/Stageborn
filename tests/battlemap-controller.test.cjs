@@ -38,3 +38,15 @@ test('battlemap dialog static labels have English translations',()=>{
   const {translate}=require('../src/ui/theme.js');
   for(const match of html.slice(start,end).matchAll(/data-i18n="([^"]+)"/g))assert.notEqual(translate(match[1],'en'),match[1],match[1]);
 });
+
+test('catalog is located in the media library and all its labels are translated',()=>{
+  const html=read('index.html'),start=html.indexOf('class="battlemapCatalogControls"'),library=html.indexOf('class="workspace-section librarySection"'),toolbar=html.indexOf('class="libraryToolbar"');
+  assert.ok(library<start&&start<toolbar);
+  const {translate}=require('../src/ui/theme.js');
+  for(const m of html.slice(start,toolbar).matchAll(/data-i18n="([^"]+)"/g))assert.notEqual(translate(m[1],'en'),m[1],m[1]);
+});
+test('preview accessibility and dynamic layer labels have translations',()=>{
+  const html=read('index.html'),{translate}=require('../src/ui/theme.js');
+  assert.match(html,/id="battlemapPreview"[^>]+aria-describedby="battlemapNavigationHint"/);
+  for(const label of ['Предпросмотр карты','Прозрачность слоя, %','Положение слоя X','Положение слоя Y','Ширина слоя','Высота слоя','Подготовка карты без экрана'])assert.notEqual(translate(label,'en'),label);
+});
