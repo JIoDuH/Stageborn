@@ -768,7 +768,9 @@ function freezeBattlemap(show){
 }
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
-  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}catch{}
+  const previous=p.tool;
+  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}
+  catch{p.tool=previous;try{p.redraw();}catch{}}
 }
 function cleanupBattlemap(...actions){
   for(const action of actions){try{action();}catch(error){console.error('Battlemap cleanup failed',error);}}
@@ -863,10 +865,11 @@ function updateBattlemap(doc){
   p.tool=null;
   const fog=globalThis.stagebornBattlemapFog;
   const kind=fog?fog.transitionKind(previous.fog,p.doc.fog):'replace';
+  try{
   if(kind!=='unchanged'){
     if(p.fogFrame!=null){cancelAnimationFrame(p.fogFrame);p.fogFrame=null;}
     p.fogTransition=null;
-    if(typeof requestAnimationFrame==='function'){
+    if(fog&&typeof requestAnimationFrame==='function'){
       const start=performance.now();
       const from=fog.blendStates(previousTransition,previous.fog);
       p.fogTransition={from,progress:0};
@@ -874,13 +877,14 @@ function updateBattlemap(doc){
         p.fogFrame=null;if(battlemapPresentation!==p)return;
         const progress=fog.transitionProgress(now-start);
         p.fogTransition=progress===1?null:{from,progress};
-        try{p.redraw();}catch(error){p.fogTransition=null;console.error('Fog transition failed',error);report('Ошибка отрисовки карты.');return;}
+        try{p.redraw();}catch(error){p.fogTransition=null;try{p.redraw();}catch{}console.error('Fog transition failed',error);report('Ошибка отрисовки карты.');return;}
         if(progress<1)p.fogFrame=requestAnimationFrame(tick);
       };
       p.fogFrame=requestAnimationFrame(tick);
     }
   }
-  try{p.redraw();return true;}catch{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);p.fogFrame=null;p.fogTransition=null;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
+  p.redraw();return true;
+  }catch{cleanupBattlemap(()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);});p.fogFrame=null;p.fogTransition=null;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
 }
 
 let battlemapRuler=null;

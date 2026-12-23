@@ -161,3 +161,23 @@ test('video cleanup failures do not interrupt remaining disposal operations',()=
  context.disposeBattlemap();context.disposeBattlemap();assert.deepEqual(calls,['layer']);
  const actions=[];context.cleanupBattlemap(()=>{throw Error('pause');},()=>actions.push('detach'),()=>actions.push('load'));assert.deepEqual(actions,['detach','load']);
 });
+
+test('failed tool drawing restores the previously displayed tool',async()=>{
+ const {context}=harness(),doc=model.createMapDocument();
+ context.stagebornBattlemapTools=require('../src/battlemap/map-tools.js');
+ await context.openBattlemap(new Blob(['image']),doc);
+ const frames=[];context.stagebornBattlemapPainter.paint=(ctx,image,d,v,o)=>{frames.push(o.tool?.a.x??null);if(o.tool?.a.x===20)throw Error('draw');};
+ context.setBattlemapTool(doc.id,{kind:'pointer',a:{x:10,y:10}});
+ context.setBattlemapTool(doc.id,{kind:'pointer',a:{x:20,y:20}});
+ assert.deepEqual(frames,[10,20,10]);
+});
+test('failed transition setup rolls back the document and allows subsequent updates',async()=>{
+ const {context}=harness(),doc=model.createMapDocument();
+ await context.openBattlemap(new Blob(['image']),doc);
+ context.stagebornBattlemapFog={transitionKind:()=> 'replace',blendStates:()=>{throw Error('transition setup');}};
+ context.requestAnimationFrame=()=>1;context.performance={now:()=>0};
+ const frames=[];context.stagebornBattlemapPainter.paint=(ctx,image,d)=>frames.push(d.view.zoom);
+ doc.view.zoom=2;assert.equal(context.updateBattlemap(doc),false);assert.deepEqual(frames,[1]);
+ context.stagebornBattlemapFog.transitionKind=()=> 'unchanged';
+ assert.equal(context.updateBattlemap(doc),true);assert.deepEqual(frames,[1,2]);
+});
