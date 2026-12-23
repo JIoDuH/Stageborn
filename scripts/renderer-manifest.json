@@ -28,6 +28,10 @@
   ],
   "screen.js": [
     "src/screens/renderer-bootstrap.js",
+    "src/battlemap/map-geometry.js",
+    "src/battlemap/map-document.js",
+    "src/battlemap/map-painter.js",
+    "src/battlemap/renderer-battlemap.js",
     "src/screens/renderer-frame.js",
     "src/audio/renderer-playback.js",
     "src/screens/renderer-clear.js",

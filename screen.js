@@ -46,6 +46,423 @@ let currentAudioTrackId = null;
 
 /* Орнамент */
 
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.stagebornBattlemapGeometry = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const SQRT3 = Math.sqrt(3);
+
+  function finite(value, name) {
+    if (!Number.isFinite(value)) throw new TypeError(name + ' must be a finite number');
+    return value;
+  }
+
+  function positive(value, name) {
+    finite(value, name);
+    if (value <= 0) throw new RangeError(name + ' must be greater than zero');
+    return value;
+  }
+
+  function normalizeTransform(transform) {
+    if (!transform || typeof transform !== 'object') throw new TypeError('transform is required');
+    return {
+      centerX: finite(transform.centerX, 'centerX'),
+      centerY: finite(transform.centerY, 'centerY'),
+      zoom: positive(transform.zoom, 'zoom'),
+      rotation: finite(transform.rotation === undefined ? 0 : transform.rotation, 'rotation')
+    };
+  }
+
+  function mapToScreen(point, transform, viewport) {
+    const t = normalizeTransform(transform);
+    const width = positive(viewport && viewport.width, 'viewport.width');
+    const height = positive(viewport && viewport.height, 'viewport.height');
+    const x = finite(point && point.x, 'point.x') - t.centerX;
+    const y = finite(point && point.y, 'point.y') - t.centerY;
+    const angle = t.rotation * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return {
+      x: width / 2 + (x * cos - y * sin) * t.zoom,
+      y: height / 2 + (x * sin + y * cos) * t.zoom
+    };
+  }
+
+  function screenToMap(point, transform, viewport) {
+    const t = normalizeTransform(transform);
+    const width = positive(viewport && viewport.width, 'viewport.width');
+    const height = positive(viewport && viewport.height, 'viewport.height');
+    const x = (finite(point && point.x, 'point.x') - width / 2) / t.zoom;
+    const y = (finite(point && point.y, 'point.y') - height / 2) / t.zoom;
+    const angle = -t.rotation * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return {
+      x: t.centerX + x * cos - y * sin,
+      y: t.centerY + x * sin + y * cos
+    };
+  }
+
+  function distanceBetween(a, b) {
+    const dx = finite(b && b.x, 'b.x') - finite(a && a.x, 'a.x');
+    const dy = finite(b && b.y, 'b.y') - finite(a && a.y, 'a.y');
+    return Math.hypot(dx, dy);
+  }
+
+  function squareCellAt(point, grid) {
+    const size = positive(grid && grid.cellSize, 'grid.cellSize');
+    const originX = finite(grid.originX === undefined ? 0 : grid.originX, 'grid.originX');
+    const originY = finite(grid.originY === undefined ? 0 : grid.originY, 'grid.originY');
+    const x = finite(point && point.x, 'point.x');
+    const y = finite(point && point.y, 'point.y');
+    return {
+      column: Math.floor((x - originX) / size),
+      row: Math.floor((y - originY) / size)
+    };
+  }
+
+  function roundAxial(q, r) {
+    const x = q;
+    const z = r;
+    const y = -x - z;
+    let rx = Math.round(x);
+    let ry = Math.round(y);
+    let rz = Math.round(z);
+    const dx = Math.abs(rx - x);
+    const dy = Math.abs(ry - y);
+    const dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dy > dz) ry = -rx - rz;
+    else rz = -rx - ry;
+    return {q: rx || 0, r: rz || 0};
+  }
+
+  function hexCellAt(point, grid) {
+    const size = positive(grid && grid.cellSize, 'grid.cellSize');
+    const originX = finite(grid.originX ?? 0, 'grid.originX');
+    const originY = finite(grid.originY ?? 0, 'grid.originY');
+    const x = (finite(point && point.x, 'point.x') - originX) / size;
+    const y = (finite(point && point.y, 'point.y') - originY) / size;
+    const orientation = grid.orientation ?? 'pointy';
+    let q;
+    let r;
+    if (orientation === 'pointy') {
+      q = (SQRT3 / 3 * x - y / 3);
+      r = 2 / 3 * y;
+    } else if (orientation === 'flat') {
+      q = 2 / 3 * x;
+      r = (-x / 3 + SQRT3 / 3 * y);
+    } else {
+      throw new RangeError('grid.orientation must be pointy or flat');
+    }
+    return roundAxial(q, r);
+  }
+
+  // Hex cellSize is the circumradius; square cellSize is the side length.
+  function cellCenter(cell, grid) {
+    const size = positive(grid.cellSize, 'grid.cellSize');
+    const ox = finite(grid.originX ?? 0, 'grid.originX');
+    const oy = finite(grid.originY ?? 0, 'grid.originY');
+    if (grid.type === 'square') {
+      return {x: ox + (finite(cell.column, 'column') + 0.5) * size,
+        y: oy + (finite(cell.row, 'row') + 0.5) * size};
+    }
+    if (grid.type !== 'hex') throw new RangeError('unsupported grid type');
+    const q = finite(cell.q, 'q'), r = finite(cell.r, 'r');
+    const orientation = grid.orientation ?? 'pointy';
+    if (orientation === 'pointy') return {x: ox + size * SQRT3 * (q + r / 2), y: oy + size * 1.5 * r};
+    if (orientation === 'flat') return {x: ox + size * 1.5 * q, y: oy + size * SQRT3 * (r + q / 2)};
+    throw new RangeError('grid.orientation must be pointy or flat');
+  }
+
+  function cellVertices(cell, grid) {
+    const center = cellCenter(cell, grid);
+    const size = grid.cellSize;
+    if (grid.type === 'square') {
+      const h = size / 2;
+      return [[-h,-h],[h,-h],[h,h],[-h,h]].map(([x,y]) => ({x:center.x+x,y:center.y+y}));
+    }
+    const offset = (grid.orientation ?? 'pointy') === 'pointy' ? -30 : 0;
+    return Array.from({length:6}, (_, i) => {
+      const angle = (offset + i * 60) * Math.PI / 180;
+      return {x:center.x + size*Math.cos(angle), y:center.y + size*Math.sin(angle)};
+    });
+  }
+
+  function calibratedDistance(a, b, calibration) {
+    const mapDistance = positive(calibration.mapDistance, 'mapDistance');
+    const realDistance = positive(calibration.realDistance, 'realDistance');
+    if (!['mm','cm','m','in','ft'].includes(calibration.unit)) throw new RangeError('invalid calibration unit');
+    return {value: distanceBetween(a,b) / mapDistance * realDistance, unit:calibration.unit};
+  }
+
+  // Physical output calibration is independent of fictional map distance.
+  function physicalZoom(mapLength, targetMillimeters, cssPixelsPerMillimeter) {
+    return positive(targetMillimeters,'targetMillimeters') *
+      positive(cssPixelsPerMillimeter,'cssPixelsPerMillimeter') / positive(mapLength,'mapLength');
+  }
+
+  return Object.freeze({
+    cellCenter, cellVertices, calibratedDistance, physicalZoom,
+    mapToScreen,
+    screenToMap,
+    distanceBetween,
+    squareCellAt,
+    hexCellAt
+  });
+});
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.stagebornBattlemapDocument = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const VERSION = 1;
+  const MAX_MAP_DIMENSION = 100000;
+  const MAX_LAYERS = 128;
+  const MAX_FOG_REGIONS = 4096;
+  const MAX_POLYGON_POINTS = 2048;
+  const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function isFiniteNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  function inRange(value, min, max) {
+    return isFiniteNumber(value) && value >= min && value <= max;
+  }
+
+  function validId(value) {
+    return typeof value === 'string' && ID_PATTERN.test(value);
+  }
+
+  function validateMapDocument(doc) {
+    const errors = [];
+    if (!isObject(doc)) return {valid: false, errors: ['document must be an object']};
+    if (doc.schemaVersion !== VERSION) errors.push('unsupported schemaVersion');
+    if (!validId(doc.id)) errors.push('id is invalid');
+    if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) errors.push('name is invalid');
+    if (!isObject(doc.map) ||
+        !inRange(doc.map.width, 1, MAX_MAP_DIMENSION) ||
+        !inRange(doc.map.height, 1, MAX_MAP_DIMENSION) ||
+        (doc.map.assetId !== null && (typeof doc.map.assetId !== 'string' || !doc.map.assetId.trim() || doc.map.assetId.length > 256))) {
+      errors.push('map dimensions or assetId are invalid');
+    }
+    if (!isObject(doc.view) ||
+        !isFiniteNumber(doc.view.centerX) || !isFiniteNumber(doc.view.centerY) ||
+        !inRange(doc.view.zoom, 0.01, 32) || !isFiniteNumber(doc.view.rotation)) {
+      errors.push('view is invalid');
+    }
+    if (!isObject(doc.grid) ||
+        !['none', 'square', 'hex'].includes(doc.grid.type) ||
+        typeof doc.grid.visible !== 'boolean' ||
+        !isFiniteNumber(doc.grid.originX) || !isFiniteNumber(doc.grid.originY) ||
+        (doc.grid.type !== 'none' && !inRange(doc.grid.cellSize, 0.01, MAX_MAP_DIMENSION)) ||
+        !inRange(doc.grid.opacity, 0, 1) ||
+        typeof doc.grid.color !== 'string' || doc.grid.color.length > 32 ||
+        (doc.grid.type === 'hex' && !['pointy', 'flat'].includes(doc.grid.orientation))) {
+      errors.push('grid is invalid');
+    }
+    if (!Array.isArray(doc.layers) || doc.layers.length > MAX_LAYERS) {
+      errors.push('layers are invalid');
+    } else {
+      const ids = new Set();
+      for (const layer of doc.layers) {
+        if (!isObject(layer) || !validId(layer.id) || ids.has(layer.id) ||
+            typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 120 ||
+            typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean' ||
+            !inRange(layer.opacity, 0, 1) || !Number.isInteger(layer.order) ||
+            (layer.assetId !== null && (typeof layer.assetId !== 'string' || !layer.assetId.trim() || layer.assetId.length > 256))) {
+          errors.push('layer entry is invalid');
+          break;
+        }
+        ids.add(layer.id);
+      }
+    }
+    if (!isObject(doc.fog) || typeof doc.fog.enabled !== 'boolean' ||
+        !Array.isArray(doc.fog.regions) || doc.fog.regions.length > MAX_FOG_REGIONS) {
+      errors.push('fog is invalid');
+    } else {
+      const regionIds = new Set();
+      for (const region of doc.fog.regions) {
+        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || !Array.isArray(region.points) ||
+            region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
+            region.points.some(point => !isObject(point) ||
+              !isFiniteNumber(point.x) || !isFiniteNumber(point.y) ||
+              Math.abs(point.x) > MAX_MAP_DIMENSION || Math.abs(point.y) > MAX_MAP_DIMENSION)) {
+          errors.push('fog region is invalid');
+          break;
+        }
+        regionIds.add(region.id);
+      }
+    }
+    if (!isObject(doc.calibration) ||
+        !inRange(doc.calibration.mapDistance, 0.000001, MAX_MAP_DIMENSION) ||
+        !inRange(doc.calibration.realDistance, 0.000001, MAX_MAP_DIMENSION) ||
+        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit)) {
+      errors.push('calibration is invalid');
+    }
+    return {valid: errors.length === 0, errors};
+  }
+
+  function createMapDocument(options) {
+    const input = options || {};
+    const doc = {
+      schemaVersion: VERSION,
+      id: input.id || 'map-1',
+      name: input.name || 'New map',
+      map: {
+        width: input.width === undefined ? 1000 : input.width,
+        height: input.height === undefined ? 1000 : input.height,
+        assetId: input.assetId || null
+      },
+      view: {centerX: (input.width === undefined ? 1000 : input.width) / 2, centerY: (input.height === undefined ? 1000 : input.height) / 2, zoom: 1, rotation: 0},
+      grid: {
+        type: 'none', visible: false, originX: 0, originY: 0,
+        cellSize: 50, orientation: 'pointy', color: '#ffffff', opacity: 0.35
+      },
+      layers: [],
+      fog: {enabled: false, regions: []},
+      calibration: {mapDistance: 100, realDistance: 5, unit: 'ft'}
+    };
+    const validation = validateMapDocument(doc);
+    if (!validation.valid) throw new TypeError(validation.errors.join('; '));
+    return doc;
+  }
+
+  function normalizeMapDocument(input) {
+    if (!isObject(input)) throw new TypeError('document must be an object');
+    const doc = JSON.parse(JSON.stringify(input));
+    const validation = validateMapDocument(doc);
+    if (!validation.valid) throw new TypeError(validation.errors.join('; '));
+    doc.layers.sort((a, b) => a.order - b.order);
+    return doc;
+  }
+
+  return Object.freeze({
+    VERSION,
+    createMapDocument,
+    validateMapDocument,
+    normalizeMapDocument
+  });
+});
+(function(root,factory){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry);
+})(globalThis,function(geometry){
+  'use strict';
+  const MAX_CELLS=20000;
+  // Enumerate only visible cells, with a conservative margin for hex corners.
+  function visibleCells(doc,viewport){
+    const g=doc.grid;
+    if(!g.visible || g.type==='none' || g.cellSize*doc.view.zoom<4)return [];
+    const corners=[{x:0,y:0},{x:viewport.width,y:0},{x:0,y:viewport.height},{x:viewport.width,y:viewport.height}]
+      .map(p=>geometry.screenToMap(p,doc.view,viewport));
+    const left=Math.max(0,Math.min(...corners.map(p=>p.x)));
+    const right=Math.min(doc.map.width,Math.max(...corners.map(p=>p.x)));
+    const top=Math.max(0,Math.min(...corners.map(p=>p.y)));
+    const bottom=Math.min(doc.map.height,Math.max(...corners.map(p=>p.y)));
+    if(left>right||top>bottom)return [];
+    const square=g.type==='square', keys=square?['column','row']:['q','r'];
+    const locate=square?geometry.squareCellAt:geometry.hexCellAt;
+    const cells=[{x:left,y:top},{x:right,y:top},{x:left,y:bottom},{x:right,y:bottom}].map(p=>locate(p,g));
+    const ranges=keys.map(k=>[Math.min(...cells.map(c=>c[k]))-2,Math.max(...cells.map(c=>c[k]))+2]);
+    if(ranges.some(r=>!r.every(Number.isSafeInteger)))return [];
+    if((ranges[0][1]-ranges[0][0]+1)*(ranges[1][1]-ranges[1][0]+1)>MAX_CELLS)return [];
+    const result=[];
+    for(let a=ranges[0][0];a<=ranges[0][1];a++)for(let b=ranges[1][0];b<=ranges[1][1];b++)
+      result.push({[keys[0]]:a,[keys[1]]:b});
+    return result;
+  }
+  function paint(ctx,image,doc,viewport){
+    const {width,height}=viewport;
+    ctx.save();
+    try{
+      ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
+      const origin=geometry.mapToScreen({x:0,y:0},doc.view,viewport);
+      const x=geometry.mapToScreen({x:1,y:0},doc.view,viewport);
+      const y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      ctx.transform(x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,origin.x,origin.y);
+      ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
+      ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
+      const cells=visibleCells(doc,viewport);
+      if(!cells.length)return;
+      ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
+      ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
+      ctx.beginPath();
+      for(const cell of cells){
+        const vertices=geometry.cellVertices(cell,doc.grid);
+        ctx.moveTo(vertices[0].x,vertices[0].y);
+        for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
+        ctx.closePath();
+      }
+      ctx.stroke();
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({visibleCells,paint});
+});
+// Local-only static map presentation. Existing media and audio remain independent.
+let battlemapPresentation=null;
+function disposeBattlemap(){
+  if(!battlemapPresentation)return;
+  battlemapPresentation.observer.disconnect();
+  battlemapPresentation=null;
+}
+function battlemapAllowed(doc){
+  return !window.stagebornNetwork?.token &&
+    globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid &&
+    !doc.fog.enabled && !doc.fog.regions.length && !doc.layers.length;
+}
+async function openBattlemap(file,doc){
+  if(!(file instanceof Blob)||!battlemapAllowed(doc))return;
+  const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
+  cancelTransition();
+  const token=visualGeneration;
+  const pending=prepareMedia(file,'image','');
+  pendingMedia=pending;
+  try{await pending.ready;}catch{
+    if(token===visualGeneration)cancelTransition();
+    return;
+  }
+  if(token!==visualGeneration)return;
+  const canvas=document.createElement('canvas');
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  const ctx=canvas.getContext('2d');
+  if(!ctx){cancelTransition();return;}
+  const image=pending.el;
+  const presentation={doc:snapshot,observer:null,redraw:null};
+  presentation.redraw=()=>{
+    const width=stage.clientWidth,height=stage.clientHeight;
+    if(!width||!height)return;
+    const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16777216/(width*height)));
+    canvas.width=Math.max(1,Math.round(width*dpr));
+    canvas.height=Math.max(1,Math.round(height*dpr));
+    ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height});
+  };
+  try{presentation.redraw();}catch{cancelTransition();return;}
+  disposeBattlemap();
+  pendingMedia=null;
+  commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
+  battlemapPresentation=presentation;
+  presentation.observer=new ResizeObserver(presentation.redraw);
+  presentation.observer.observe(stage);
+}
+function updateBattlemap(doc){
+  const p=battlemapPresentation;
+  if(!p||pendingMedia||!battlemapAllowed(doc)||doc.id!==p.doc.id||
+    doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
+  p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
+  p.redraw();
+}
 const ornament = `
 <svg viewBox="0 0 100 100"
      xmlns="http://www.w3.org/2000/svg"
@@ -387,6 +804,7 @@ function resumeAudio() {
 
 function clearScreen(immediate=false) {
   if(!immediate){transitionPlaceholder();return;}
+  disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
   if (currentMedia && currentMedia.tagName === 'VIDEO') {
@@ -718,6 +1136,7 @@ function prepareMedia(file,kind,name){
   return p;
 }
 function commitMedia(p,kind,name){
+  disposeBattlemap();
   const old=currentMedia,oldURL=currentURL;
   initialVisual=false;currentMedia=p.el;currentURL=p.url;pendingMedia=null;
   p.el.style.opacity='';p.el.style.zIndex='';
@@ -752,7 +1171,7 @@ async function transitionFile(file,kind,name,profile){
 function transitionPlaceholder(){
   cancelTransition();const token=visualGeneration;const mode=visualSettings.transition;
   if(mode==='none'){clearScreen(true);return;}
-  const commit=()=>{const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
+  const commit=()=>{disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
   if(!currentMedia&&!initialVisual){commit();return;}
   animateVisual(mode,token,hint,commit);
 }
@@ -903,6 +1322,12 @@ channel.onmessage = event => {
       if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'OPEN_BATTLEMAP':
+      openBattlemap(data.file,data.document);
+      break;
+    case 'UPDATE_BATTLEMAP':
+      updateBattlemap(data.document);
+      break;
     case 'OPEN_FILE':
       transitionFile(data.file, data.kind, data.name,data.profile);
       break;
@@ -975,6 +1400,7 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
   stopAudio(false, false);

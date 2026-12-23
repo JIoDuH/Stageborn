@@ -25,6 +25,12 @@ channel.onmessage = event => {
       if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'OPEN_BATTLEMAP':
+      openBattlemap(data.file,data.document);
+      break;
+    case 'UPDATE_BATTLEMAP':
+      updateBattlemap(data.document);
+      break;
     case 'OPEN_FILE':
       transitionFile(data.file, data.kind, data.name,data.profile);
       break;
@@ -97,6 +103,7 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
   stopAudio(false, false);

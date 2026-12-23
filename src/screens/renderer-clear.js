@@ -1,5 +1,6 @@
 function clearScreen(immediate=false) {
   if(!immediate){transitionPlaceholder();return;}
+  disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
   if (currentMedia && currentMedia.tagName === 'VIDEO') {

@@ -32,6 +32,7 @@ function prepareMedia(file,kind,name){
   return p;
 }
 function commitMedia(p,kind,name){
+  disposeBattlemap();
   const old=currentMedia,oldURL=currentURL;
   initialVisual=false;currentMedia=p.el;currentURL=p.url;pendingMedia=null;
   p.el.style.opacity='';p.el.style.zIndex='';
@@ -66,7 +67,7 @@ async function transitionFile(file,kind,name,profile){
 function transitionPlaceholder(){
   cancelTransition();const token=visualGeneration;const mode=visualSettings.transition;
   if(mode==='none'){clearScreen(true);return;}
-  const commit=()=>{const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
+  const commit=()=>{disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
   if(!currentMedia&&!initialVisual){commit();return;}
   animateVisual(mode,token,hint,commit);
 }
