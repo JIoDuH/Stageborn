@@ -222,8 +222,16 @@ let currentAudioTrackId = null;
     const width=target.width*scale,height=target.height*scale;
     return {width,height,scale,x:(container.width-width)/2,y:(container.height-height)/2};
   }
+  function viewportCorners(view,viewport){
+    return [[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]].map(([x,y])=>screenToMap({x,y},view,viewport));
+  }
+  function fitMapView(map,viewport,rotation=0){
+    const angle=finite(rotation,'rotation')*Math.PI/180,w=positive(map.width,'map.width'),h=positive(map.height,'map.height');
+    const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
+    return {centerX:w/2,centerY:h/2,rotation,zoom:Math.min(positive(viewport.width,'width')/(w*c+h*s),positive(viewport.height,'height')/(w*s+h*c))};
+  }
   return Object.freeze({
-    fitViewport,
+    viewportCorners,fitMapView,fitViewport,
     anchoredView,panView,
     cellCenter, cellVertices, calibratedDistance, physicalZoom,
     mapToScreen,

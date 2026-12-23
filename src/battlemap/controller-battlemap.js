@@ -92,6 +92,15 @@
   function previewScale(){return previewViewport().scale;}
   function previewPoint(x,y,v){const r=battlemapPreview.getBoundingClientRect();return {x:x-r.left-battlemapPreview.clientLeft-v.x,y:y-r.top-battlemapPreview.clientTop-v.y};}
   function previewView(doc){return {...doc.view,zoom:doc.view.zoom*previewScale()};}
+  function drawBattlemapMinimap(doc,v){
+    const canvas=document.querySelector('#battlemapMinimap'),ctx=canvas?.getContext('2d');if(!ctx)return;
+    const geo=globalThis.stagebornBattlemapGeometry,f=geo.fitViewport(canvas,doc.map);
+    ctx.fillStyle='#17110d';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.save();try{ctx.translate(f.x,f.y);ctx.beginPath();ctx.rect(0,0,f.width,f.height);ctx.clip();ctx.drawImage(battlemapBitmap,0,0,f.width,f.height);
+      ctx.beginPath();geo.viewportCorners(previewView(doc),v).forEach((p,i)=>{const x=p.x*f.scale,y=p.y*f.scale;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+    }finally{ctx.restore();}
+    document.querySelector('#mapZoomValue').textContent=Math.round(doc.view.zoom*100)+'%';
+  }
   function redrawBattlemapPreview(){
     if(!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
     battlemapPreviewFrame=requestAnimationFrame(()=>{
@@ -103,6 +112,7 @@
         try{globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps,tool:battlemapTool,language:window.stagebornUI.language});
           const drag=battlemapDrag;if(drag&&['reveal','hide'].includes(drag.mode)){const geo=globalThis.stagebornBattlemapGeometry,view=previewView(doc),point=p=>geo.screenToMap(previewPoint(p.x,p.y,v),view,v);const points=globalThis.stagebornBattlemapFog.selection(drag.shape,point({x:drag.startX,y:drag.startY}),point(drag),doc.map,drag.trail.map(point),drag.square);if(points.length){ctx.beginPath();points.forEach((p,i)=>{const q=geo.mapToScreen(p,view,v);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();}}
         }finally{ctx.restore();}
+        drawBattlemapMinimap(doc,v);
       }catch{}
     });
   }
@@ -119,6 +129,24 @@
     }catch{}
   }
   if(battlemapPreview){
+    const mini=document.querySelector('#battlemapMinimap');
+    function changeCamera(action){
+      if(!battlemapEdit)return;
+      try{const doc=readBattlemapFields(battlemapEdit.doc),geo=globalThis.stagebornBattlemapGeometry,target=battlemapEdit.screen?.battlemapViewport||battlemapEdit.doc.map;
+        const view=action==='fit'?geo.fitMapView(doc.map,target,doc.view.rotation):{...doc.view,zoom:doc.view.zoom*(action==='in'?1.2:1/1.2)};
+        view.zoom=Math.max(.01,Math.min(32,view.zoom));fillBattlemapFields({...doc,view});redrawBattlemapPreview();
+      }catch{battlemapError('Недопустимые настройки карты.');}
+    }
+    for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
+    function moveMini(e){
+      if(!battlemapEdit)return;
+      const doc=readBattlemapFields(battlemapEdit.doc),r=mini.getBoundingClientRect(),f=globalThis.stagebornBattlemapGeometry.fitViewport(mini,doc.map);
+      const x=(e.clientX-r.left)*mini.width/r.width-f.x,y=(e.clientY-r.top)*mini.height/r.height-f.y;
+      const view={...doc.view,centerX:Math.max(0,Math.min(doc.map.width,x/f.scale)),centerY:Math.max(0,Math.min(doc.map.height,y/f.scale))};
+      fillBattlemapFields({...doc,view});redrawBattlemapPreview();
+    }
+    mini?.addEventListener('pointerdown',e=>{if(e.button!==0)return;mini.setPointerCapture(e.pointerId);moveMini(e);});
+    mini?.addEventListener('pointermove',e=>{if(mini.hasPointerCapture(e.pointerId))moveMini(e);});
     let fogShape='rectangle';
     const shapeButtons=[...document.querySelectorAll('[data-fog-shape]')];
     for(const button of shapeButtons)button.addEventListener('click',()=>{fogShape=button.dataset.fogShape;for(const item of shapeButtons)item.setAttribute('aria-pressed',String(item===button));});
