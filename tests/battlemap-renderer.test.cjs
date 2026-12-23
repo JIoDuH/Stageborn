@@ -113,3 +113,35 @@ test('freeze acknowledges only a committed drawable map; thaw is idempotent',asy
   assert.equal(context.freezeBattlemap(true),true);
   assert.equal(context.freezeBattlemap(false),true);
 });
+
+test('saved layered map survives restore, update, replacement and disposal',async()=>{
+  const persistence=require('../src/battlemap/map-persistence.js');
+  const {context,calls}=harness(),file=new Blob(['base']),layer=new Blob(['layer']);
+  const doc=model.createMapDocument();
+  doc.layers=[{id:'layer',name:'Layer',visible:true,locked:false,opacity:1,order:0,assetId:'layer'}];
+  doc.fog.enabled=true;
+  const lookup=new Map([[1,file],[2,layer]]);
+  const saved=persistence.serialize({doc,file,kind:'image',layerFiles:[{id:'layer',file:layer}]},f=>f===file?1:2);
+  const restored=persistence.resolve(JSON.parse(JSON.stringify(saved)),lookup,()=> 'image');
+  let closed=0;context.createImageBitmap=async()=>({width:10,height:10,close(){closed++;}});
+  assert.equal(await context.openBattlemap(restored.file,restored.doc,restored.layerFiles,restored.kind),true);
+  restored.doc.view.zoom=2;
+  assert.equal(context.updateBattlemap(restored.doc),true);
+  assert.equal(calls.prepare,1);
+  assert.equal(await context.openBattlemap(file,model.createMapDocument()),true);
+  assert.equal(closed,1);assert.equal(calls.disconnect,1);
+  context.disposeBattlemap();context.disposeBattlemap();
+  assert.equal(calls.disconnect,2);assert.equal(closed,1);
+});
+test('late layer decode cannot replace a newer map and releases its bitmap',async()=>{
+  const {context,calls}=harness(),file=new Blob(['image']),doc=model.createMapDocument();
+  doc.layers=[{id:'layer',name:'Layer',visible:true,locked:false,opacity:1,order:0,assetId:'layer'}];
+  let finish,closed=0;
+  const started=new Promise(resolve=>{context.createImageBitmap=()=>new Promise(done=>{finish=done;resolve();});});
+  const old=context.openBattlemap(file,doc,[{id:'layer',file}]);
+  await started;
+  assert.equal(await context.openBattlemap(file,model.createMapDocument()),true);
+  finish({width:10,height:10,close(){closed++;}});await old;
+  assert.equal(calls.commit,1);assert.equal(closed,1);
+  context.disposeBattlemap();
+});
