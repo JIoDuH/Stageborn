@@ -588,13 +588,13 @@
   }
   function serialize(assignment,key){
     const doc=model.normalizeMapDocument(assignment.doc);
-    const base=assignment.file&&key(assignment.file);
+    const base=assignment.file?key(assignment.file):undefined;
     if(!validKey(base)||assignment.file.missing)throw Error('missing base asset');
-    const entries=assignment.layerFiles||[];
+    const entries=assignment.layerFiles??[];
     if(!Array.isArray(entries)||entries.length!==doc.layers.length||new Set(entries.map(item=>item?.id)).size!==entries.length)throw Error('invalid saved layers');
     const layers=doc.layers.map(layer=>{
       const entry=entries.find(item=>item?.id===layer.id);
-      const k=entry?.file&&key(entry.file);
+      const k=entry?.file?key(entry.file):undefined;
       if(!validKey(k)||entry.file.missing)throw Error('missing layer asset');
       return {id:layer.id,key:k};
     });

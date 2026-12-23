@@ -39,3 +39,15 @@ test('saved map validation checks asset references without accessing the library
   assert.deepEqual(persistence.validate(saved),saved.doc);
   for(const bad of [{...saved,base:null},{...saved,kind:'audio'},{...saved,layers:[]},{...saved,layers:[{id:'layer',key:null}]}])assert.throws(()=>persistence.validate(bad),/invalid/);
 });
+
+test('zero library keys are valid but falsy asset placeholders are not',()=>{
+ const a=assignment();assert.equal(persistence.serialize(a,()=>0).base,0);
+ for(const file of [0,false,'',null,undefined]){
+  assert.throws(()=>persistence.serialize({...a,file},()=>0),/missing base/);
+  assert.throws(()=>persistence.serialize({...a,layerFiles:[{id:'layer',file}]},()=>0),/missing layer/);
+ }
+});
+test('empty maps reject malformed layer collections',()=>{
+ const a={...assignment(),doc:model.createMapDocument()};
+ for(const layerFiles of [false,0,''])assert.throws(()=>persistence.serialize({...a,layerFiles},key),/invalid saved layers/);
+});
