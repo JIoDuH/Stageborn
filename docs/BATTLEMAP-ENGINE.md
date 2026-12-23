@@ -119,3 +119,7 @@ The controller preview shares the map painter with the local output; its fit mul
 ## Fog checkpoint
 
 Fog regions are ordered map-space reveal/hide operations. Missing operation in early version-1 documents means reveal. The mask starts opaque and is composited on an independent canvas; a failure obscures the output. The GM preview shows the mask at 35% opacity. The local controller supports rectangular reveal/hide by drag, undo last region, hide all and toggle. A rotated view selects a map-axis-aligned rectangle. Changes require explicit apply; no source pixels are modified. LAN commands remain blocked. Layer assets and layer editing are not yet implemented.
+
+## Layers checkpoint
+
+Local image layers have stable IDs, map-space rectangular bounds, visibility, opacity, lock and explicit order. The controller loads PNG/JPEG/WebP layers separately from the base image; asset blobs remain outside the map JSON and are retained only for the current assignment. The screen validates the complete asset list before decoding, commits only after all images decode, and releases bitmaps on replacement/clear/close or failed decode. Layers are composed before grid and fog. Locked layers cannot be altered or crossed by reordering until unlocked. LAN delivery, persistent asset storage and animated layers remain deferred. UI uses numeric position/size controls and up/down ordering; no drag-to-reorder yet.

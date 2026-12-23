@@ -35,7 +35,7 @@ test('local static map opens, updates and disposes its resize observer',async()=
   assert.equal(calls.disconnect,1);
   context.updateBattlemap(doc);assert.equal(calls.paint,2);
 });
-test('remote, layered and invalid maps never start media decoding',async()=>{
+test('remote, missing-layer and invalid maps never start media decoding',async()=>{
   const {context,calls}=harness();
   const file=new Blob(['image']),doc=model.createMapDocument();
   context.window.stagebornNetwork={token:'remote'};
@@ -53,4 +53,25 @@ test('stale decode completion cannot replace newer media',async()=>{
   const opening=context.openBattlemap(new Blob(['image']),model.createMapDocument());
   context.cancelTransition();finish();await opening;
   assert.equal(calls.commit,0);
+});
+
+test('local layers decode and release their bitmaps on replacement or close',async()=>{
+  const {context,calls}=harness();
+  const doc=model.createMapDocument(),file=new Blob(['image']);
+  doc.layers=[{id:'layer',name:'Layer',visible:true,locked:false,opacity:1,order:0,assetId:'layer'}];
+  let closed=0;context.createImageBitmap=async()=>({close(){closed++;}});
+  await context.openBattlemap(file,doc,[{id:'layer',file}]);
+  assert.equal(calls.commit,1);
+  doc.layers[0].opacity=.3;context.updateBattlemap(doc);
+  assert.equal(calls.paint,2);
+  context.disposeBattlemap();context.disposeBattlemap();
+  assert.equal(closed,1);
+});
+test('failed layer decoding releases earlier bitmaps and never commits partial map',async()=>{
+  const {context,calls}=harness(),file=new Blob(['image']),doc=model.createMapDocument();
+  doc.layers=['a','b'].map((id,order)=>({id,name:id,visible:true,locked:false,opacity:1,order,assetId:id}));
+  let decoded=0,closed=0;
+  context.createImageBitmap=async()=>{if(++decoded===2)throw Error('decode');return {close(){closed++;}};};
+  await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
+  assert.equal(closed,1);assert.equal(calls.commit,0);
 });
