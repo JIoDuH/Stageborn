@@ -42,3 +42,15 @@ test('late acknowledgement cannot thaw after timeout or supersession',()=>{
  assert.equal(t.accept('s','new',true),true);
  assert.deepEqual(calls,[false,true]);
 });
+
+test('reentrant supersession retains the newest request and only its timer',()=>{
+ const calls=[],timers=new Map();let n=0;
+ const t=api.tracker({schedule:fn=>{timers.set(++n,fn);return n;},cancel:id=>timers.delete(id)});
+ t.start('s','first',{},()=>t.start('s','third',{},(...args)=>calls.push(['third',...args])));
+ t.start('s','second',{},(...args)=>calls.push(['second',...args]));
+ assert.equal(timers.size,1);
+ assert.equal(t.accept('s','second',true),false);
+ assert.equal(t.accept('s','third',true),true);
+ assert.deepEqual(calls,[['second',false,'superseded'],['third',true,'applied',{}]]);
+ assert.equal(timers.size,0);
+});

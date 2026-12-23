@@ -22,10 +22,11 @@
       pending.delete(id);cancel(entry.timer);return entry;
     }
     function start(id,requestId,assignment,done){
-      const old=clear(id);if(old)old.done(false,'superseded');
+      const old=clear(id);
       const entry={requestId,assignment,done,timer:null};
       pending.set(id,entry);
       entry.timer=schedule(()=>{if(pending.get(id)===entry){clear(id);done(false,'timeout');}},timeout);
+      if(old)old.done(false,'superseded');
     }
     function accept(id,requestId,ok){
       const entry=pending.get(id);
