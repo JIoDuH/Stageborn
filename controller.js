@@ -1007,7 +1007,7 @@
 
   function sendToScreen(screenId, message) {
     const target=screens.get(screenId);
-    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE'].includes(message.type)) {
+    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_VIEWPORT_REQUEST'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
       if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
@@ -2781,9 +2781,9 @@
     const screen = screens.get(data.screenId);
     if (!screen) return;
 
-    if(data.type==='BATTLEMAP_VIEWPORT'){if(!screen.remote&&Number.isFinite(data.width)&&Number.isFinite(data.height)&&data.width>0&&data.height>0&&data.width<=32768&&data.height<=32768){screen.battlemapViewport={width:data.width,height:data.height};if(typeof redrawBattlemapPreview==='function')redrawBattlemapPreview();}return;}
-    if(data.type==='BATTLEMAP_FREEZE_ACK'){if(!screen.remote&&typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.accept(data.screenId,data.requestId,data.ok===true);return;}
-    if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
+    if(data.type==='BATTLEMAP_VIEWPORT'){if(!screen.remote&&!screen.window?.closed&&Number.isFinite(data.width)&&Number.isFinite(data.height)&&data.width>0&&data.height>0&&data.width<=32768&&data.height<=32768){screen.battlemapViewport={width:data.width,height:data.height};if(typeof redrawBattlemapPreview==='function')redrawBattlemapPreview();}return;}
+    if(data.type==='BATTLEMAP_FREEZE_ACK'){if(!screen.remote&&!screen.window?.closed&&typeof data.ok==='boolean'&&typeof data.frozen==='boolean'&&typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.accept(data.screenId,data.requestId,data.ok);return;}
+    if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&!screen.window?.closed&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
@@ -2795,6 +2795,14 @@
       return;
     }
     if (data.type === 'READY') {
+      if(!screen.remote&&screen.everReady){
+        if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(data.screenId);
+        if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(data.screenId);
+        if(typeof battlemapEdit!=='undefined'&&battlemapEdit?.id===data.screenId){
+          battlemapFreezeActive=false;battlemapEdit.thawRequested=false;battlemapEdit.closeRequested=false;battlemapEdit.liveFailed=false;
+          freezeButton?.setAttribute('aria-pressed','false');
+        }
+      }
       screen.everReady=true;
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;

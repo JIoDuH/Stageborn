@@ -11,7 +11,7 @@ channel.onmessage = event => {
   if(data.type==='DISCONNECTED'){freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
   // Battlemap commands are local-only, including transient tools and overlays.
-  if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER'].includes(data.type))return;
+  if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
 
   switch (data.type) {
 
@@ -38,7 +38,7 @@ channel.onmessage = event => {
       setBattlemapTool(data.mapId,data.tool);
       break;
     case 'BATTLEMAP_FREEZE':
-      {const ok=freezeBattlemap(data.show===true)===true;
+      {let ok=false;try{if(typeof data.show==='boolean')ok=freezeBattlemap(data.show)===true;}catch{}
       if(typeof data.requestId==='string'&&!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_FREEZE_ACK',screenId,requestId:data.requestId,ok,frozen:battlemapFrozen});}
       break;
     case 'BATTLEMAP_RULER':

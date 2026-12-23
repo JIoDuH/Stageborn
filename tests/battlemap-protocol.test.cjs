@@ -17,10 +17,15 @@ test('renderer acknowledges actual map outcome and ignores other screens',async(
 });
 test('network renderer ignores all local battlemap commands',async()=>{
  const h=harness(true);
- for(const type of ['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER'])h.send(type);
+ for(const type of ['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'])h.send(type);
  await new Promise(setImmediate);assert.deepEqual(h.calls,[]);assert.deepEqual(h.sent,[]);
 });
 test('freeze acknowledgement reports actual state',()=>{
  const h=harness();h.send('BATTLEMAP_FREEZE',{show:true});
  assert.equal(h.sent[0].type,'BATTLEMAP_FREEZE_ACK');assert.equal(h.sent[0].ok,true);assert.equal(h.sent[0].frozen,true);
+});
+
+test('invalid freeze request is rejected without changing presentation',()=>{
+ const h=harness();h.send('BATTLEMAP_FREEZE',{show:'false'});
+ assert.deepEqual(h.calls,[]);assert.equal(h.sent[0].ok,false);
 });

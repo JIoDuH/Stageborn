@@ -11,7 +11,7 @@ test('map commands stay local and ordinary media clears transient assignment',()
   const context=vm.createContext({screens:new Map([['local',local],['remote',network],['closed',closed]]),channel:{postMessage:m=>sent.push(m)},localAudio:m=>remote.push(m)});
   const source=read('src/screens/controller-routing.js');
   vm.runInContext(source.slice(source.indexOf('function sendToScreen'),source.indexOf('/* Освобождение состояния')),context);
-  for(const id of ['controller','remote','closed','missing'])context.sendToScreen(id,{type:'OPEN_BATTLEMAP'});
+  for(const id of ['controller','remote','closed','missing'])for(const type of ['OPEN_BATTLEMAP','BATTLEMAP_VIEWPORT_REQUEST'])context.sendToScreen(id,{type});
   assert.equal(sent.length,0);assert.equal(remote.length,0);
   context.sendToScreen('local',{type:'OPEN_BATTLEMAP'});
   assert.equal(sent.length,1);assert.ok(local.battlemap);
