@@ -28,7 +28,8 @@
       const distance=geometry.calibratedDistance(tool.a,tool.b,doc.calibration);
       const label=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(distance.value)+' '+distance.unit;
       ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-      const x=Math.max(40,Math.min(viewport.width-40,(a.x+b.x)/2)),y=Math.max(16,Math.min(viewport.height-16,(a.y+b.y)/2-18));
+      const mx=Math.min(40,viewport.width/2),my=Math.min(16,viewport.height/2);
+      const x=Math.max(mx,Math.min(viewport.width-mx,(a.x+b.x)/2)),y=Math.max(my,Math.min(viewport.height-my,(a.y+b.y)/2-18));
       ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);
     }finally{ctx.restore();}
   }

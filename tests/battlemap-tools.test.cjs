@@ -21,3 +21,11 @@ test('measure label is calibrated and independent of zoom and rotation',()=>{
   tools.paint(ctx,tool,doc,{width:800,height:600});
   assert.deepEqual(labels,['25 ft','25 ft']);
 });
+
+test('measurement label stays inside a tiny preview viewport',()=>{
+ const doc=model.createMapDocument(),positions=[];
+ const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},strokeText(){},fillText(label,x,y){positions.push([x,y]);}};
+ const tool=tools.normalize({kind:'measure',a:{x:0,y:0},b:{x:30,y:40}},doc);
+ tools.paint(ctx,tool,doc,{width:20,height:10});
+ assert.deepEqual(positions,[[10,5]]);
+});
