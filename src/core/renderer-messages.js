@@ -4,7 +4,7 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
 
   switch (data.type) {

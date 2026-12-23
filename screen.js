@@ -208,7 +208,7 @@ let currentAudioTrackId = null;
   // Preserve the map point beneath a screen anchor during navigation.
   function anchoredView(view, viewport, anchor, zoom, rotation=view.rotation) {
     const before=screenToMap(anchor,view,viewport);
-    const next={...view,zoom:Math.max(.01,Math.min(32,positive(zoom,'zoom'))),rotation:finite(rotation,'rotation')};
+    const next={...view,zoom:positive(zoom,'zoom'),rotation:finite(rotation,'rotation')};
     const after=screenToMap(anchor,next,viewport);
     return {...next,centerX:next.centerX+before.x-after.x,centerY:next.centerY+before.y-after.y};
   }
@@ -482,6 +482,7 @@ function showBattlemapRuler(show){
   if(window.stagebornNetwork?.token)return;
   if(!show){battlemapRuler?.remove();battlemapRuler=null;return;}
   if(battlemapRuler)return;
+  if(stage.clientWidth<420)return;
   const ruler=document.createElement('div');
   ruler.style.cssText='position:fixed;inset:0;z-index:10000;background:#000e;display:grid;place-content:center;justify-items:center;gap:24px;color:white;pointer-events:none;font:20px system-ui';
   const line=document.createElement('div');
@@ -1327,7 +1328,7 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
 
   switch (data.type) {

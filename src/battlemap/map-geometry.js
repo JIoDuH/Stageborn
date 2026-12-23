@@ -160,7 +160,7 @@
   // Preserve the map point beneath a screen anchor during navigation.
   function anchoredView(view, viewport, anchor, zoom, rotation=view.rotation) {
     const before=screenToMap(anchor,view,viewport);
-    const next={...view,zoom:Math.max(.01,Math.min(32,positive(zoom,'zoom'))),rotation:finite(rotation,'rotation')};
+    const next={...view,zoom:positive(zoom,'zoom'),rotation:finite(rotation,'rotation')};
     const after=screenToMap(anchor,next,viewport);
     return {...next,centerX:next.centerX+before.x-after.x,centerY:next.centerY+before.y-after.y};
   }

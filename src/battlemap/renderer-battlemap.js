@@ -58,6 +58,7 @@ function showBattlemapRuler(show){
   if(window.stagebornNetwork?.token)return;
   if(!show){battlemapRuler?.remove();battlemapRuler=null;return;}
   if(battlemapRuler)return;
+  if(stage.clientWidth<420)return;
   const ruler=document.createElement('div');
   ruler.style.cssText='position:fixed;inset:0;z-index:10000;background:#000e;display:grid;place-content:center;justify-items:center;gap:24px;color:white;pointer-events:none;font:20px system-ui';
   const line=document.createElement('div');

@@ -111,3 +111,7 @@ Static local maps use a canvas backed by the existing image decode and media lif
 ## Controller checkpoint
 
 The first local static map controller uses a responsive dialog and existing library selection. It addresses one ready local display, supports map-space center, zoom, rotation, grid origin, size, color and opacity, and computes physical zoom from a measured CSS-pixels-per-mm value. Hex physical size is across flats. Map assignments are transient, restored on display readiness during the current controller session, cleared on ordinary media replacement or session restore; map persistence is deferred. Explicit apply currently reloads the map image to avoid relying on an unacknowledged update. Labels use the existing RU/EN dictionary. No new runtime dependencies.
+
+## Navigation and physical reference checkpoint
+
+The controller preview shares the map painter with the local output; its fit multiplier is relative to map dimensions, not a pixel-perfect simulation of the target display. Drag pans; wheel zooms around the cursor; Shift+wheel rotates around the cursor. Numeric controls remain keyboard-accessible. A local-only 400 CSS-pixel reference permits physical measurement and derives pixels/mm. The reference is dismissed on apply, close, normal media replacement or clear; very narrow displays cannot show it. Actual display calibration must be measured at the intended display scaling/fullscreen configuration. Settings still require explicit apply and reload the image; acknowledged incremental updates remain pending.

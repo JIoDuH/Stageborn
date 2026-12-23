@@ -160,7 +160,7 @@
   // Preserve the map point beneath a screen anchor during navigation.
   function anchoredView(view, viewport, anchor, zoom, rotation=view.rotation) {
     const before=screenToMap(anchor,view,viewport);
-    const next={...view,zoom:Math.max(.01,Math.min(32,positive(zoom,'zoom'))),rotation:finite(rotation,'rotation')};
+    const next={...view,zoom:positive(zoom,'zoom'),rotation:finite(rotation,'rotation')};
     const after=screenToMap(anchor,next,viewport);
     return {...next,centerX:next.centerX+before.x-after.x,centerY:next.centerY+before.y-after.y};
   }
@@ -2443,8 +2443,7 @@
       if(mode==='pan')next=geo.panView(view,v,event.dx,event.dy);
       else {const anchor={x:event.clientX-rect.left,y:event.clientY-rect.top};const zoom=mode==='zoom'?Math.max(.01,Math.min(32,doc.view.zoom*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))):doc.view.zoom;
         // Anchor calculation uses preview-space scale, not the output zoom bounds.
-        const before=geo.screenToMap(anchor,view,v);next={...view,zoom:zoom*scale,rotation:mode==='rotate'?((view.rotation+(event.deltaY>0?15:-15)+360)%360):view.rotation};
-        const after=geo.screenToMap(anchor,next,v);next.centerX+=before.x-after.x;next.centerY+=before.y-after.y;}
+        next=geo.anchoredView(view,v,anchor,zoom*scale,mode==='rotate'?((view.rotation+(event.deltaY>0?15:-15)+360)%360):view.rotation);}
       fillBattlemapFields({...doc,view:{...next,zoom:next.zoom/scale}});redrawBattlemapPreview();
     }catch{}
   }
@@ -2497,7 +2496,7 @@
       if(battlemapLocalTarget(id)!==screen)return;
       battlemapEdit={id,screen,file,doc};
       battlemapBitmap=bitmap;bitmap=null;
-      fillBattlemapFields(doc);battlemapField('pixelsPerMm').value='';
+      fillBattlemapFields(doc);battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       document.querySelector('#battlemapTarget').textContent=getScreenName(id)+' — '+file.name;
       battlemapError('');battlemapDialog.showModal();redrawBattlemapPreview();
     }catch{say('Не удалось загрузить карту.');}
