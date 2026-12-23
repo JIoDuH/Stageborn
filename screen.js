@@ -751,6 +751,7 @@ function freezeBattlemap(show){
   const ctx=frame.getContext('2d');if(!ctx)return false;
   try{ctx.drawImage(source,0,0);}catch{return false;}
   frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9000;pointer-events:none';
+  frame.style.filter=source.style.filter||'';
   stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;return true;
 }
 function setBattlemapTool(id,tool){
@@ -815,7 +816,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     if(canvas.width!==w)canvas.width=w;
     if(canvas.height!==h)canvas.height=h;
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.fogFrom?{...presentation.doc,fog:presentation.fogFrom}:presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogProgress:presentation.fogProgress,fogResetProgress:presentation.fogResetProgress,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
   };
   try{presentation.redraw();}catch{for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   disposeBattlemap();
@@ -864,7 +865,7 @@ function updateBattlemap(doc){
       p.fogFrame=requestAnimationFrame(tick);
     }
   }
-  try{p.redraw();return true;}catch{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);p.fogFrame=null;p.fogTransition=null;p.fogFrom=null;p.fogProgress=1;p.fogResetProgress=0;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
+  try{p.redraw();return true;}catch{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);p.fogFrame=null;p.fogTransition=null;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
 }
 
 let battlemapRuler=null;
@@ -1221,6 +1222,7 @@ function resumeAudio() {
 
 function clearScreen(immediate=false) {
   if(!immediate){transitionPlaceholder();return;}
+  freezeBattlemap(false);
   disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
@@ -1553,6 +1555,7 @@ function prepareMedia(file,kind,name){
   return p;
 }
 function commitMedia(p,kind,name){
+  if(kind!=='battlemap')freezeBattlemap(false);
   disposeBattlemap();
   const old=currentMedia,oldURL=currentURL;
   initialVisual=false;currentMedia=p.el;currentURL=p.url;pendingMedia=null;
@@ -1588,7 +1591,7 @@ async function transitionFile(file,kind,name,profile){
 function transitionPlaceholder(){
   cancelTransition();const token=visualGeneration;const mode=visualSettings.transition;
   if(mode==='none'){clearScreen(true);return;}
-  const commit=()=>{disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
+  const commit=()=>{freezeBattlemap(false);disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
   if(!currentMedia&&!initialVisual){commit();return;}
   animateVisual(mode,token,hint,commit);
 }

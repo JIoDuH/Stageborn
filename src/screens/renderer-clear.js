@@ -1,5 +1,6 @@
 function clearScreen(immediate=false) {
   if(!immediate){transitionPlaceholder();return;}
+  freezeBattlemap(false);
   disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
