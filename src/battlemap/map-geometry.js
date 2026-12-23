@@ -157,7 +157,20 @@
       positive(cssPixelsPerMillimeter,'cssPixelsPerMillimeter') / positive(mapLength,'mapLength');
   }
 
+  // Preserve the map point beneath a screen anchor during navigation.
+  function anchoredView(view, viewport, anchor, zoom, rotation=view.rotation) {
+    const before=screenToMap(anchor,view,viewport);
+    const next={...view,zoom:Math.max(.01,Math.min(32,positive(zoom,'zoom'))),rotation:finite(rotation,'rotation')};
+    const after=screenToMap(anchor,next,viewport);
+    return {...next,centerX:next.centerX+before.x-after.x,centerY:next.centerY+before.y-after.y};
+  }
+  function panView(view, viewport, dx, dy) {
+    const a=screenToMap({x:0,y:0},view,viewport);
+    const b=screenToMap({x:finite(dx,'dx'),y:finite(dy,'dy')},view,viewport);
+    return {...view,centerX:view.centerX+a.x-b.x,centerY:view.centerY+a.y-b.y};
+  }
   return Object.freeze({
+    anchoredView,panView,
     cellCenter, cellVertices, calibratedDistance, physicalZoom,
     mapToScreen,
     screenToMap,

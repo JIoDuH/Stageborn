@@ -157,7 +157,20 @@
       positive(cssPixelsPerMillimeter,'cssPixelsPerMillimeter') / positive(mapLength,'mapLength');
   }
 
+  // Preserve the map point beneath a screen anchor during navigation.
+  function anchoredView(view, viewport, anchor, zoom, rotation=view.rotation) {
+    const before=screenToMap(anchor,view,viewport);
+    const next={...view,zoom:Math.max(.01,Math.min(32,positive(zoom,'zoom'))),rotation:finite(rotation,'rotation')};
+    const after=screenToMap(anchor,next,viewport);
+    return {...next,centerX:next.centerX+before.x-after.x,centerY:next.centerY+before.y-after.y};
+  }
+  function panView(view, viewport, dx, dy) {
+    const a=screenToMap({x:0,y:0},view,viewport);
+    const b=screenToMap({x:finite(dx,'dx'),y:finite(dy,'dy')},view,viewport);
+    return {...view,centerX:view.centerX+a.x-b.x,centerY:view.centerY+a.y-b.y};
+  }
   return Object.freeze({
+    anchoredView,panView,
     cellCenter, cellVertices, calibratedDistance, physicalZoom,
     mapToScreen,
     screenToMap,
@@ -305,6 +318,61 @@
     validateMapDocument,
     normalizeMapDocument
   });
+});
+(function(root,factory){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry);
+})(globalThis,function(geometry){
+  'use strict';
+  const MAX_CELLS=20000;
+  // Enumerate only visible cells, with a conservative margin for hex corners.
+  function visibleCells(doc,viewport){
+    const g=doc.grid;
+    if(!g.visible || g.type==='none' || g.cellSize*doc.view.zoom<4)return [];
+    const corners=[{x:0,y:0},{x:viewport.width,y:0},{x:0,y:viewport.height},{x:viewport.width,y:viewport.height}]
+      .map(p=>geometry.screenToMap(p,doc.view,viewport));
+    const left=Math.max(0,Math.min(...corners.map(p=>p.x)));
+    const right=Math.min(doc.map.width,Math.max(...corners.map(p=>p.x)));
+    const top=Math.max(0,Math.min(...corners.map(p=>p.y)));
+    const bottom=Math.min(doc.map.height,Math.max(...corners.map(p=>p.y)));
+    if(left>right||top>bottom)return [];
+    const square=g.type==='square', keys=square?['column','row']:['q','r'];
+    const locate=square?geometry.squareCellAt:geometry.hexCellAt;
+    const cells=[{x:left,y:top},{x:right,y:top},{x:left,y:bottom},{x:right,y:bottom}].map(p=>locate(p,g));
+    const ranges=keys.map(k=>[Math.min(...cells.map(c=>c[k]))-2,Math.max(...cells.map(c=>c[k]))+2]);
+    if(ranges.some(r=>!r.every(Number.isSafeInteger)))return [];
+    if((ranges[0][1]-ranges[0][0]+1)*(ranges[1][1]-ranges[1][0]+1)>MAX_CELLS)return [];
+    const result=[];
+    for(let a=ranges[0][0];a<=ranges[0][1];a++)for(let b=ranges[1][0];b<=ranges[1][1];b++)
+      result.push({[keys[0]]:a,[keys[1]]:b});
+    return result;
+  }
+  function paint(ctx,image,doc,viewport){
+    const {width,height}=viewport;
+    ctx.save();
+    try{
+      ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
+      const origin=geometry.mapToScreen({x:0,y:0},doc.view,viewport);
+      const x=geometry.mapToScreen({x:1,y:0},doc.view,viewport);
+      const y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      ctx.transform(x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,origin.x,origin.y);
+      ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
+      ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
+      const cells=visibleCells(doc,viewport);
+      if(!cells.length)return;
+      ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
+      ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
+      ctx.beginPath();
+      for(const cell of cells){
+        const vertices=geometry.cellVertices(cell,doc.grid);
+        ctx.moveTo(vertices[0].x,vertices[0].y);
+        for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
+        ctx.closePath();
+      }
+      ctx.stroke();
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({visibleCells,paint});
 });
 (() => {
   const versionLabel=document.querySelector('#buildVersion');
@@ -2351,6 +2419,43 @@
   const battlemapDialog=document.querySelector('#battlemapDialog');
   const battlemapForm=document.querySelector('#battlemapForm');
   let battlemapEdit=null,battlemapOpening=false;
+  const battlemapPreview=document.querySelector('#battlemapPreview');
+  let battlemapBitmap=null,battlemapDrag=null,battlemapPreviewFrame=0;
+  function previewViewport(){return {width:battlemapPreview.clientWidth,height:battlemapPreview.clientHeight};}
+  function previewScale(){const v=previewViewport(),d=battlemapEdit.doc;return Math.min(v.width/d.map.width,v.height/d.map.height);}
+  function previewView(doc){return {...doc.view,zoom:doc.view.zoom*previewScale()};}
+  function redrawBattlemapPreview(){
+    if(!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
+    battlemapPreviewFrame=requestAnimationFrame(()=>{
+      battlemapPreviewFrame=0;if(!battlemapBitmap||!battlemapEdit)return;
+      try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport();if(!v.width||!v.height)return;
+        const d=Math.min(window.devicePixelRatio||1,2);battlemapPreview.width=Math.round(v.width*d);battlemapPreview.height=Math.round(v.height*d);
+        const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);
+        globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v);
+      }catch{}
+    });
+  }
+  function navigatePreview(event,mode){
+    if(!battlemapEdit||!battlemapBitmap)return;
+    try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport(),scale=previewScale();if(!scale)return;
+      const geo=globalThis.stagebornBattlemapGeometry,view=previewView(doc),rect=battlemapPreview.getBoundingClientRect();
+      let next;
+      if(mode==='pan')next=geo.panView(view,v,event.dx,event.dy);
+      else {const anchor={x:event.clientX-rect.left,y:event.clientY-rect.top};const zoom=mode==='zoom'?Math.max(.01,Math.min(32,doc.view.zoom*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))):doc.view.zoom;
+        // Anchor calculation uses preview-space scale, not the output zoom bounds.
+        const before=geo.screenToMap(anchor,view,v);next={...view,zoom:zoom*scale,rotation:mode==='rotate'?((view.rotation+(event.deltaY>0?15:-15)+360)%360):view.rotation};
+        const after=geo.screenToMap(anchor,next,v);next.centerX+=before.x-after.x;next.centerY+=before.y-after.y;}
+      fillBattlemapFields({...doc,view:{...next,zoom:next.zoom/scale}});redrawBattlemapPreview();
+    }catch{}
+  }
+  if(battlemapPreview){
+    battlemapPreview.addEventListener('wheel',e=>{e.preventDefault();navigatePreview(e,e.shiftKey?'rotate':'zoom');},{passive:false});
+    battlemapPreview.addEventListener('pointerdown',e=>{if(e.button!==0)return;battlemapDrag={id:e.pointerId,x:e.clientX,y:e.clientY};battlemapPreview.setPointerCapture(e.pointerId);});
+    battlemapPreview.addEventListener('pointermove',e=>{if(battlemapDrag?.id!==e.pointerId)return;navigatePreview({dx:e.clientX-battlemapDrag.x,dy:e.clientY-battlemapDrag.y},'pan');battlemapDrag.x=e.clientX;battlemapDrag.y=e.clientY;});
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])battlemapPreview.addEventListener(event,()=>{battlemapDrag=null;});
+    new ResizeObserver(redrawBattlemapPreview).observe(battlemapPreview);
+    battlemapForm.addEventListener('input',redrawBattlemapPreview);
+  }
   const battlemapField=name=>battlemapForm.elements.namedItem(name);
   function battlemapLocalTarget(id){
     const screen=screens.get(id);
@@ -2382,25 +2487,25 @@
     if(!(file instanceof Blob)||file.missing||!isImage(file)){say('Выбери одно доступное изображение в медиатеке.');return;}
     let doc=existing?.file===file?existing.doc:null;
     battlemapOpening=true;
+    let bitmap;
     try{
+      bitmap=await createImageBitmap(file);
       if(!doc){
-        const bitmap=await createImageBitmap(file);
-        try{
           doc=globalThis.stagebornBattlemapDocument.createMapDocument({id:crypto.randomUUID(),name:(file.name||'Map').slice(0,120),width:bitmap.width,height:bitmap.height});
           doc.grid.type='square';doc.grid.visible=true;
-        }finally{bitmap.close();}
       }
       if(battlemapLocalTarget(id)!==screen)return;
       battlemapEdit={id,screen,file,doc};
+      battlemapBitmap=bitmap;bitmap=null;
       fillBattlemapFields(doc);battlemapField('pixelsPerMm').value='';
       document.querySelector('#battlemapTarget').textContent=getScreenName(id)+' — '+file.name;
-      battlemapError('');battlemapDialog.showModal();
+      battlemapError('');battlemapDialog.showModal();redrawBattlemapPreview();
     }catch{say('Не удалось загрузить карту.');}
-    finally{battlemapOpening=false;}
+    finally{bitmap?.close();battlemapOpening=false;}
   }
   document.querySelector('#battlemapOpen').addEventListener('click',editBattlemap);
   document.querySelector('#battlemapCancel').onclick=()=>battlemapDialog.close();
-  battlemapDialog.addEventListener('close',()=>{battlemapEdit=null;});
+  battlemapDialog.addEventListener('close',()=>{battlemapEdit=null;battlemapBitmap?.close();battlemapBitmap=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;
@@ -2408,7 +2513,7 @@
       const size=battlemapField('cellSize').valueAsNumber*(grid==='square'?1:Math.sqrt(3));
       const zoom=globalThis.stagebornBattlemapGeometry.physicalZoom(size,battlemapField('millimeters').valueAsNumber,battlemapField('pixelsPerMm').valueAsNumber);
       if(zoom<.01||zoom>32)throw Error('zoom');
-      battlemapField('zoom').value=zoom*100;battlemapError('');
+      battlemapField('zoom').value=zoom*100;battlemapError('');redrawBattlemapPreview();
     }catch{battlemapError('Недопустимые настройки карты.');}
   };
   battlemapForm.addEventListener('submit',event=>{
