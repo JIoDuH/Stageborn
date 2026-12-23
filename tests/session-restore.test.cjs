@@ -78,3 +78,13 @@ test('failed restore preserves reused network screen state',async()=>{
 test('restore counts missing originals and deleted controller tracks while preserving recoverable references',async()=>{const saved={...item,controller:{tracks:['track','deleted']}};const h=setup({stored:JSON.stringify([saved])});h.file.missing=true;await load(h);assert.equal(h.controller.playlist[0].file,h.file);assert.equal(h.screens.get('new1').tracks[0],h.file);assert.match(h.notices.at(-1),/отсутствует файлов: 3/);});
 
 test('session selector translates system placeholder but preserves saved session name',()=>{const saved={...item,name:'Гроза'};const h=setup({stored:JSON.stringify([saved]),language:'en'});const options=h.elements.get('#sessionSelect').options;assert.equal(options[0].text,'Select session');assert.equal(options[1].text,'Гроза');});
+
+test('concurrent restore requests cannot create duplicate screens',async()=>{
+ const h=setup({stored:JSON.stringify([item])});await Promise.all([load(h),load(h)]);
+ assert.deepEqual(h.closed,['old']);assert.equal(h.screens.size,3);assert.equal(h.screens.has('new3'),false);
+});
+test('failed map restoration never exposes the original visual or web source',async()=>{
+ const saved={...item,screens:[{...item.screens[0],visual:'track',battlemap:{version:1},webSource:{url:'https://example.org'}}]};
+ const h=setup({stored:JSON.stringify([saved])});await load(h);
+ const screen=h.screens.get('new1');assert.equal(screen.visual,null);assert.equal(screen.battlemap,null);assert.equal(screen.webSource,undefined);assert.match(h.notices.at(-1),/отсутствует файлов: 1/);
+});
