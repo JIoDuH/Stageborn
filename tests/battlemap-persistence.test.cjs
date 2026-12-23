@@ -27,3 +27,15 @@ test('malformed layer references and unsupported versions are rejected',()=>{
   assert.throws(()=>persistence.resolve({...saved,layers:[{id:'other',key:2}]},lookup,kind),/invalid/);
   assert.throws(()=>persistence.serialize(assignment(),()=>undefined),/missing/);
 });
+
+test('serialized assignment rejects duplicate, missing or extra layer references',()=>{
+  const a=assignment();
+  assert.throws(()=>persistence.serialize({...a,layerFiles:[...a.layerFiles,...a.layerFiles]},key),/invalid/);
+  assert.throws(()=>persistence.serialize({...a,layerFiles:[]},key),/invalid/);
+  assert.throws(()=>persistence.serialize({...a,layerFiles:[{id:'layer',file:null}]},key),/missing/);
+});
+test('saved map validation checks asset references without accessing the library',()=>{
+  const saved=persistence.serialize(assignment(),key);
+  assert.deepEqual(persistence.validate(saved),saved.doc);
+  for(const bad of [{...saved,base:null},{...saved,kind:'audio'},{...saved,layers:[]},{...saved,layers:[{id:'layer',key:null}]}])assert.throws(()=>persistence.validate(bad),/invalid/);
+});

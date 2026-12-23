@@ -17,3 +17,16 @@ test('malformed storage is not silently overwritten',()=>{
  const a=catalog.open({getItem:()=>'{',setItem(){throw Error('unexpected write');}});
  assert.ok(a.error);assert.throws(()=>a.save(entry('a')));
 });
+
+test('catalog refuses malformed asset references without overwriting stored data',()=>{
+ const bad=entry('a');bad.map.base=null;
+ const raw=JSON.stringify([bad]);
+ const a=catalog.open({getItem:()=>raw,setItem(){assert.fail('unexpected write');}});
+ assert.ok(a.error);assert.throws(()=>a.remove('a'));
+});
+test('stale catalog snapshot cannot overwrite another controller update',()=>{
+ let raw=null;const storage={getItem:()=>raw,setItem:(key,value)=>{raw=value;}};
+ const a=catalog.open(storage),b=catalog.open(storage);
+ a.save(entry('a'));assert.throws(()=>b.save(entry('b')),/changed/);
+ assert.deepEqual(catalog.open(storage).list().map(e=>e.id),['a']);
+});

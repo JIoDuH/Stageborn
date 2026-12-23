@@ -147,3 +147,7 @@ Layer decoding is limited to 64 Mi pixels per assignment (approximately 256 MiB 
 ## Command state audit
 
 Freeze now uses a separate short acknowledgement tracker, reusing map-command. Applying a map is blocked while freeze is pending. Closing the editor sends an unconditional thaw and invalidates pending freeze requests. Freeze failures trigger a best-effort thaw; no claim is made that a disconnected screen received it. Pointer and ruler remain transient unacknowledged commands.
+
+## Persistence integrity audit
+
+Catalog records and session assignments share the same version-1 map/reference validation. Invalid stored catalogs and structurally malformed sessions are not silently overwritten. Stale localStorage snapshots reject writes when a change is detected; this is optimistic conflict detection, not an atomic cross-window transaction. Reopen the controller after a conflict. Failed map restoration never falls back to a bare visual or web source in the local window configuration. Missing tracks are excluded. Original file keys and schema versions remain unchanged.

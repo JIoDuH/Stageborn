@@ -1,19 +1,34 @@
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
-  else root.stagebornBattlemapCatalog=factory(root.stagebornBattlemapDocument);
-})(globalThis,function(model){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-persistence.js'));
+  else root.stagebornBattlemapCatalog=factory(root.stagebornBattlemapPersistence);
+})(globalThis,function(persistence){
   'use strict';
   const KEY='stageborn.battlemaps.v1';
-  function valid(entry){return !!entry&&typeof entry.id==='string'&&entry.id.length>0&&entry.id.length<=64&&typeof entry.name==='string'&&entry.name.trim().length>0&&entry.name.length<=120&&entry.map?.version===1&&model.validateMapDocument(entry.map.doc).valid;}
+  const copy=x=>JSON.parse(JSON.stringify(x));
+  function valid(entry){
+    if(!entry||typeof entry.id!=='string'||!entry.id.length||entry.id.length>64||typeof entry.name!=='string'||!entry.name.trim()||entry.name.length>120)return false;
+    try{persistence.validate(entry.map);return true;}catch{return false;}
+  }
+  function decode(raw){
+    const entries=JSON.parse(raw??'[]');
+    if(!Array.isArray(entries)||!entries.every(valid)||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error('invalid map catalog');
+    return entries;
+  }
   function open(storage){
-    let entries=[],error=null;
-    try{const raw=JSON.parse(storage.getItem(KEY)||'[]');if(!Array.isArray(raw)||!raw.every(valid)||new Set(raw.map(e=>e.id)).size!==raw.length)throw Error('invalid map catalog');entries=raw;}
-    catch(e){error=e;}
-    const copy=x=>JSON.parse(JSON.stringify(x));
-    function commit(next){if(error)throw error;storage.setItem(KEY,JSON.stringify(next));entries=next;}
+    let entries=[],error=null,raw=null;
+    try{raw=storage.getItem(KEY);entries=decode(raw);}catch(e){error=e;}
+    function commit(change){
+      if(error)throw error;
+      const current=storage.getItem(KEY);
+      // Never overwrite a different snapshot without an explicit reopen.
+      if(current!==raw)throw Error('map catalog changed; reopen before editing');
+      const next=change(entries);
+      const encoded=JSON.stringify(next);
+      storage.setItem(KEY,encoded);raw=encoded;entries=next;
+    }
     return {list:()=>copy(entries),get:id=>copy(entries.find(e=>e.id===id)||null),get error(){return error;},
-      save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit([...entries.filter(e=>e.id!==entry.id),copy(entry)]);},
-      remove(id){commit(entries.filter(e=>e.id!==id));}};
+      save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==entry.id),copy(entry)]);},
+      remove(id){commit(old=>old.filter(e=>e.id!==id));}};
   }
   return Object.freeze({KEY,open});
 });

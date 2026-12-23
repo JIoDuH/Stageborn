@@ -515,13 +515,25 @@
 })(globalThis,function(model){
   'use strict';
   const validKey=k=>typeof k==='string'&&k.length>0||Number.isSafeInteger(k)&&k>=0;
+  function validate(saved){
+    if(!saved||saved.version!==1||!validKey(saved.base)||!['image','video'].includes(saved.kind)||!Array.isArray(saved.layers))throw Error('invalid saved map');
+    const doc=model.normalizeMapDocument(saved.doc);
+    const ids=new Set(doc.layers.map(l=>l.id));
+    if(saved.layers.length!==ids.size)throw Error('invalid saved layers');
+    for(const item of saved.layers){
+      if(!item||!validKey(item.key)||!ids.delete(item.id))throw Error('invalid saved layer');
+    }
+    return doc;
+  }
   function serialize(assignment,key){
     const doc=model.normalizeMapDocument(assignment.doc);
-    const base=key(assignment.file);
+    const base=assignment.file&&key(assignment.file);
     if(!validKey(base)||assignment.file.missing)throw Error('missing base asset');
+    const entries=assignment.layerFiles||[];
+    if(!Array.isArray(entries)||entries.length!==doc.layers.length||new Set(entries.map(item=>item?.id)).size!==entries.length)throw Error('invalid saved layers');
     const layers=doc.layers.map(layer=>{
-      const entry=assignment.layerFiles?.find(item=>item.id===layer.id);
-      const k=entry&&key(entry.file);
+      const entry=entries.find(item=>item?.id===layer.id);
+      const k=entry?.file&&key(entry.file);
       if(!validKey(k)||entry.file.missing)throw Error('missing layer asset');
       return {id:layer.id,key:k};
     });
@@ -529,38 +541,48 @@
     return {version:1,doc,base,kind:assignment.kind,layers};
   }
   function resolve(saved,lookup,kindOf){
-    if(!saved||saved.version!==1||!validKey(saved.base)||!['image','video'].includes(saved.kind)||!Array.isArray(saved.layers))throw Error('invalid saved map');
-    const doc=model.normalizeMapDocument(saved.doc),file=lookup.get(saved.base);
+    const doc=validate(saved),file=lookup.get(saved.base);
     if(!file||file.missing||kindOf(file)!==saved.kind)throw Error('missing base asset');
-    if(saved.layers.length!==doc.layers.length)throw Error('invalid saved layers');
-    const ids=new Set();
     const layerFiles=saved.layers.map(item=>{
-      if(!item||!validKey(item.key)||ids.has(item.id)||!doc.layers.some(l=>l.id===item.id))throw Error('invalid saved layer');
-      ids.add(item.id);
       const file=lookup.get(item.key);
       if(!file||file.missing||kindOf(file)!=='image')throw Error('missing layer asset');
       return {id:item.id,file};
     });
     return {doc,file,kind:saved.kind,layerFiles};
   }
-  return Object.freeze({serialize,resolve});
+  return Object.freeze({serialize,resolve,validate});
 });
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
-  else root.stagebornBattlemapCatalog=factory(root.stagebornBattlemapDocument);
-})(globalThis,function(model){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-persistence.js'));
+  else root.stagebornBattlemapCatalog=factory(root.stagebornBattlemapPersistence);
+})(globalThis,function(persistence){
   'use strict';
   const KEY='stageborn.battlemaps.v1';
-  function valid(entry){return !!entry&&typeof entry.id==='string'&&entry.id.length>0&&entry.id.length<=64&&typeof entry.name==='string'&&entry.name.trim().length>0&&entry.name.length<=120&&entry.map?.version===1&&model.validateMapDocument(entry.map.doc).valid;}
+  const copy=x=>JSON.parse(JSON.stringify(x));
+  function valid(entry){
+    if(!entry||typeof entry.id!=='string'||!entry.id.length||entry.id.length>64||typeof entry.name!=='string'||!entry.name.trim()||entry.name.length>120)return false;
+    try{persistence.validate(entry.map);return true;}catch{return false;}
+  }
+  function decode(raw){
+    const entries=JSON.parse(raw??'[]');
+    if(!Array.isArray(entries)||!entries.every(valid)||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error('invalid map catalog');
+    return entries;
+  }
   function open(storage){
-    let entries=[],error=null;
-    try{const raw=JSON.parse(storage.getItem(KEY)||'[]');if(!Array.isArray(raw)||!raw.every(valid)||new Set(raw.map(e=>e.id)).size!==raw.length)throw Error('invalid map catalog');entries=raw;}
-    catch(e){error=e;}
-    const copy=x=>JSON.parse(JSON.stringify(x));
-    function commit(next){if(error)throw error;storage.setItem(KEY,JSON.stringify(next));entries=next;}
+    let entries=[],error=null,raw=null;
+    try{raw=storage.getItem(KEY);entries=decode(raw);}catch(e){error=e;}
+    function commit(change){
+      if(error)throw error;
+      const current=storage.getItem(KEY);
+      // Never overwrite a different snapshot without an explicit reopen.
+      if(current!==raw)throw Error('map catalog changed; reopen before editing');
+      const next=change(entries);
+      const encoded=JSON.stringify(next);
+      storage.setItem(KEY,encoded);raw=encoded;entries=next;
+    }
     return {list:()=>copy(entries),get:id=>copy(entries.find(e=>e.id===id)||null),get error(){return error;},
-      save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit([...entries.filter(e=>e.id!==entry.id),copy(entry)]);},
-      remove(id){commit(entries.filter(e=>e.id!==id));}};
+      save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==entry.id),copy(entry)]);},
+      remove(id){commit(old=>old.filter(e=>e.id!==id));}};
   }
   return Object.freeze({KEY,open});
 });
@@ -2453,15 +2475,25 @@
 
   const sessionSelect = document.querySelector('#sessionSelect');
   const sessionKey = 'stageborn.sessions.v1';
-  let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))&&(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks)))); } catch (_) {}
+  let sessions = [],sessionReadError=null,sessionSnapshot=null;
+  try {
+    sessionSnapshot=localStorage.getItem(sessionKey);
+    const parsed=JSON.parse(sessionSnapshot??'[]');
+    if(!Array.isArray(parsed)||!parsed.every(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))&&(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks))))||new Set(parsed.map(item=>item.id)).size!==parsed.length)throw Error('invalid session storage');
+    sessions=parsed;
+  }catch(error){sessionReadError=error;}
   function renderSessions(id = sessionSelect.value) {
     sessionSelect.replaceChildren(new Option(t('Выбери сессию'), ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
     sessionSelect.value = sessions.some(x=>x.id===id) ? id : '';
   }
   function commitSessions(next,id) {
-    try { localStorage.setItem(sessionKey,JSON.stringify(next)); }
+    try {
+      if(sessionReadError)throw sessionReadError;
+      if(localStorage.getItem(sessionKey)!==sessionSnapshot)throw Error('session storage changed; reopen before editing');
+      const encoded=JSON.stringify(next);
+      localStorage.setItem(sessionKey,encoded);sessionSnapshot=encoded;
+    }
     catch(e) { say(t('Не удалось сохранить сессии: ')+e.message); return false; }
     sessions=next; renderSessions(id); return true;
   }
@@ -2510,14 +2542,16 @@
     if(screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
     const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
-    const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f;});
+    const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f&&!f.missing;});
     for(const saved of item.screens) {
-      const visual=lookup.get(saved.visual)||null;
+      // A saved battlemap must not fall back to an unmasked original.
+      const visual=saved.battlemap?null:lookup.get(saved.visual)||null;
       if(saved.visual!=null && (!visual||visual.missing)) missing++;
       const tracks=resolveTracks(saved.tracks);
       let battlemap=null;
       if(saved.battlemap&&saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}
       const config={...saved,visual,tracks,battlemap};
+      if(saved.battlemap){delete config.webSource;}
       let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {
         for(const sid of opened){
