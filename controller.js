@@ -2918,7 +2918,7 @@
     battlemapFreezeCommands.start(id,requestId,show,(ok,reason,value)=>{
       if(battlemapEdit!==edit||reason==='superseded')return;
       freezeButton.disabled=false;
-      if(ok){battlemapFreezeActive=value;freezeButton.setAttribute('aria-pressed',String(value));scheduleBattlemapLive();}
+      if(ok){battlemapFreezeActive=value;freezeButton.setAttribute('aria-pressed',String(value));if(value&&edit.closeRequested)edit.thawRequested=true;scheduleBattlemapLive();}
       else{edit.closeRequested=false;edit.thawRequested=false;battlemapError('Экран не подтвердил заморозку.');}
     });
     sendToScreen(id,{type:'BATTLEMAP_FREEZE',show,requestId});
@@ -2988,7 +2988,7 @@
       const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind},api=globalThis.stagebornBattlemapCommand;
       const action=api.liveAction(edit.screen.battlemapConfirmed?edit.screen.battlemap:null,assignment,{thaw:edit.thawRequested});
       if(action==='thaw'){sendBattlemapFreeze(edit,false);return;}
-      if(action!=='send'){if(edit.closeRequested)battlemapDialog.close();return;}
+      if(action!=='send'){if(edit.closeRequested){if(battlemapFreezeActive)sendBattlemapFreeze(edit,false);else battlemapDialog.close();}return;}
       battlemapError('Ожидание подтверждения экрана…');
       submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
         if(battlemapEdit!==edit||reason==='superseded')return;
