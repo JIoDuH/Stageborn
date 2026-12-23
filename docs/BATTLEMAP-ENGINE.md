@@ -131,3 +131,11 @@ Pointer and Euclidean measurement use transient map coordinates and are drawn af
 ## Animated map checkpoint
 
 Base maps can use static images or browser-decodable videos. Videos loop muted, use the existing screen media preparation path, and feed the shared painter. Native video frame callbacks are preferred, with a timestamp-filtered animation-frame fallback. Canvas backing allocation changes only with size. Preview and output release callback and media resources independently. Image overlays remain static. Decoder support depends on the installed Chromium build; no extra codecs or dependencies are introduced. Freeze retains a composed frame while the underlying video continues. Actual video playback and performance on physical displays require visual acceptance.
+
+## Persistence and reliability checkpoint
+
+Local media references and legacy blobs use a shared asset adapter. Base and layer originals are stored in the existing media library; session assignments serialize their stable keys and a versioned map document. Missing assets prevent partial restoration. OPEN_BATTLEMAP and UPDATE_BATTLEMAP carry request IDs; only the matching acknowledgement commits the controller assignment. Metadata-only updates reuse the decoded source and layers. Timeout or replacement invalidates outstanding requests. Temporary ruler, pointer and freeze state are not persisted; their commands are not yet acknowledged.
+
+## Prepared map catalog checkpoint
+
+The independent catalog uses stageborn.battlemaps.v1, retaining named versioned assignments by library key. It allows draft editing without a player display, saving, copying, reopening and removing records without deleting media. Corrupt catalog data is not overwritten automatically, and quota failures preserve previous in-memory data. Catalog records and session assignments are independent snapshots. Acknowledgements must not replace a newer editor draft. Actual Electron UI, multi-window behavior, memory and physical display calibration still need acceptance; LAN battlemap delivery remains out of scope for this checkpoint.

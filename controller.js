@@ -2948,7 +2948,7 @@
         mapCatalog.save({id,name,map});edit.catalogId=id;renderMapCatalog(id);battlemapError('Карта сохранена в каталоге.');
       }catch{battlemapError('Не удалось сохранить каталог карт.');}
     };
-    document.querySelector('#battlemapCatalogCopy').onclick=()=>{if(battlemapEdit){battlemapEdit.catalogId=null;document.querySelector('#battlemapCatalogSave').click();}};
+    document.querySelector('#battlemapCatalogCopy').onclick=()=>{if(battlemapEdit){const edit=battlemapEdit,previous=edit.catalogId;edit.catalogId=null;document.querySelector('#battlemapCatalogSave').click();if(!edit.catalogId)edit.catalogId=previous;}};
   }
   const fogUndo=document.querySelector('#battlemapFogUndo'),fogReset=document.querySelector('#battlemapFogReset');
   if(fogUndo)fogUndo.onclick=()=>{if(!battlemapEdit)return;try{battlemapEdit.doc=globalThis.stagebornBattlemapFog.undo(readBattlemapFields(battlemapEdit.doc));redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
@@ -2962,7 +2962,7 @@
     battlemapRulerVisible=false;rulerButton?.setAttribute('aria-pressed','false');
   }
   if(rulerButton)rulerButton.onclick=()=>{
-    if(!battlemapEdit||!battlemapLocalTarget(battlemapEdit.id)||battlemapFreezeActive)return;
+    if(!battlemapEdit?.screen||!battlemapLocalTarget(battlemapEdit.id)||battlemapFreezeActive)return;
     if(battlemapRulerVisible){hideBattlemapRuler();return;}
     sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_RULER',show:true});
     battlemapRulerVisible=true;rulerButton.setAttribute('aria-pressed','true');
@@ -2999,7 +2999,7 @@
       battlemapError('Ожидание подтверждения экрана…');
       submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
         if(battlemapEdit!==edit||reason==='superseded')return;
-        if(ok){edit.doc=doc;battlemapError('Карта подтверждена экраном.');}
+        if(ok){battlemapError('Карта подтверждена экраном.');}
         else battlemapError('Экран не подтвердил карту. Повтори применение.');
       });
     }catch{battlemapError('Недопустимые настройки карты.');}

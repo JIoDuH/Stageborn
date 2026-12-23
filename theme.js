@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const english = {
+  "Карта боя: сохрани настройки в каталоге или примени их к экрану.": "Battlemap: save settings to the catalog or apply them to a display.",
   "Подготовленные карты": "Prepared maps",
   "Открыть подготовленную карту": "Open prepared map",
   "Удалить запись карты": "Delete map entry",
