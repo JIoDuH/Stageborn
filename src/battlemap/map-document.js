@@ -64,6 +64,7 @@
             typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 120 ||
             typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean' ||
             !inRange(layer.opacity, 0, 1) || !Number.isInteger(layer.order) ||
+            (layer.bounds !== undefined && (!isObject(layer.bounds) || !inRange(layer.bounds.x,-MAX_MAP_DIMENSION,MAX_MAP_DIMENSION) || !inRange(layer.bounds.y,-MAX_MAP_DIMENSION,MAX_MAP_DIMENSION) || !inRange(layer.bounds.width,0.01,MAX_MAP_DIMENSION) || !inRange(layer.bounds.height,0.01,MAX_MAP_DIMENSION))) ||
             (layer.assetId !== null && (typeof layer.assetId !== 'string' || !layer.assetId.trim() || layer.assetId.length > 256))) {
           errors.push('layer entry is invalid');
           break;

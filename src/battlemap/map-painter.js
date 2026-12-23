@@ -1,7 +1,7 @@
 (function(root,factory){
-  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'));
-  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog);
-})(globalThis,function(geometry,fog){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers);
+})(globalThis,function(geometry,fog,layers){
   'use strict';
   const MAX_CELLS=20000;
   // Enumerate only visible cells, with a conservative margin for hex corners.
@@ -37,6 +37,7 @@
       ctx.transform(x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,origin.x,origin.y);
       ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
       ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
+      layers.paint(ctx,doc,options.layerImages);
       const cells=visibleCells(doc,viewport);
       if(cells.length){
       ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
