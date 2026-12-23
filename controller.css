@@ -1127,3 +1127,5 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 #battlemapPreview{display:block;width:100%;height:clamp(160px,30vh,320px);background:#000;touch-action:none;cursor:grab;border:1px solid var(--gold-dark)}#battlemapPreview:active{cursor:grabbing}
 
 #battlemapDialog input[type=checkbox]{width:auto;justify-self:start}#battlemapDialog fieldset button{margin:4px 4px 4px 0;white-space:normal}
+
+.battlemapLayer{display:flex;flex-wrap:wrap;gap:4px;align-items:center;border-bottom:1px solid var(--gold-dark);padding:6px 0}.battlemapLayer span{flex:1 1 100%;overflow-wrap:anywhere}.battlemapLayer input[type=number]{width:95px!important;max-width:100%}

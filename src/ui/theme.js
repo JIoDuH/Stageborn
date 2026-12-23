@@ -2,6 +2,19 @@
 (function(root){
   'use strict';
   const english = {
+  "Слои карты": "Map layers",
+  "Добавить изображение слоя": "Add layer image",
+  "Скрыть слой": "Hide layer",
+  "Показать слой": "Show layer",
+  "Разблокировать слой": "Unlock layer",
+  "Заблокировать слой": "Lock layer",
+  "Выше": "Up",
+  "Ниже": "Down",
+  "Прозрачность слоя, %": "Layer opacity, %",
+  "Положение слоя X": "Layer position X",
+  "Положение слоя Y": "Layer position Y",
+  "Ширина слоя": "Layer width",
+  "Высота слоя": "Layer height",
   "Туман войны": "Fog of war",
   "Включить туман войны": "Enable fog of war",
   "Инструмент карты": "Map tool",

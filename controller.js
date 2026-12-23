@@ -2420,7 +2420,7 @@
       screen.restoring = false;
       const file = screen.visualFile;
       if (screen.battlemap && !screen.remote) {
-        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc});
+        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[]});
       } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
@@ -2522,6 +2522,36 @@
   const battlemapPreview=document.querySelector('#battlemapPreview');
   const fogToggle=document.querySelector('#battlemapFogEnabled'),fogMode=document.querySelector('#battlemapFogMode');
   let fogPreviewMask=null;
+  let layerBitmaps=new Map(),layerFiles=new Map();
+  function releaseLayerBitmaps(){for(const bitmap of layerBitmaps.values())bitmap.close();layerBitmaps.clear();layerFiles.clear();}
+  const layerList=document.querySelector('#battlemapLayers');
+  function renderBattlemapLayers(){
+    if(!layerList||!battlemapEdit)return;layerList.replaceChildren();
+    const api=globalThis.stagebornBattlemapLayers;
+    for(const layer of api.ordered(battlemapEdit.doc)){
+      const row=document.createElement('div');row.className='battlemapLayer';
+      const name=document.createElement('span');name.textContent=layer.name;row.append(name);
+      const edit=fn=>{try{battlemapEdit.doc=fn(readBattlemapFields(battlemapEdit.doc));renderBattlemapLayers();redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
+      const button=(label,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=t(label);b.disabled=disabled;b.onclick=fn;row.append(b);};
+      button(layer.visible?'Скрыть слой':'Показать слой',()=>edit(d=>api.change(d,layer.id,{visible:!layer.visible})),layer.locked);
+      button(layer.locked?'Разблокировать слой':'Заблокировать слой',()=>edit(d=>api.change(d,layer.id,{locked:!layer.locked})));
+      button('Выше',()=>edit(d=>api.move(d,layer.id,1)),layer.locked);
+      button('Ниже',()=>edit(d=>api.move(d,layer.id,-1)),layer.locked);
+      button('Удалить',()=>{if(layer.locked)return;edit(d=>api.remove(d,layer.id));if(!battlemapEdit.doc.layers.some(l=>l.id===layer.id)){layerBitmaps.get(layer.id)?.close();layerBitmaps.delete(layer.id);layerFiles.delete(layer.id);}},layer.locked);
+      const opacity=document.createElement('input');opacity.type='number';opacity.min=0;opacity.max=100;opacity.step=1;opacity.value=layer.opacity*100;opacity.disabled=layer.locked;opacity.setAttribute('aria-label',t('Прозрачность слоя, %'));opacity.onchange=()=>edit(d=>api.change(d,layer.id,{opacity:opacity.valueAsNumber/100}));row.append(opacity);
+      for(const key of ['x','y','width','height']){const field=document.createElement('input');field.type='number';field.step='any';field.value=layer.bounds?.[key]??(key==='width'?battlemapEdit.doc.map.width:key==='height'?battlemapEdit.doc.map.height:0);field.disabled=layer.locked;field.setAttribute('aria-label',t({x:'Положение слоя X',y:'Положение слоя Y',width:'Ширина слоя',height:'Высота слоя'}[key]));field.onchange=()=>edit(d=>api.change(d,layer.id,{bounds:{...(layer.bounds||{x:0,y:0,width:d.map.width,height:d.map.height}),[key]:field.valueAsNumber}}));row.append(field);}
+      layerList.append(row);
+    }
+  }
+  const layerInput=document.querySelector('#battlemapLayerInput');
+  if(layerInput)layerInput.onchange=async()=>{
+    const file=layerInput.files[0],edit=battlemapEdit;layerInput.value='';if(!file||!edit)return;
+    let bitmap;try{bitmap=await createImageBitmap(file);if(battlemapEdit!==edit)return;
+      const id=crypto.randomUUID();edit.doc=globalThis.stagebornBattlemapLayers.add(readBattlemapFields(edit.doc),{id,assetId:id,name:(file.name||'Layer').slice(0,120),bounds:{x:0,y:0,width:bitmap.width,height:bitmap.height}});
+      layerFiles.set(id,file);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
+    }catch{battlemapError('Не удалось загрузить карту.');}finally{bitmap?.close();}
+  };
+  if(layerList)window.stagebornUI.onLanguageChange(()=>renderBattlemapLayers());
   let battlemapBitmap=null,battlemapDrag=null,battlemapPreviewFrame=0;
   function previewViewport(){return {width:battlemapPreview.clientWidth,height:battlemapPreview.clientHeight};}
   function previewScale(){const v=previewViewport(),d=battlemapEdit.doc;return Math.min(v.width/d.map.width,v.height/d.map.height);}
@@ -2534,7 +2564,7 @@
         const d=Math.min(window.devicePixelRatio||1,2);battlemapPreview.width=Math.round(v.width*d);battlemapPreview.height=Math.round(v.height*d);
         const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);
         if(!fogPreviewMask)fogPreviewMask=document.createElement('canvas');
-        globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true});
+        globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps});
       }catch{}
     });
   }
@@ -2605,12 +2635,15 @@
           doc.grid.type='square';doc.grid.visible=true;
       }
       if(battlemapLocalTarget(id)!==screen)return;
+      releaseLayerBitmaps();
+      if(existing?.file===file){for(const item of existing.layerFiles||[]){layerBitmaps.set(item.id,await createImageBitmap(item.file));layerFiles.set(item.id,item.file);}}
+      if(battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
       battlemapEdit={id,screen,file,doc};
       battlemapBitmap=bitmap;bitmap=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       document.querySelector('#battlemapTarget').textContent=getScreenName(id)+' — '+file.name;
-      battlemapError('');battlemapDialog.showModal();redrawBattlemapPreview();
-    }catch{say('Не удалось загрузить карту.');}
+      battlemapError('');battlemapDialog.showModal();renderBattlemapLayers();redrawBattlemapPreview();
+    }catch{releaseLayerBitmaps();say('Не удалось загрузить карту.');}
     finally{bitmap?.close();battlemapOpening=false;}
   }
   const fogUndo=document.querySelector('#battlemapFogUndo'),fogReset=document.querySelector('#battlemapFogReset');
@@ -2637,7 +2670,7 @@
     document.querySelector('#battlemapCalibrate').click();
   };
   document.querySelector('#battlemapCancel').onclick=()=>battlemapDialog.close();
-  battlemapDialog.addEventListener('close',()=>{hideBattlemapRuler();battlemapEdit=null;battlemapBitmap?.close();battlemapBitmap=null;fogPreviewMask=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
+  battlemapDialog.addEventListener('close',()=>{hideBattlemapRuler();releaseLayerBitmaps();battlemapEdit=null;battlemapBitmap?.close();battlemapBitmap=null;fogPreviewMask=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;
@@ -2656,8 +2689,10 @@
       hideBattlemapRuler();
       const doc=readBattlemapFields(edit.doc);
       // Reopen on explicit apply until an acknowledgement protocol is implemented.
-      sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file});
-      edit.screen.battlemap={file:edit.file,doc};edit.screen.visualFile=null;edit.doc=doc;
+      const assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
+      if(assets.some(a=>!(a.file instanceof Blob)))throw Error('missing layer');
+      sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file,layerFiles:assets});
+      edit.screen.battlemap={file:edit.file,doc,layerFiles:assets};edit.screen.visualFile=null;edit.doc=doc;
       renderScreens();battlemapError('Карта отправлена на экран.');
     }catch{battlemapError('Недопустимые настройки карты.');}
   });
