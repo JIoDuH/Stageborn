@@ -115,3 +115,7 @@ The first local static map controller uses a responsive dialog and existing libr
 ## Navigation and physical reference checkpoint
 
 The controller preview shares the map painter with the local output; its fit multiplier is relative to map dimensions, not a pixel-perfect simulation of the target display. Drag pans; wheel zooms around the cursor; Shift+wheel rotates around the cursor. Numeric controls remain keyboard-accessible. A local-only 400 CSS-pixel reference permits physical measurement and derives pixels/mm. The reference is dismissed on apply, close, normal media replacement or clear; very narrow displays cannot show it. Actual display calibration must be measured at the intended display scaling/fullscreen configuration. Settings still require explicit apply and reload the image; acknowledged incremental updates remain pending.
+
+## Fog checkpoint
+
+Fog regions are ordered map-space reveal/hide operations. Missing operation in early version-1 documents means reveal. The mask starts opaque and is composited on an independent canvas; a failure obscures the output. The GM preview shows the mask at 35% opacity. The local controller supports rectangular reveal/hide by drag, undo last region, hide all and toggle. A rotated view selects a map-axis-aligned rectangle. Changes require explicit apply; no source pixels are modified. LAN commands remain blocked. Layer assets and layer editing are not yet implemented.

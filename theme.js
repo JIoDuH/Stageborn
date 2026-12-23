@@ -2,6 +2,15 @@
 (function(root){
   'use strict';
   const english = {
+  "Туман войны": "Fog of war",
+  "Включить туман войны": "Enable fog of war",
+  "Инструмент карты": "Map tool",
+  "Перемещение карты": "Pan map",
+  "Раскрыть область": "Reveal area",
+  "Скрыть область": "Hide area",
+  "Отменить действие тумана": "Undo fog edit",
+  "Скрыть всю карту": "Hide entire map",
+  "Выделяй область перетаскиванием. Затем примени настройки.": "Drag to select an area, then apply settings.",
   "Показать эталон на экране": "Show reference on display",
   "Измеренная ширина эталона, мм": "Measured reference width, mm",
   "Использовать измерение": "Use measurement",
