@@ -89,16 +89,16 @@
     if (dx > dy && dx > dz) rx = -ry - rz;
     else if (dy > dz) ry = -rx - rz;
     else rz = -rx - ry;
-    return {q: rx, r: rz};
+    return {q: rx || 0, r: rz || 0};
   }
 
   function hexCellAt(point, grid) {
     const size = positive(grid && grid.cellSize, 'grid.cellSize');
-    const originX = finite(grid.originX || 0, 'grid.originX');
-    const originY = finite(grid.originY || 0, 'grid.originY');
+    const originX = finite(grid.originX ?? 0, 'grid.originX');
+    const originY = finite(grid.originY ?? 0, 'grid.originY');
     const x = (finite(point && point.x, 'point.x') - originX) / size;
     const y = (finite(point && point.y, 'point.y') - originY) / size;
-    const orientation = grid.orientation || 'pointy';
+    const orientation = grid.orientation ?? 'pointy';
     let q;
     let r;
     if (orientation === 'pointy') {
@@ -113,7 +113,52 @@
     return roundAxial(q, r);
   }
 
+  // Hex cellSize is the circumradius; square cellSize is the side length.
+  function cellCenter(cell, grid) {
+    const size = positive(grid.cellSize, 'grid.cellSize');
+    const ox = finite(grid.originX ?? 0, 'grid.originX');
+    const oy = finite(grid.originY ?? 0, 'grid.originY');
+    if (grid.type === 'square') {
+      return {x: ox + (finite(cell.column, 'column') + 0.5) * size,
+        y: oy + (finite(cell.row, 'row') + 0.5) * size};
+    }
+    if (grid.type !== 'hex') throw new RangeError('unsupported grid type');
+    const q = finite(cell.q, 'q'), r = finite(cell.r, 'r');
+    const orientation = grid.orientation ?? 'pointy';
+    if (orientation === 'pointy') return {x: ox + size * SQRT3 * (q + r / 2), y: oy + size * 1.5 * r};
+    if (orientation === 'flat') return {x: ox + size * 1.5 * q, y: oy + size * SQRT3 * (r + q / 2)};
+    throw new RangeError('grid.orientation must be pointy or flat');
+  }
+
+  function cellVertices(cell, grid) {
+    const center = cellCenter(cell, grid);
+    const size = grid.cellSize;
+    if (grid.type === 'square') {
+      const h = size / 2;
+      return [[-h,-h],[h,-h],[h,h],[-h,h]].map(([x,y]) => ({x:center.x+x,y:center.y+y}));
+    }
+    const offset = (grid.orientation ?? 'pointy') === 'pointy' ? -30 : 0;
+    return Array.from({length:6}, (_, i) => {
+      const angle = (offset + i * 60) * Math.PI / 180;
+      return {x:center.x + size*Math.cos(angle), y:center.y + size*Math.sin(angle)};
+    });
+  }
+
+  function calibratedDistance(a, b, calibration) {
+    const mapDistance = positive(calibration.mapDistance, 'mapDistance');
+    const realDistance = positive(calibration.realDistance, 'realDistance');
+    if (!['mm','cm','m','in','ft'].includes(calibration.unit)) throw new RangeError('invalid calibration unit');
+    return {value: distanceBetween(a,b) / mapDistance * realDistance, unit:calibration.unit};
+  }
+
+  // Physical output calibration is independent of fictional map distance.
+  function physicalZoom(mapLength, targetMillimeters, cssPixelsPerMillimeter) {
+    return positive(targetMillimeters,'targetMillimeters') *
+      positive(cssPixelsPerMillimeter,'cssPixelsPerMillimeter') / positive(mapLength,'mapLength');
+  }
+
   return Object.freeze({
+    cellCenter, cellVertices, calibratedDistance, physicalZoom,
     mapToScreen,
     screenToMap,
     distanceBetween,

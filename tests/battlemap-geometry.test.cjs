@@ -35,5 +35,35 @@ test('hex grid supports pointy-top and flat-top axial coordinates', () => {
 test('invalid transforms and grid sizes fail explicitly', () => {
   assert.throws(() => geometry.mapToScreen({x: 0, y: 0}, {centerX: 0, centerY: 0, zoom: 0, rotation: 0}, {width: 1, height: 1}), /zoom/);
   assert.throws(() => geometry.squareCellAt({x: 0, y: 0}, {cellSize: 0}), /cellSize/);
-  assert.throws(() => geometry.hexCellAt({x: 0, y: 0}, {cellSize: 10, orientation: 'unknown'}), /orientation/);\n  assert.throws(() => geometry.mapToScreen({x: 0, y: 0}, {centerX: 0, centerY: 0, zoom: 1, rotation: NaN}, {width: 1, height: 1}), /rotation/);\n  assert.throws(() => geometry.squareCellAt({x: 0, y: 0}, {cellSize: 10, originX: NaN}), /originX/);
+  assert.throws(() => geometry.hexCellAt({x: 0, y: 0}, {cellSize: 10, orientation: 'unknown'}), /orientation/);
+  assert.throws(() => geometry.mapToScreen({x: 0, y: 0}, {centerX: 0, centerY: 0, zoom: 1, rotation: NaN}, {width: 1, height: 1}), /rotation/);
+  assert.throws(() => geometry.squareCellAt({x: 0, y: 0}, {cellSize: 10, originX: NaN}), /originX/);
+});
+
+test('cell centers round-trip for negative cells and offset grids', () => {
+  for (const orientation of ['pointy','flat']) {
+    const grid = {type:'hex',cellSize:17,originX:9,originY:-8,orientation};
+    for(let q=-4;q<=4;q++) for(let r=-4;r<=4;r++) {
+      assert.deepEqual(geometry.hexCellAt(geometry.cellCenter({q,r},grid),grid),{q,r});
+    }
+  }
+  const grid={type:'square',cellSize:10,originX:3,originY:7};
+  const cell={column:-2,row:3};
+  assert.deepEqual(geometry.squareCellAt(geometry.cellCenter(cell,grid),grid),cell);
+});
+test('grid vertices use the same geometry as hit testing', () => {
+  const square={type:'square',cellSize:10};
+  assert.deepEqual(geometry.cellVertices({column:0,row:0},square),[{x:0,y:0},{x:10,y:0},{x:10,y:10},{x:0,y:10}]);
+  for(const orientation of ['pointy','flat']) {
+    const grid={type:'hex',cellSize:20,orientation};
+    const vertices=geometry.cellVertices({q:0,r:0},grid);
+    assert.equal(vertices.length,6);
+    for(let i=0;i<6;i++) assert.ok(Math.abs(geometry.distanceBetween(vertices[i],vertices[(i+1)%6])-20)<1e-9);
+  }
+});
+test('map distances and physical display calibration are independent', () => {
+  assert.deepEqual(geometry.calibratedDistance({x:0,y:0},{x:30,y:40},{mapDistance:10,realDistance:5,unit:'ft'}),{value:25,unit:'ft'});
+  assert.equal(geometry.physicalZoom(100,25.4,4),1.016);
+  assert.throws(()=>geometry.physicalZoom(0,25.4,4),/mapLength/);
+  assert.throws(()=>geometry.hexCellAt({x:0,y:0},{cellSize:10,originX:NaN}),/originX/);
 });
