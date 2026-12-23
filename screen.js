@@ -420,12 +420,14 @@ let currentAudioTrackId = null;
   function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
   function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
   // Ordered operations are composited only on a separate transparent mask.
-  function paintMask(ctx,fog,map){
+  function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
+  function paintMask(ctx,fog,map,progress=1){
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
       ctx.fillRect(0,0,map.width,map.height);
-      for(const region of fog.regions){
+      for(const [index,region] of fog.regions.entries()){
+        ctx.globalAlpha=index===fog.regions.length-1?progress:1;
         ctx.globalCompositeOperation=region.operation==='hide'?'source-over':'destination-out';
         ctx.beginPath();ctx.moveTo(region.points[0].x,region.points[0].y);
         for(const point of region.points.slice(1))ctx.lineTo(point.x,point.y);
@@ -433,7 +435,7 @@ let currentAudioTrackId = null;
       }
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask});
+  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionProgress});
 });
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
@@ -668,7 +670,7 @@ let currentAudioTrackId = null;
       const mask=options.mask;
       if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
       // Cache only successfully composed masks; mutable documents are supported.
-      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog]);
+      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1]);
       if(maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
         maskCache.delete(mask);
         if(mask.width!==target.width)mask.width=target.width;
@@ -680,7 +682,7 @@ let currentAudioTrackId = null;
         m.setTransform(dx,0,0,dy,0,0);
         const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
         m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map);}finally{m.restore();}
+        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map,options.fogProgress??1);}finally{m.restore();}
         maskCache.set(mask,key);
       }
       ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);
@@ -713,6 +715,7 @@ function disposeBattlemap(){
   if(!battlemapPresentation)return;
   const p=battlemapPresentation;battlemapPresentation=null;
   p.observer?.disconnect();
+  if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);
   p.stopVideo?.();
   for(const bitmap of p.layerImages.values())bitmap.close();
   p.layerImages.clear();
@@ -765,7 +768,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     if(canvas.width!==w)canvas.width=w;
     if(canvas.height!==h)canvas.height=h;
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,language:window.stagebornUI?.language||'en'});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogProgress:presentation.fogProgress,language:window.stagebornUI?.language||'en'});
   };
   try{presentation.redraw();}catch{for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   disposeBattlemap();
@@ -794,7 +797,16 @@ function updateBattlemap(doc){
   const previous=p.doc,tool=p.tool;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.tool=null;
-  try{p.redraw();return true;}catch{p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
+  if(p.fogFrame!=null){cancelAnimationFrame(p.fogFrame);p.fogFrame=null;}
+  p.fogProgress=1;
+  const before=previous.fog,after=p.doc.fog;
+  const appended=before.enabled&&after.enabled&&after.regions.length===before.regions.length+1&&JSON.stringify(before.regions)===JSON.stringify(after.regions.slice(0,-1));
+  if(appended&&typeof requestAnimationFrame==='function'){
+    const start=performance.now();p.fogProgress=0;
+    const tick=now=>{p.fogFrame=null;if(battlemapPresentation!==p)return;p.fogProgress=globalThis.stagebornBattlemapFog.transitionProgress(now-start);try{p.redraw();}catch{return;}if(p.fogProgress<1)p.fogFrame=requestAnimationFrame(tick);};
+    p.fogFrame=requestAnimationFrame(tick);
+  }
+  try{p.redraw();return true;}catch{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);p.fogFrame=null;p.fogProgress=1;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
 }
 
 let battlemapRuler=null;

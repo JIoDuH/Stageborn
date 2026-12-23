@@ -34,12 +34,14 @@
   function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
   function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
   // Ordered operations are composited only on a separate transparent mask.
-  function paintMask(ctx,fog,map){
+  function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
+  function paintMask(ctx,fog,map,progress=1){
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
       ctx.fillRect(0,0,map.width,map.height);
-      for(const region of fog.regions){
+      for(const [index,region] of fog.regions.entries()){
+        ctx.globalAlpha=index===fog.regions.length-1?progress:1;
         ctx.globalCompositeOperation=region.operation==='hide'?'source-over':'destination-out';
         ctx.beginPath();ctx.moveTo(region.points[0].x,region.points[0].y);
         for(const point of region.points.slice(1))ctx.lineTo(point.x,point.y);
@@ -47,5 +49,5 @@
       }
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask});
+  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionProgress});
 });
