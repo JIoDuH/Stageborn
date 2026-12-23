@@ -177,3 +177,13 @@ Minimal manual acceptance (use a disposable session and local screen):
 5. Switch RU/EN in the editor and narrow the window; check visible labels, keyboard access and layout. Verify local map commands do not affect a network screen.
 
 Record OS, display scaling, media type and any reproducible failure. Do not repeat unit-level scenarios manually. Actual FPS and GPU memory are not measured by the CI. Release, merge and packaging require owner approval.
+
+## Acceptance rejection and approved workspace redesign — 2026-12-23
+
+Owner rejected the current editor: full-map preview does not match the player viewport and the scrolling settings form is unsuitable during play. Release 1.2.0 is blocked. The owner-approved workspace mockup is the layout reference: dark brown/gold theme, top title and screen/action toolbar, narrow left icon toolbar, dominant central player-view canvas, bottom zoom controls, bottom-right overview minimap, right layers/grid/calibration/settings sidebar, bottom connection status. Preserve this layout rather than substituting another design. Responsive layout and RU/EN localization remain required.
+
+Use one camera and actual target viewport dimensions, with proportional preview scaling and letterboxing. Distinguish pending edits and acknowledged player state; GM fog visibility is an intentional exception. Fit-to-screen is explicit and must not silently override physical calibration. Keep existing independent engine modules.
+
+Interaction baseline: selected tool + primary mouse button; Ctrl+drag temporarily pans; wheel zooms; Shift+wheel rotates; Alt+primary temporarily points; Ctrl+Z undoes fog edit; Escape cancels gesture. Capture the gesture mode at pointer-down, handle pointer cancellation, and avoid intercepting shortcuts in text inputs. Provide accessible named toolbar controls and translated hints. These shortcut assignments are implementation defaults, subject to real-world acceptance and OS modifier conflicts.
+
+Implement viewport synchronization and workspace redesign before repeating acceptance. No release, merge or packaging without owner approval.
