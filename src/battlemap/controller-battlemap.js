@@ -105,6 +105,7 @@
       ctx.beginPath();geo.viewportCorners(previewView(doc),v).forEach((p,i)=>{const x=p.x*f.scale,y=p.y*f.scale;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
     }finally{ctx.restore();}
     document.querySelector('#mapZoomValue').textContent=Math.round(doc.view.zoom*100)+'%';
+    document.querySelector('#mapGridShortcut')?.setAttribute('aria-pressed',String(doc.grid.visible&&doc.grid.type!=='none'));
   }
   let liveTimer=null;
   function scheduleBattlemapLive(){
@@ -181,7 +182,7 @@
         view.zoom=Math.max(.01,Math.min(32,view.zoom));fillBattlemapFields({...doc,view});redrawBattlemapPreview();
       }catch{battlemapError('Недопустимые настройки карты.');}
     }
-    for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
+    for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit'],['mapFitShortcut','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
     function moveMini(e){
       if(!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),r=mini.getBoundingClientRect(),f=globalThis.stagebornBattlemapGeometry.fitViewport(mini,doc.map);
@@ -329,6 +330,14 @@
   const fogUndo=document.querySelector('#battlemapFogUndo'),fogReset=document.querySelector('#battlemapFogReset');
   if(fogUndo)fogUndo.onclick=()=>{if(!battlemapEdit)return;try{battlemapEdit.doc=globalThis.stagebornBattlemapFog.undo(readBattlemapFields(battlemapEdit.doc));redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
   if(fogReset)fogReset.onclick=()=>{if(!battlemapEdit)return;try{battlemapEdit.doc=globalThis.stagebornBattlemapFog.reset(readBattlemapFields(battlemapEdit.doc));if(fogToggle)fogToggle.checked=true;redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
+  let lastGridType='square';
+  document.querySelector('#mapGridShortcut')?.addEventListener('click',()=>{
+    if(!battlemapEdit)return;
+    const grid=battlemapForm.elements.grid;
+    if(grid.value==='none')grid.value=lastGridType;
+    else{lastGridType=grid.value;grid.value='none';}
+    battlemapEdit.liveFailed=false;redrawBattlemapPreview();
+  });
   document.querySelector('#battlemapOpen').addEventListener('click',editBattlemap);
   let battlemapRulerVisible=false;
   const rulerButton=document.querySelector('#battlemapRuler');

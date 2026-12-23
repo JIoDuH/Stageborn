@@ -2,6 +2,8 @@
 (function(root){
   'use strict';
   const english = {
+    'Показать или скрыть сетку':'Toggle grid',
+    'Повторить синхронизацию':'Retry synchronization',
     'Расширенные настройки':'Advanced settings',
   "Прямоугольник": "Rectangle",
   "Эллипс": "Ellipse",
@@ -29,7 +31,7 @@
   "Карта сохранена в каталоге.": "Map saved to catalog.",
   "Ожидание подтверждения экрана…": "Waiting for display confirmation…",
   "Карта подтверждена экраном.": "Map confirmed by display.",
-  "Экран не подтвердил карту. Повтори применение.": "Display did not confirm the map. Apply again.",
+  "Экран не подтвердил карту. Повтори применение.": "Display did not confirm the map. Retry synchronization.",
   "Выбери одно доступное изображение или видео в медиатеке.": "Select one available image or video in the media library.",
   "Указатель ведущего": "GM pointer",
   "Измерение расстояния": "Measure distance",
