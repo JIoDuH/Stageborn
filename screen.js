@@ -380,6 +380,7 @@ let currentAudioTrackId = null;
     return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[...doc.fog.regions,{id,operation,points}]}});
   }
   function rectangle(a,b,map){
+    if(!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return [];
     const clamp=(v,max)=>Math.max(0,Math.min(max,v));
     const x1=clamp(Math.min(a.x,b.x),map.width),x2=clamp(Math.max(a.x,b.x),map.width);
     const y1=clamp(Math.min(a.y,b.y),map.height),y2=clamp(Math.max(a.y,b.y),map.height);
@@ -493,14 +494,31 @@ let currentAudioTrackId = null;
     const owned=file instanceof Blob,url=owned?urls.createObjectURL(file):file.url;
     return {url,close:()=>{if(owned)urls.revokeObjectURL(url);}};
   }
-  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch){
-    if(!available(file))throw Error('unavailable local media');
-    if(file instanceof Blob)return decode(file);
-    const response=await fetcher(file.url,{credentials:'same-origin'});
-    if(!response.ok)throw Error('media unavailable');
-    return decode(await response.blob());
+  const MAX_LAYER_PIXELS=64*1024*1024;
+  function checkBudget(images,extra){
+    let total=0;
+    for(const image of [...images,extra].filter(Boolean)){
+      const pixels=image.width*image.height;
+      if(!Number.isSafeInteger(pixels)||pixels<=0)throw Error('invalid image dimensions');
+      total+=pixels;if(total>MAX_LAYER_PIXELS)throw Error('layer pixel budget exceeded');
+    }
+    return total;
   }
-  return Object.freeze({available,source,bitmap});
+  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch,signal){
+    if(!available(file))throw Error('unavailable local media');
+    signal?.throwIfAborted();
+    let blob=file;
+    if(!(file instanceof Blob)){
+      const response=await fetcher(file.url,{credentials:'same-origin',redirect:'error',signal});
+      if(!response.ok)throw Error('media unavailable');
+      blob=await response.blob();
+    }
+    signal?.throwIfAborted();
+    const image=await decode(blob);
+    if(signal?.aborted){image.close();signal.throwIfAborted();}
+    return image;
+  }
+  return Object.freeze({available,source,bitmap,checkBudget,MAX_LAYER_PIXELS});
 });
 (function(root,factory){
   const api=factory();
@@ -647,10 +665,11 @@ function setBattlemapTool(id,tool){
 }
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
-  battlemapPresentation.observer.disconnect();
-  battlemapPresentation.stopVideo?.();
-  for(const bitmap of battlemapPresentation.layerImages?.values()||[])bitmap.close();
-  battlemapPresentation=null;
+  const p=battlemapPresentation;battlemapPresentation=null;
+  p.observer?.disconnect();
+  p.stopVideo?.();
+  for(const bitmap of p.layerImages.values())bitmap.close();
+  p.layerImages.clear();
 }
 function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
@@ -666,10 +685,18 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   cancelTransition();
   const token=visualGeneration;
   const pending=prepareMedia(file,kind,'');
+  const abort=new AbortController();
+  pending.cancelAssets=()=>abort.abort();
   if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
-    for(const [id,blob] of assets){if(token!==visualGeneration)break;const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
+    for(const [id,blob] of assets){
+      if(token!==visualGeneration)break;
+      const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob,undefined,undefined,abort.signal);
+      if(token!==visualGeneration){bitmap.close();break;}
+      try{globalThis.stagebornBattlemapAssets.checkBudget(layerImages.values(),bitmap);}catch(error){bitmap.close();throw error;}
+      layerImages.set(id,bitmap);
+    }
   }catch{for(const bitmap of layerImages.values())bitmap.close();
     if(token===visualGeneration)cancelTransition();
     return;
@@ -699,10 +726,16 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
   battlemapPresentation=presentation;
-  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation){try{presentation.redraw();}catch{}}});
+  let failed=false;
+  const redrawSafely=()=>{
+    if(battlemapPresentation!==presentation||!stage.clientWidth||!stage.clientHeight)return;
+    try{presentation.redraw();failed=false;}
+    catch(error){if(!failed){failed=true;console.error('Battlemap rendering failed',error);report('Ошибка отрисовки карты.');}}
+  };
+  presentation.observer=new ResizeObserver(redrawSafely);
   presentation.observer.observe(stage);
   if(kind==='video'){
-    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation){try{presentation.redraw();}catch{}}});
+    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
     image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   return true;
@@ -1379,7 +1412,7 @@ function cancelTransition(){
   if(fadeComposition){if(hint.parentNode===fadeComposition)stage.insertBefore(hint,stage.firstChild);fadeComposition.remove();fadeComposition=null;}
   hint.style.opacity=initialVisual?'0':'1';hint.style.zIndex='';if(currentMedia&&hint.parentNode===stage)hint.remove();
   transitionLayer?.remove();transitionLayer=null;
-  if(pendingMedia){const p=pendingMedia;pendingMedia=null;p.abort?.();disposeMedia(p.el,p.url);}
+  if(pendingMedia){const p=pendingMedia;pendingMedia=null;p.cancelAssets?.();p.abort?.();disposeMedia(p.el,p.url);}
 }
 function filterMedia(el){if(el)el.style.filter=`brightness(${visualSettings.brightness}%) contrast(${visualSettings.contrast}%) saturate(${visualSettings.saturation}%)`;}
 function applyVisual(){filterMedia(currentMedia);filterMedia(pendingMedia?.el);}

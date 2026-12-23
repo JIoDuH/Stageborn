@@ -70,6 +70,7 @@
     let bitmap;try{
       const persistent=await importBattlemapLayer(file);if(!persistent||battlemapEdit!==edit)return;
       bitmap=await globalThis.stagebornBattlemapAssets.bitmap(persistent);if(battlemapEdit!==edit)return;
+      globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);
       const id=crypto.randomUUID();edit.doc=globalThis.stagebornBattlemapLayers.add(readBattlemapFields(edit.doc),{id,assetId:id,name:(file.name||'Layer').slice(0,120),bounds:{x:0,y:0,width:bitmap.width,height:bitmap.height}});
       layerFiles.set(id,persistent);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
     }catch{battlemapError('Не удалось загрузить карту.');}finally{bitmap?.close();}
@@ -169,7 +170,7 @@
       }
       if(screen&&battlemapLocalTarget(id)!==screen)return;
       releaseLayerBitmaps();
-      if(existing?.file===file){for(const item of existing.layerFiles||[]){layerBitmaps.set(item.id,await globalThis.stagebornBattlemapAssets.bitmap(item.file));layerFiles.set(item.id,item.file);}}
+      if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
       battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;

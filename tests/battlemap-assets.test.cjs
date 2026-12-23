@@ -21,3 +21,18 @@ test('only owned object URLs are revoked',()=>{
   const ref=assets.source({url:'/network/local-media?id=abc'},urls);ref.close();assert.equal(revoked,0);
   const blob=assets.source(new Blob(),urls);blob.close();assert.equal(revoked,1);
 });
+
+test('layer pixel budget rejects excessive aggregate size and invalid dimensions',()=>{
+  assert.equal(assets.checkBudget([{width:4096,height:4096}],{width:4096,height:4096}),33554432);
+  assert.throws(()=>assets.checkBudget([{width:8192,height:8192}],{width:1,height:1}),/budget/);
+  assert.throws(()=>assets.checkBudget([],{width:Infinity,height:1}),/dimensions/);
+});
+test('cancellation closes a bitmap decoded after abort',async()=>{
+  const abort=new AbortController();let closed=0;
+  await assert.rejects(assets.bitmap(new Blob(),async()=>{abort.abort();return {close(){closed++;}};},undefined,abort.signal),{name:'AbortError'});
+  assert.equal(closed,1);
+});
+test('local fetch receives cancellation signal and rejects redirects',async()=>{
+  const abort=new AbortController();
+  await assert.rejects(assets.bitmap({url:'/network/local-media?id=abc'},()=>assert.fail('decode'),async(url,opts)=>{assert.equal(opts.signal,abort.signal);assert.equal(opts.redirect,'error');abort.abort();return {ok:true,blob:async()=>new Blob()};},abort.signal),{name:'AbortError'});
+});

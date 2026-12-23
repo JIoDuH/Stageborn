@@ -8,6 +8,7 @@
     return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[...doc.fog.regions,{id,operation,points}]}});
   }
   function rectangle(a,b,map){
+    if(!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return [];
     const clamp=(v,max)=>Math.max(0,Math.min(max,v));
     const x1=clamp(Math.min(a.x,b.x),map.width),x2=clamp(Math.max(a.x,b.x),map.width);
     const y1=clamp(Math.min(a.y,b.y),map.height),y2=clamp(Math.max(a.y,b.y),map.height);

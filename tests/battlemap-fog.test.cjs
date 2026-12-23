@@ -27,3 +27,8 @@ test('empty rectangles are ignored and invalid operations rejected',()=>{
   doc.fog.regions=[{id:'bad',operation:'xor',points:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]}];
   assert.equal(model.validateMapDocument(doc).valid,false);
 });
+
+test('non-finite drag coordinates cannot reveal fog',()=>{
+  const fog=require('../src/battlemap/map-fog.js');
+  assert.deepEqual(fog.rectangle({x:-Infinity,y:0},{x:20,y:20},{width:100,height:100}),[]);
+});

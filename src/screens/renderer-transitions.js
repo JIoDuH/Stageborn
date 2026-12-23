@@ -7,7 +7,7 @@ function cancelTransition(){
   if(fadeComposition){if(hint.parentNode===fadeComposition)stage.insertBefore(hint,stage.firstChild);fadeComposition.remove();fadeComposition=null;}
   hint.style.opacity=initialVisual?'0':'1';hint.style.zIndex='';if(currentMedia&&hint.parentNode===stage)hint.remove();
   transitionLayer?.remove();transitionLayer=null;
-  if(pendingMedia){const p=pendingMedia;pendingMedia=null;p.abort?.();disposeMedia(p.el,p.url);}
+  if(pendingMedia){const p=pendingMedia;pendingMedia=null;p.cancelAssets?.();p.abort?.();disposeMedia(p.el,p.url);}
 }
 function filterMedia(el){if(el)el.style.filter=`brightness(${visualSettings.brightness}%) contrast(${visualSettings.contrast}%) saturate(${visualSettings.saturation}%)`;}
 function applyVisual(){filterMedia(currentMedia);filterMedia(pendingMedia?.el);}

@@ -139,3 +139,7 @@ Local media references and legacy blobs use a shared asset adapter. Base and lay
 ## Prepared map catalog checkpoint
 
 The independent catalog uses stageborn.battlemaps.v1, retaining named versioned assignments by library key. It allows draft editing without a player display, saving, copying, reopening and removing records without deleting media. Corrupt catalog data is not overwritten automatically, and quota failures preserve previous in-memory data. Catalog records and session assignments are independent snapshots. Acknowledgements must not replace a newer editor draft. Actual Electron UI, multi-window behavior, memory and physical display calibration still need acceptance; LAN battlemap delivery remains out of scope for this checkpoint.
+
+## Resource reliability audit
+
+Layer decoding is limited to 64 Mi pixels per assignment (approximately 256 MiB of RGBA pixels, excluding base media, temporary decoding, GPU copies and canvases). This is a post-decode guard, not a total process memory limit. Superseded screen loads abort local layer fetches and close late bitmaps. Invalid fog drag coordinates are rejected before clipping. Repeated frame errors are reported once until successful rendering resumes. Physical performance and Electron integration remain unverified.

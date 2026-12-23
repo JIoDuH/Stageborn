@@ -332,6 +332,7 @@
     return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[...doc.fog.regions,{id,operation,points}]}});
   }
   function rectangle(a,b,map){
+    if(!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return [];
     const clamp=(v,max)=>Math.max(0,Math.min(max,v));
     const x1=clamp(Math.min(a.x,b.x),map.width),x2=clamp(Math.max(a.x,b.x),map.width);
     const y1=clamp(Math.min(a.y,b.y),map.height),y2=clamp(Math.max(a.y,b.y),map.height);
@@ -445,14 +446,31 @@
     const owned=file instanceof Blob,url=owned?urls.createObjectURL(file):file.url;
     return {url,close:()=>{if(owned)urls.revokeObjectURL(url);}};
   }
-  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch){
-    if(!available(file))throw Error('unavailable local media');
-    if(file instanceof Blob)return decode(file);
-    const response=await fetcher(file.url,{credentials:'same-origin'});
-    if(!response.ok)throw Error('media unavailable');
-    return decode(await response.blob());
+  const MAX_LAYER_PIXELS=64*1024*1024;
+  function checkBudget(images,extra){
+    let total=0;
+    for(const image of [...images,extra].filter(Boolean)){
+      const pixels=image.width*image.height;
+      if(!Number.isSafeInteger(pixels)||pixels<=0)throw Error('invalid image dimensions');
+      total+=pixels;if(total>MAX_LAYER_PIXELS)throw Error('layer pixel budget exceeded');
+    }
+    return total;
   }
-  return Object.freeze({available,source,bitmap});
+  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch,signal){
+    if(!available(file))throw Error('unavailable local media');
+    signal?.throwIfAborted();
+    let blob=file;
+    if(!(file instanceof Blob)){
+      const response=await fetcher(file.url,{credentials:'same-origin',redirect:'error',signal});
+      if(!response.ok)throw Error('media unavailable');
+      blob=await response.blob();
+    }
+    signal?.throwIfAborted();
+    const image=await decode(blob);
+    if(signal?.aborted){image.close();signal.throwIfAborted();}
+    return image;
+  }
+  return Object.freeze({available,source,bitmap,checkBudget,MAX_LAYER_PIXELS});
 });
 (function(root,factory){
   const api=factory();
@@ -2809,6 +2827,7 @@
     let bitmap;try{
       const persistent=await importBattlemapLayer(file);if(!persistent||battlemapEdit!==edit)return;
       bitmap=await globalThis.stagebornBattlemapAssets.bitmap(persistent);if(battlemapEdit!==edit)return;
+      globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);
       const id=crypto.randomUUID();edit.doc=globalThis.stagebornBattlemapLayers.add(readBattlemapFields(edit.doc),{id,assetId:id,name:(file.name||'Layer').slice(0,120),bounds:{x:0,y:0,width:bitmap.width,height:bitmap.height}});
       layerFiles.set(id,persistent);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
     }catch{battlemapError('Не удалось загрузить карту.');}finally{bitmap?.close();}
@@ -2908,7 +2927,7 @@
       }
       if(screen&&battlemapLocalTarget(id)!==screen)return;
       releaseLayerBitmaps();
-      if(existing?.file===file){for(const item of existing.layerFiles||[]){layerBitmaps.set(item.id,await globalThis.stagebornBattlemapAssets.bitmap(item.file));layerFiles.set(item.id,item.file);}}
+      if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
       battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;

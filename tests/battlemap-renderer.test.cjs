@@ -9,10 +9,10 @@ function harness(){
   const calls={prepare:0,paint:0,commit:0,disconnect:0};
   const ctx={setTransform(){}};
   const context=vm.createContext({
-    Blob,window:{devicePixelRatio:2},stage:{clientWidth:800,clientHeight:600},
+    Blob,AbortController,window:{devicePixelRatio:2},stage:{clientWidth:800,clientHeight:600},
     visualGeneration:0,pendingMedia:null,
     stagebornBattlemapDocument:model,
-    stagebornBattlemapAssets:{available:require('../src/battlemap/map-assets.js').available,bitmap:(file)=>context.createImageBitmap(file)},
+    stagebornBattlemapAssets:{available:require('../src/battlemap/map-assets.js').available,bitmap:(file)=>context.createImageBitmap(file),checkBudget:require('../src/battlemap/map-assets.js').checkBudget},
     stagebornBattlemapPainter:{paint(){calls.paint++;}},
     cancelTransition(){context.visualGeneration++;context.pendingMedia=null;},
     prepareMedia(){calls.prepare++;return {el:{},url:'blob:test',ready:Promise.resolve()};},
@@ -60,7 +60,7 @@ test('local layers decode and release their bitmaps on replacement or close',asy
   const {context,calls}=harness();
   const doc=model.createMapDocument(),file=new Blob(['image']);
   doc.layers=[{id:'layer',name:'Layer',visible:true,locked:false,opacity:1,order:0,assetId:'layer'}];
-  let closed=0;context.createImageBitmap=async()=>({close(){closed++;}});
+  let closed=0;context.createImageBitmap=async()=>({width:10,height:10,close(){closed++;}});
   await context.openBattlemap(file,doc,[{id:'layer',file}]);
   assert.equal(calls.commit,1);
   doc.layers[0].opacity=.3;context.updateBattlemap(doc);
@@ -72,7 +72,7 @@ test('failed layer decoding releases earlier bitmaps and never commits partial m
   const {context,calls}=harness(),file=new Blob(['image']),doc=model.createMapDocument();
   doc.layers=['a','b'].map((id,order)=>({id,name:id,visible:true,locked:false,opacity:1,order,assetId:id}));
   let decoded=0,closed=0;
-  context.createImageBitmap=async()=>{if(++decoded===2)throw Error('decode');return {close(){closed++;}};};
+  context.createImageBitmap=async()=>{if(++decoded===2)throw Error('decode');return {width:10,height:10,close(){closed++;}};};
   await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
   assert.equal(closed,1);assert.equal(calls.commit,0);
 });
@@ -89,4 +89,12 @@ test('freeze holds a separate frame across map replacement and releases on thaw'
   assert.equal(calls.commit,2);assert.equal(removed,0);
   context.freezeBattlemap(false);context.freezeBattlemap(false);
   assert.equal(removed,1);
+});
+
+test('layer budget failure closes decoded bitmaps without replacing active media',async()=>{
+  const {context,calls}=harness(),doc=model.createMapDocument(),file=new Blob(['image']);
+  doc.layers=['a','b'].map((id,order)=>({id,name:id,visible:true,locked:false,opacity:1,order,assetId:id}));
+  let closed=0;context.createImageBitmap=async()=>({width:8192,height:8192,close(){closed++;}});
+  await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
+  assert.equal(closed,2);assert.equal(calls.commit,0);
 });
