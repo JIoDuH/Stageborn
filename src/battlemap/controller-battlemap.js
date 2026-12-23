@@ -89,7 +89,7 @@
   let battlemapBitmap=null,battlemapDrag=null,battlemapPreviewFrame=0,battlemapSourceClose=null,battlemapVideoStop=null;
   function releaseBattlemapSource(){battlemapVideoStop?.();battlemapVideoStop=null;battlemapSourceClose?.();battlemapSourceClose=null;battlemapBitmap=null;}
   function previewViewport(){return {width:battlemapPreview.clientWidth,height:battlemapPreview.clientHeight};}
-  function previewScale(){const v=previewViewport(),d=battlemapEdit.doc;return Math.min(v.width/d.map.width,v.height/d.map.height);}
+  function previewScale(){const v=previewViewport(),target=battlemapEdit.screen?.battlemapViewport||battlemapEdit.doc.map;return Math.min(v.width/target.width,v.height/target.height);}
   function previewView(doc){return {...doc.view,zoom:doc.view.zoom*previewScale()};}
   function redrawBattlemapPreview(){
     if(!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
@@ -195,6 +195,7 @@
       if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
       battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};
+      if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       refreshBattlemapEditor();

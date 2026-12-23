@@ -15,6 +15,9 @@ channel.onmessage = event => {
 
   switch (data.type) {
 
+    case 'BATTLEMAP_VIEWPORT_REQUEST':
+      if(!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight});
+      break;
     case 'SET_LANGUAGE':
       setScreenLanguage(data.language);
       break;
@@ -141,4 +144,4 @@ window.addEventListener('beforeunload', () => {
 setTimeout(()=>{if(initialVisual&&!pendingMedia&&visualGeneration===0)transitionPlaceholder();},2000);
 
 if(window.stagebornNetwork?.token){const q=new URLSearchParams(location.search);if(q.get("debug")==="1"){const panel=document.createElement("pre");panel.style.cssText="position:fixed;top:8px;left:8px;z-index:9999;background:#000b;color:#9f9;padding:8px;font:12px monospace;pointer-events:none";document.body.append(panel);setInterval(async()=>{const t=performance.now();try{await window.stagebornNetwork.request(window.stagebornNetwork.endpoint("/remote/ping",window.stagebornNetwork.token));panel.textContent=`HTTP RTT: ${Math.round(performance.now()-t)} ms\nEffect FPS: ${Math.round(window.stagebornEffectFPS||0)}\nQuality: ${q.get("quality")||"auto"}`;}catch{panel.textContent="Disconnected";}},2000);}}
-if(!window.stagebornNetwork?.token)channel.postMessage({type:'READY',screenId});
+if(!window.stagebornNetwork?.token){channel.postMessage({type:'READY',screenId});if(typeof ResizeObserver==='function'&&typeof stage!=='undefined'){new ResizeObserver(()=>channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight})).observe(stage);}}
