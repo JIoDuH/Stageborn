@@ -129,6 +129,7 @@
     }catch{}
   }
   if(battlemapPreview){
+    document.querySelector('#mapSaveShortcut')?.addEventListener('click',()=>document.querySelector('#battlemapCatalogSave')?.click());
     const mini=document.querySelector('#battlemapMinimap');
     function changeCamera(action){
       if(!battlemapEdit)return;
@@ -140,10 +141,10 @@
     for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
     function moveMini(e){
       if(!battlemapEdit)return;
-      const doc=readBattlemapFields(battlemapEdit.doc),r=mini.getBoundingClientRect(),f=globalThis.stagebornBattlemapGeometry.fitViewport(mini,doc.map);
+      try{const doc=readBattlemapFields(battlemapEdit.doc),r=mini.getBoundingClientRect(),f=globalThis.stagebornBattlemapGeometry.fitViewport(mini,doc.map);
       const x=(e.clientX-r.left)*mini.width/r.width-f.x,y=(e.clientY-r.top)*mini.height/r.height-f.y;
       const view={...doc.view,centerX:Math.max(0,Math.min(doc.map.width,x/f.scale)),centerY:Math.max(0,Math.min(doc.map.height,y/f.scale))};
-      fillBattlemapFields({...doc,view});redrawBattlemapPreview();
+      fillBattlemapFields({...doc,view});redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}
     }
     mini?.addEventListener('pointerdown',e=>{if(e.button!==0)return;mini.setPointerCapture(e.pointerId);moveMini(e);});
     mini?.addEventListener('pointermove',e=>{if(mini.hasPointerCapture(e.pointerId))moveMini(e);});
@@ -238,7 +239,7 @@
       battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};
       if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
-      fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
+      fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       refreshBattlemapEditor();
       if(catalogSelect)document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;
       battlemapError('');battlemapDialog.showModal();renderBattlemapLayers();redrawBattlemapPreview();
