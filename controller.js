@@ -742,7 +742,7 @@
       throw error;
     }
     ctx.restore();
-    if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
+    if(doc.fog.enabled||options.fogTransition)paintFog(ctx,doc,viewport,options);
     tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
   function paintFog(ctx,doc,viewport,options){
@@ -752,9 +752,10 @@
     try{
       ctx.globalAlpha=1;ctx.fillStyle='#000';
       const mask=options.mask;
+      const transition=options.fogTransition;
       if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
       // Cache only successfully composed masks; mutable documents are supported.
-      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0]);
+      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0,transition]);
       if(maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
         maskCache.delete(mask);
         if(mask.width!==target.width)mask.width=target.width;
@@ -766,8 +767,26 @@
         m.setTransform(dx,0,0,dy,0,0);
         const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
         m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map,options.fogProgress??1,options.fogResetProgress??0);}finally{m.restore();}
+        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();if(doc.fog.enabled)fog.paintMask(m,doc.fog,doc.map,options.fogProgress??1,options.fogResetProgress??0);}finally{m.restore();}
         maskCache.set(mask,key);
+      }
+      if(transition){
+        const from=options.transitionMask;
+        if(!from)throw Error('missing transition mask');
+        const fc=from.getContext('2d');if(!fc)throw Error('missing transition context');
+        if(from.width!==target.width)from.width=target.width;
+        if(from.height!==target.height)from.height=target.height;
+        // Render the previous mask using the same camera and backing dimensions.
+        fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,from.width,from.height);
+        const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+        fc.setTransform(from.width/viewport.width,0,0,from.height/viewport.height,0,0);
+        fc.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
+        fc.save();try{fc.beginPath();fc.rect(0,0,doc.map.width,doc.map.height);fc.clip();if(transition.from.enabled)fog.paintMask(fc,transition.from,doc.map);}finally{fc.restore();}
+        const m=mask.getContext('2d');m.save();try{
+          m.setTransform(1,0,0,1,0,0);m.globalCompositeOperation='destination-in';m.globalAlpha=transition.progress;m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);
+          m.globalCompositeOperation='lighter';m.globalAlpha=1-transition.progress;m.drawImage(from,0,0);
+        }finally{m.restore();}
+        maskCache.delete(mask);
       }
       ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);
     }catch{if(options.mask)maskCache.delete(options.mask);ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
