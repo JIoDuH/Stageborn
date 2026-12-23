@@ -1,0 +1,23 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const model=require('../src/battlemap/map-document.js');
+const tools=require('../src/battlemap/map-tools.js');
+test('tools validate and copy map coordinates without modifying the document',()=>{
+  const doc=model.createMapDocument();
+  const raw={kind:'measure',a:{x:0,y:0},b:{x:30,y:40}};
+  const tool=tools.normalize(raw,doc);raw.a.x=100;
+  assert.deepEqual(tool,{kind:'measure',a:{x:0,y:0},b:{x:30,y:40}});
+  assert.equal(tools.normalize(null,doc),null);
+  assert.throws(()=>tools.normalize({kind:'pointer',a:{x:NaN,y:1}},doc),/invalid/);
+  assert.throws(()=>tools.normalize({kind:'pointer',a:{x:1001,y:1}},doc),/invalid/);
+  assert.equal(doc.tool,undefined);
+});
+test('measure label is calibrated and independent of zoom and rotation',()=>{
+  const doc=model.createMapDocument();doc.calibration={mapDistance:10,realDistance:5,unit:'ft'};
+  const labels=[],ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},strokeText(){},fillText(label){labels.push(label);}};
+  const tool=tools.normalize({kind:'measure',a:{x:0,y:0},b:{x:30,y:40}},doc);
+  tools.paint(ctx,tool,doc,{width:800,height:600});
+  doc.view.zoom=2;doc.view.rotation=90;
+  tools.paint(ctx,tool,doc,{width:800,height:600});
+  assert.deepEqual(labels,['25 ft','25 ft']);
+});

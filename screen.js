@@ -567,6 +567,7 @@ function freezeBattlemap(show){
   if(!show){battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return;}
   if(battlemapFrozen||!battlemapPresentation||pendingMedia)return;
   const source=battlemapPresentation.canvas;
+  if(!source.width||!source.height)return;
   const frame=document.createElement('canvas');frame.width=source.width;frame.height=source.height;
   const ctx=frame.getContext('2d');if(!ctx)return;
   try{ctx.drawImage(source,0,0);}catch{return;}
@@ -641,7 +642,7 @@ function updateBattlemap(doc){
 
 let battlemapRuler=null;
 function showBattlemapRuler(show){
-  if(window.stagebornNetwork?.token)return;
+  if(window.stagebornNetwork?.token||show&&battlemapFrozen)return;
   if(!show){battlemapRuler?.remove();battlemapRuler=null;return;}
   if(battlemapRuler)return;
   if(stage.clientWidth<420)return;

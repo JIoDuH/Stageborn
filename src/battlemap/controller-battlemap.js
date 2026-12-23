@@ -21,6 +21,7 @@
   if(freezeButton)freezeButton.onclick=()=>{
     if(!battlemapEdit||!battlemapLocalTarget(battlemapEdit.id))return;
     if(!battlemapEdit.screen.battlemap)return;
+    hideBattlemapRuler();
     battlemapFreezeActive=!battlemapFreezeActive;
     sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_FREEZE',show:battlemapFreezeActive});
     freezeButton.setAttribute('aria-pressed',String(battlemapFreezeActive));
@@ -170,7 +171,7 @@
     battlemapRulerVisible=false;rulerButton?.setAttribute('aria-pressed','false');
   }
   if(rulerButton)rulerButton.onclick=()=>{
-    if(!battlemapEdit||!battlemapLocalTarget(battlemapEdit.id))return;
+    if(!battlemapEdit||!battlemapLocalTarget(battlemapEdit.id)||battlemapFreezeActive)return;
     if(battlemapRulerVisible){hideBattlemapRuler();return;}
     sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_RULER',show:true});
     battlemapRulerVisible=true;rulerButton.setAttribute('aria-pressed','true');

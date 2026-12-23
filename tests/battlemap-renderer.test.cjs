@@ -75,3 +75,17 @@ test('failed layer decoding releases earlier bitmaps and never commits partial m
   await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
   assert.equal(closed,1);assert.equal(calls.commit,0);
 });
+
+test('freeze holds a separate frame across map replacement and releases on thaw',async()=>{
+  const {context,calls}=harness();let copies=0,removed=0,appended=0;
+  context.stage.append=()=>appended++;
+  context.document.createElement=()=>({width:0,height:0,style:{},remove(){removed++;},getContext:()=>({setTransform(){},drawImage(){copies++;}})});
+  const doc=model.createMapDocument(),file=new Blob(['image']);
+  await context.openBattlemap(file,doc);
+  context.freezeBattlemap(true);context.freezeBattlemap(true);
+  assert.equal(copies,1);assert.equal(appended,1);
+  await context.openBattlemap(file,doc);
+  assert.equal(calls.commit,2);assert.equal(removed,0);
+  context.freezeBattlemap(false);context.freezeBattlemap(false);
+  assert.equal(removed,1);
+});
