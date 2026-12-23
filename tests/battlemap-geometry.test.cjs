@@ -35,5 +35,5 @@ test('hex grid supports pointy-top and flat-top axial coordinates', () => {
 test('invalid transforms and grid sizes fail explicitly', () => {
   assert.throws(() => geometry.mapToScreen({x: 0, y: 0}, {centerX: 0, centerY: 0, zoom: 0, rotation: 0}, {width: 1, height: 1}), /zoom/);
   assert.throws(() => geometry.squareCellAt({x: 0, y: 0}, {cellSize: 0}), /cellSize/);
-  assert.throws(() => geometry.hexCellAt({x: 0, y: 0}, {cellSize: 10, orientation: 'unknown'}), /orientation/);
+  assert.throws(() => geometry.hexCellAt({x: 0, y: 0}, {cellSize: 10, orientation: 'unknown'}), /orientation/);\n  assert.throws(() => geometry.mapToScreen({x: 0, y: 0}, {centerX: 0, centerY: 0, zoom: 1, rotation: NaN}, {width: 1, height: 1}), /rotation/);\n  assert.throws(() => geometry.squareCellAt({x: 0, y: 0}, {cellSize: 10, originX: NaN}), /originX/);
 });
