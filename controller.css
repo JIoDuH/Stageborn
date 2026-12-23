@@ -1170,3 +1170,10 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 #battlemapDialog .mapTools button[aria-pressed="true"]{outline:2px solid var(--gold,#c5a15e);outline-offset:-2px}
 #battlemapDialog .mapSidebar input[type="number"]{min-width:0;width:100%}
 #battlemapDialog .mapSidebar label{min-width:0;overflow-wrap:anywhere}
+
+#battlemapDialog .mapTitleBar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#battlemapDialog .mapTitleBar h2{margin:0}
+#battlemapDialog.mapExpanded{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+#battlemapDialog .battlemapLayer details{grid-column:1/-1;min-width:0}
+#battlemapDialog .battlemapLayer details label{display:grid;gap:4px;margin-block:6px}
+#battlemapDialog [hidden]{display:none!important}

@@ -2959,7 +2959,9 @@
   function releaseLayerBitmaps(){for(const bitmap of layerBitmaps.values())bitmap.close();layerBitmaps.clear();layerFiles.clear();}
   const layerList=document.querySelector('#battlemapLayers');
   function renderBattlemapLayers(){
-    if(!layerList||!battlemapEdit)return;layerList.replaceChildren();
+    if(!layerList||!battlemapEdit)return;
+    const expanded=new Set([...layerList.querySelectorAll('details[open]')].map(node=>node.dataset.layerId));
+    layerList.replaceChildren();
     const api=globalThis.stagebornBattlemapLayers;
     for(const layer of api.ordered(battlemapEdit.doc)){
       const row=document.createElement('div');row.className='battlemapLayer';
@@ -2971,7 +2973,9 @@
       button('Выше',()=>edit(d=>api.move(d,layer.id,1)),layer.locked);
       button('Ниже',()=>edit(d=>api.move(d,layer.id,-1)),layer.locked);
       button('Удалить',()=>{if(layer.locked)return;edit(d=>api.remove(d,layer.id));if(!battlemapEdit.doc.layers.some(l=>l.id===layer.id)){layerBitmaps.get(layer.id)?.close();layerBitmaps.delete(layer.id);layerFiles.delete(layer.id);}},layer.locked);
-      const labeled=(field,key)=>{const label=document.createElement('label');const caption=document.createElement('span');caption.textContent=t(key);label.append(caption,field);row.append(label);};
+      const settings=document.createElement('details');settings.dataset.layerId=layer.id;settings.open=expanded.has(layer.id);
+      const summary=document.createElement('summary');summary.textContent=t('Настройки слоя');settings.append(summary);row.append(settings);
+      const labeled=(field,key)=>{const label=document.createElement('label');const caption=document.createElement('span');caption.textContent=t(key);label.append(caption,field);settings.append(label);};
       const opacity=document.createElement('input');opacity.type='number';opacity.min=0;opacity.max=100;opacity.step='any';opacity.value=layer.opacity*100;opacity.disabled=layer.locked;opacity.setAttribute('aria-label',t('Прозрачность слоя, %'));opacity.onchange=()=>edit(d=>api.change(d,layer.id,{opacity:opacity.valueAsNumber/100}));labeled(opacity,'Прозрачность слоя, %');
       for(const key of ['x','y','width','height']){const field=document.createElement('input');field.type='number';field.step='any';field.value=layer.bounds?.[key]??(key==='width'?battlemapEdit.doc.map.width:key==='height'?battlemapEdit.doc.map.height:0);field.disabled=layer.locked;field.setAttribute('aria-label',t({x:'Положение слоя X',y:'Положение слоя Y',width:'Ширина слоя',height:'Высота слоя'}[key]));field.onchange=()=>edit(d=>api.change(d,layer.id,{bounds:{...(layer.bounds||{x:0,y:0,width:d.map.width,height:d.map.height}),[key]:field.valueAsNumber}}));labeled(field,{x:'Положение слоя X',y:'Положение слоя Y',width:'Ширина слоя',height:'Высота слоя'}[key]);}
       layerList.append(row);
@@ -3025,7 +3029,7 @@
         if(battlemapEdit!==edit||reason==='superseded')return;
         edit.liveFailed=!ok;
         if(!ok){edit.thawRequested=false;edit.closeRequested=false;refreshBattlemapEditor();}
-        battlemapError(ok?'Карта подтверждена экраном.':'Экран не подтвердил карту. Повтори применение.');
+        battlemapError(ok?'Карта подтверждена экраном.':'Экран не подтвердил карту. Повтори синхронизацию.');
         if(ok)scheduleBattlemapLive();
       });
     }catch{edit.liveFailed=true;edit.thawRequested=false;edit.closeRequested=false;refreshBattlemapEditor();battlemapError('Недопустимые настройки карты.');}
@@ -3228,10 +3232,15 @@
   const fogUndo=document.querySelector('#battlemapFogUndo'),fogReset=document.querySelector('#battlemapFogReset');
   if(fogUndo)fogUndo.onclick=()=>{if(!battlemapEdit)return;try{battlemapEdit.doc=globalThis.stagebornBattlemapFog.undo(readBattlemapFields(battlemapEdit.doc));redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
   if(fogReset)fogReset.onclick=()=>{if(!battlemapEdit)return;try{battlemapEdit.doc=globalThis.stagebornBattlemapFog.reset(readBattlemapFields(battlemapEdit.doc));if(fogToggle)fogToggle.checked=true;redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
+  document.querySelector('#mapExpand')?.addEventListener('click',event=>{
+    const expanded=battlemapDialog.classList.toggle('mapExpanded');
+    event.currentTarget.setAttribute('aria-pressed',String(expanded));
+    redrawBattlemapPreview();
+  });
   let lastGridType='square';
   document.querySelector('#mapGridShortcut')?.addEventListener('click',()=>{
     if(!battlemapEdit)return;
-    const grid=battlemapForm.elements.grid;
+    const grid=battlemapField('grid');
     if(grid.value==='none')grid.value=lastGridType;
     else{lastGridType=grid.value;grid.value='none';}
     battlemapEdit.liveFailed=false;redrawBattlemapPreview();
@@ -3295,7 +3304,7 @@
         if(battlemapEdit!==edit||reason==='superseded')return;
         edit.liveFailed=!ok;
         if(ok){battlemapError('Карта подтверждена экраном.');scheduleBattlemapLive();}
-        else{edit.closeRequested=false;edit.thawRequested=false;refreshBattlemapEditor();battlemapError('Экран не подтвердил карту. Повтори применение.');}
+        else{edit.closeRequested=false;edit.thawRequested=false;refreshBattlemapEditor();battlemapError('Экран не подтвердил карту. Повтори синхронизацию.');}
       });
     }catch{battlemapError('Недопустимые настройки карты.');}
   });
