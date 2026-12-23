@@ -127,3 +127,7 @@ Local image layers have stable IDs, map-space rectangular bounds, visibility, op
 ## GM tools checkpoint
 
 Pointer and Euclidean measurement use transient map coordinates and are drawn after fog. Measurement uses the document's configurable game distance calibration, independent of physical display calibration. Tools are local-only, validated against map bounds and reset on replacement. Freeze copies the current rendered canvas into a separate covering frame; subsequent explicit applies update the underlying display until thaw. Ordinary media/clear, disconnect and editor close release freeze. Audio is independent. Freeze and calibration reference are mutually excluded in the controller. Commands are currently unacknowledged; actual display readiness and visual behavior require further verification. Animated maps and persistence remain pending.
+
+## Animated map checkpoint
+
+Base maps can use static images or browser-decodable videos. Videos loop muted, use the existing screen media preparation path, and feed the shared painter. Native video frame callbacks are preferred, with a timestamp-filtered animation-frame fallback. Canvas backing allocation changes only with size. Preview and output release callback and media resources independently. Image overlays remain static. Decoder support depends on the installed Chromium build; no extra codecs or dependencies are introduced. Freeze retains a composed frame while the underlying video continues. Actual video playback and performance on physical displays require visual acceptance.

@@ -492,6 +492,7 @@ let currentAudioTrackId = null;
     function tick(){
       handle=null;if(!active)return;
       try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){lastTime=video.currentTime;draw();}}
+      catch{active=false;}
       finally{schedule();}
     }
     schedule();

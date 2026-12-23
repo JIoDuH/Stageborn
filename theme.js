@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const english = {
+  "Выбери одно доступное изображение или видео в медиатеке.": "Select one available image or video in the media library.",
   "Указатель ведущего": "GM pointer",
   "Измерение расстояния": "Measure distance",
   "Инструменты ведущего": "GM tools",
