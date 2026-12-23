@@ -161,3 +161,5 @@ The prepared-map catalog belongs to the media library, not the top-level applica
 ## Performance audit: fog mask reuse
 
 The shared painter caches successfully composed fog masks per canvas using a WeakMap. The key includes viewport, backing dimensions, map dimensions, camera and fog contents, so in-place edits invalidate the mask. Failed composition is never cached and still blacks out the output. The optimization avoids repeated mask rasterization, not per-frame compositing or key serialization. No FPS improvement is claimed without measurements.
+
+Grid geometry is cached per drawing context, retaining only the most recent bounded vertex set. Mutable camera/grid edits and viewport changes invalidate it. Drawing and compositing still occur per frame. No measured FPS claim is made.

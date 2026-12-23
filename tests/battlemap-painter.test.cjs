@@ -63,3 +63,15 @@ test('failed fog composition is not cached',()=>{
   paint(ctx,{},doc,viewport,{mask});paint(ctx,{},doc,viewport,{mask});
   assert.equal(attempts,2);
 });
+
+test('cached grid matches fresh geometry after mutable camera and grid edits',()=>{
+  const doc=documentFor(),calls=[];
+  const noop=()=>{};
+  const ctx=new Proxy({moveTo(...p){calls.push(p);},lineTo(...p){calls.push(p);}},{get:(o,k)=>o[k]??noop});
+  const frame=()=>{calls.length=0;paint(ctx,{},doc,viewport);return calls.slice();};
+  const first=frame();assert.ok(first.length);assert.deepEqual(frame(),first);
+  doc.grid.originX+=13;const changed=frame();assert.notDeepEqual(changed,first);
+  const fresh=[];const other=new Proxy({moveTo(...p){fresh.push(p);},lineTo(...p){fresh.push(p);}},{get:(o,k)=>o[k]??noop});
+  paint(other,{},doc,viewport);assert.deepEqual(changed,fresh);
+  doc.grid.visible=false;assert.deepEqual(frame(),[]);
+});

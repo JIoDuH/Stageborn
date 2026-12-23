@@ -627,6 +627,15 @@
   'use strict';
   const MAX_CELLS=20000;
   const maskCache=new WeakMap();
+  const gridCache=new WeakMap();
+  function gridVertices(ctx,doc,viewport){
+    const key=JSON.stringify([doc.map.width,doc.map.height,doc.view,doc.grid,viewport.width,viewport.height]);
+    const cached=gridCache.get(ctx);
+    if(cached?.key===key)return cached.vertices;
+    const vertices=visibleCells(doc,viewport).map(cell=>geometry.cellVertices(cell,doc.grid));
+    gridCache.set(ctx,{key,vertices});
+    return vertices;
+  }
   // Enumerate only visible cells, with a conservative margin for hex corners.
   function visibleCells(doc,viewport){
     const g=doc.grid;
@@ -661,13 +670,12 @@
       ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
       ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
       layers.paint(ctx,doc,options.layerImages);
-      const cells=visibleCells(doc,viewport);
+      const cells=gridVertices(ctx,doc,viewport);
       if(cells.length){
         ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
         ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
         ctx.beginPath();
-        for(const cell of cells){
-          const vertices=geometry.cellVertices(cell,doc.grid);
+        for(const vertices of cells){
           ctx.moveTo(vertices[0].x,vertices[0].y);
           for(const p of vertices.slice(1))ctx.lineTo(p.x,p.y);
           ctx.closePath();
