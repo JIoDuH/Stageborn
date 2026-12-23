@@ -169,7 +169,13 @@
     const b=screenToMap({x:finite(dx,'dx'),y:finite(dy,'dy')},view,viewport);
     return {...view,centerX:view.centerX+a.x-b.x,centerY:view.centerY+a.y-b.y};
   }
+  function fitViewport(container,target){
+    const scale=Math.min(positive(container.width,'width')/positive(target.width,'target.width'),positive(container.height,'height')/positive(target.height,'target.height'));
+    const width=target.width*scale,height=target.height*scale;
+    return {width,height,scale,x:(container.width-width)/2,y:(container.height-height)/2};
+  }
   return Object.freeze({
+    fitViewport,
     anchoredView,panView,
     cellCenter, cellVertices, calibratedDistance, physicalZoom,
     mapToScreen,

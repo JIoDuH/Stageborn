@@ -88,18 +88,19 @@
   if(layerList)window.stagebornUI.onLanguageChange(()=>renderBattlemapLayers());
   let battlemapBitmap=null,battlemapDrag=null,battlemapPreviewFrame=0,battlemapSourceClose=null,battlemapVideoStop=null;
   function releaseBattlemapSource(){battlemapVideoStop?.();battlemapVideoStop=null;battlemapSourceClose?.();battlemapSourceClose=null;battlemapBitmap=null;}
-  function previewViewport(){return {width:battlemapPreview.clientWidth,height:battlemapPreview.clientHeight};}
-  function previewScale(){const v=previewViewport(),target=battlemapEdit.screen?.battlemapViewport||battlemapEdit.doc.map;return Math.min(v.width/target.width,v.height/target.height);}
+  function previewViewport(){const container={width:battlemapPreview.clientWidth,height:battlemapPreview.clientHeight};if(!container.width||!container.height)return {width:0,height:0,scale:0,x:0,y:0};return globalThis.stagebornBattlemapGeometry.fitViewport(container,battlemapEdit.screen?.battlemapViewport||battlemapEdit.doc.map);}
+  function previewScale(){return previewViewport().scale;}
+  function previewPoint(x,y,v){const r=battlemapPreview.getBoundingClientRect();return {x:x-r.left-battlemapPreview.clientLeft-v.x,y:y-r.top-battlemapPreview.clientTop-v.y};}
   function previewView(doc){return {...doc.view,zoom:doc.view.zoom*previewScale()};}
   function redrawBattlemapPreview(){
     if(!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
     battlemapPreviewFrame=requestAnimationFrame(()=>{
       battlemapPreviewFrame=0;if(!battlemapBitmap||!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport();if(!v.width||!v.height)return;
-        const d=Math.min(window.devicePixelRatio||1,2);const w=Math.round(v.width*d),h=Math.round(v.height*d);if(battlemapPreview.width!==w)battlemapPreview.width=w;if(battlemapPreview.height!==h)battlemapPreview.height=h;
-        const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);
+        const d=Math.min(window.devicePixelRatio||1,2);const w=Math.round(battlemapPreview.clientWidth*d),h=Math.round(battlemapPreview.clientHeight*d);if(battlemapPreview.width!==w)battlemapPreview.width=w;if(battlemapPreview.height!==h)battlemapPreview.height=h;
+        const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,battlemapPreview.clientWidth,battlemapPreview.clientHeight);ctx.save();ctx.translate(v.x,v.y);ctx.beginPath();ctx.rect(0,0,v.width,v.height);ctx.clip();
         if(!fogPreviewMask)fogPreviewMask=document.createElement('canvas');
-        globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps,tool:battlemapTool,language:window.stagebornUI.language});
+        try{globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps,tool:battlemapTool,language:window.stagebornUI.language});}finally{ctx.restore();}
       }catch{}
     });
   }
@@ -109,7 +110,7 @@
       const geo=globalThis.stagebornBattlemapGeometry,view=previewView(doc),rect=battlemapPreview.getBoundingClientRect();
       let next;
       if(mode==='pan')next=geo.panView(view,v,event.dx,event.dy);
-      else {const anchor={x:event.clientX-rect.left,y:event.clientY-rect.top};const zoom=mode==='zoom'?Math.max(.01,Math.min(32,doc.view.zoom*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))):doc.view.zoom;
+      else {const anchor=previewPoint(event.clientX,event.clientY,v);if(anchor.x<0||anchor.y<0||anchor.x>v.width||anchor.y>v.height)return;const zoom=mode==='zoom'?Math.max(.01,Math.min(32,doc.view.zoom*Math.exp(-Math.max(-300,Math.min(300,event.deltaY))*.002))):doc.view.zoom;
         // Anchor calculation uses preview-space scale, not the output zoom bounds.
         next=geo.anchoredView(view,v,anchor,zoom*scale,mode==='rotate'?((view.rotation+(event.deltaY>0?15:-15)+360)%360):view.rotation);}
       fillBattlemapFields({...doc,view:{...next,zoom:next.zoom/scale}});redrawBattlemapPreview();
@@ -117,12 +118,12 @@
   }
   if(battlemapPreview){
     battlemapPreview.addEventListener('wheel',e=>{e.preventDefault();navigatePreview(e,e.shiftKey?'rotate':'zoom');},{passive:false});
-    battlemapPreview.addEventListener('pointerdown',e=>{if(e.button!==0)return;battlemapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,mode:fogMode?.value||'pan'};battlemapPreview.setPointerCapture(e.pointerId);});
+    battlemapPreview.addEventListener('pointerdown',e=>{if(e.button!==0||!battlemapEdit)return;const v=previewViewport(),p=previewPoint(e.clientX,e.clientY,v);if(p.x<0||p.y<0||p.x>v.width||p.y>v.height)return;battlemapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,mode:fogMode?.value||'pan'};battlemapPreview.setPointerCapture(e.pointerId);});
     battlemapPreview.addEventListener('pointermove',e=>{if(battlemapDrag?.id!==e.pointerId)return;if(battlemapDrag.mode==='pan')navigatePreview({dx:e.clientX-battlemapDrag.x,dy:e.clientY-battlemapDrag.y},'pan');battlemapDrag.x=e.clientX;battlemapDrag.y=e.clientY;});
     battlemapPreview.addEventListener('pointerup',e=>{
       const drag=battlemapDrag;if(!drag||drag.id!==e.pointerId||drag.mode==='pan'||!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport(),view=previewView(doc),rect=battlemapPreview.getBoundingClientRect(),geo=globalThis.stagebornBattlemapGeometry,fog=globalThis.stagebornBattlemapFog;
-        const a=geo.screenToMap({x:drag.startX-rect.left,y:drag.startY-rect.top},view,v),b=geo.screenToMap({x:e.clientX-rect.left,y:e.clientY-rect.top},view,v);
+        const a=geo.screenToMap(previewPoint(drag.startX,drag.startY,v),view,v),b=geo.screenToMap(previewPoint(e.clientX,e.clientY,v),view,v);
         if(drag.mode==='pointer'||drag.mode==='measure'){
           const clamp=p=>({x:Math.max(0,Math.min(doc.map.width,p.x)),y:Math.max(0,Math.min(doc.map.height,p.y))});
           sendBattlemapTool(drag.mode==='pointer'?{kind:'pointer',a:clamp(b)}:{kind:'measure',a:clamp(a),b:clamp(b)});return;
