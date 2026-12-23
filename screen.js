@@ -685,54 +685,60 @@ let currentAudioTrackId = null;
     if(doc.fog.enabled||options.fogTransition)paintFog(ctx,doc,viewport,options);
     tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
+  // Both transition endpoints use identical clipping and camera transforms.
+  function renderFogMask(canvas,doc,viewport,state,progress=1,reset=0){
+    const ctx=canvas.getContext('2d');
+    if(!ctx)throw Error('missing fog context');
+    ctx.save();
+    try{
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      if(!state.enabled)return;
+      const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport);
+      const x=geometry.mapToScreen({x:1,y:0},doc.view,viewport);
+      const y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      ctx.setTransform(canvas.width/viewport.width,0,0,canvas.height/viewport.height,0,0);
+      ctx.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
+      ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
+      fog.paintMask(ctx,state,doc.map,progress,reset);
+    }finally{ctx.restore();}
+  }
   function paintFog(ctx,doc,viewport,options){
-    const target=ctx.canvas;
-    // If mask allocation fails, obscure the entire output rather than leak the map.
+    const target=ctx.canvas,mask=options.mask,transition=options.fogTransition;
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.fillStyle='#000';
-      const mask=options.mask;
-      const transition=options.fogTransition;
-      if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
-      // Cache only successfully composed masks; mutable documents are supported.
-      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0,transition]);
-      if(maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
+      if(!mask||!target)throw Error('missing fog surface');
+      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0]);
+      if(transition||maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
         maskCache.delete(mask);
         if(mask.width!==target.width)mask.width=target.width;
         if(mask.height!==target.height)mask.height=target.height;
-        const m=mask.getContext('2d');
-        if(!m){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
-        m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mask.width,mask.height);
-        const dx=mask.width/viewport.width,dy=mask.height/viewport.height;
-        m.setTransform(dx,0,0,dy,0,0);
-        const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
-        m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();if(doc.fog.enabled)fog.paintMask(m,doc.fog,doc.map,options.fogProgress??1,options.fogResetProgress??0);}finally{m.restore();}
-        maskCache.set(mask,key);
+        renderFogMask(mask,doc,viewport,doc.fog,options.fogProgress??1,options.fogResetProgress??0);
+        if(!transition)maskCache.set(mask,key);
       }
       if(transition){
         const from=options.transitionMask;
-        if(!from)throw Error('missing transition mask');
-        const fc=from.getContext('2d');if(!fc)throw Error('missing transition context');
+        if(!from||from===mask)throw Error('missing independent transition surface');
         if(from.width!==target.width)from.width=target.width;
         if(from.height!==target.height)from.height=target.height;
-        // Render the previous mask using the same camera and backing dimensions.
-        const m=mask.getContext('2d');m.save();try{
-          m.setTransform(1,0,0,1,0,0);m.globalCompositeOperation='destination-in';m.globalAlpha=transition.progress;m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);
+        const m=mask.getContext('2d');m.save();
+        try{
+          m.setTransform(1,0,0,1,0,0);
+          m.globalCompositeOperation='destination-in';m.globalAlpha=transition.progress;
+          m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);
           m.globalCompositeOperation='lighter';
           for(const state of transition.from){
-          fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,from.width,from.height);
-        const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
-        fc.setTransform(from.width/viewport.width,0,0,from.height/viewport.height,0,0);
-        fc.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-        fc.save();try{fc.beginPath();fc.rect(0,0,doc.map.width,doc.map.height);fc.clip();if(state.fog.enabled)fog.paintMask(fc,state.fog,doc.map);}finally{fc.restore();}
-          m.globalAlpha=(1-transition.progress)*state.weight;m.drawImage(from,0,0);
+            renderFogMask(from,doc,viewport,state.fog);
+            m.globalAlpha=(1-transition.progress)*state.weight;
+            m.drawImage(from,0,0);
           }
         }finally{m.restore();}
-        maskCache.delete(mask);
       }
-      ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);
-    }catch{if(options.mask)maskCache.delete(options.mask);ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
+      ctx.globalAlpha=options.gmPreview?.35:1;
+      ctx.drawImage(mask,0,0,viewport.width,viewport.height);
+    }catch{if(mask)maskCache.delete(mask);ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
     finally{ctx.restore();}
   }
   return Object.freeze({visibleCells,paint});
