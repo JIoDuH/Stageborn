@@ -1,3 +1,7 @@
+function ackBattlemap(data,ok){
+  if(!window.stagebornNetwork?.token&&typeof data.requestId==='string')channel.postMessage({type:'BATTLEMAP_ACK',screenId,requestId:data.requestId,ok});
+}
+
 /* Сообщения от панели управления */
 
 channel.onmessage = event => {
@@ -35,10 +39,10 @@ channel.onmessage = event => {
       showBattlemapRuler(data.show===true);
       break;
     case 'OPEN_BATTLEMAP':
-      openBattlemap(data.file,data.document,data.layerFiles,data.kind);
+      Promise.resolve().then(()=>openBattlemap(data.file,data.document,data.layerFiles,data.kind)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'UPDATE_BATTLEMAP':
-      updateBattlemap(data.document);
+      Promise.resolve().then(()=>updateBattlemap(data.document)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'OPEN_FILE':
       freezeBattlemap(false);

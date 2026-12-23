@@ -2,6 +2,9 @@
 (function(root){
   'use strict';
   const english = {
+  "Ожидание подтверждения экрана…": "Waiting for display confirmation…",
+  "Карта подтверждена экраном.": "Map confirmed by display.",
+  "Экран не подтвердил карту. Повтори применение.": "Display did not confirm the map. Apply again.",
   "Выбери одно доступное изображение или видео в медиатеке.": "Select one available image or video in the media library.",
   "Указатель ведущего": "GM pointer",
   "Измерение расстояния": "Measure distance",

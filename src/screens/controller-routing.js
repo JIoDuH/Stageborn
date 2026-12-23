@@ -25,7 +25,8 @@
     if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
-      delete target.battlemap;
+      if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
+      delete target.battlemap;delete target.battlemapConfirmed;
     }
     if (screenId === 'controller') {
       localAudio(message);
@@ -44,6 +45,7 @@
   /* Освобождение состояния экрана принадлежит профильным модулям. */
 
   function releaseScreenState(screenId) {
+    if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
     forgetScreenSelection(screenId);
     forgetScreenPlaylistState(screenId);
     forgetScreenEffects(screenId);

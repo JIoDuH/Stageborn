@@ -1,4 +1,19 @@
   // Transient editor; existing session formats are unchanged.
+  const battlemapCommands=globalThis.stagebornBattlemapCommand?.tracker();
+  function submitBattlemap(id,screen,assignment,done,forceOpen=false){
+    const api=globalThis.stagebornBattlemapCommand;
+    if(!battlemapCommands||battlemapLocalTarget(id)!==screen)return false;
+    const requestId=crypto.randomUUID();
+    const update=!forceOpen&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
+    battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
+      if(screens.get(id)!==screen)return;
+      if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;screen.visualFile=null;renderScreens();}
+      else screen.battlemapConfirmed=false;
+      done?.(ok,reason);
+    });
+    sendToScreen(id,update?{type:'UPDATE_BATTLEMAP',requestId,document:assignment.doc}:{type:'OPEN_BATTLEMAP',requestId,document:assignment.doc,file:assignment.file,layerFiles:assignment.layerFiles,kind:assignment.kind});
+    return true;
+  }
   const battlemapDialog=document.querySelector('#battlemapDialog');
   const battlemapForm=document.querySelector('#battlemapForm');
   let battlemapEdit=null,battlemapOpening=false;
@@ -208,11 +223,14 @@
       hideBattlemapRuler();
       const doc=readBattlemapFields(edit.doc);
       battlemapTool=null;redrawBattlemapPreview();
-      // Reopen on explicit apply until an acknowledgement protocol is implemented.
       const assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
       if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
-      sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file,layerFiles:assets,kind:edit.kind});
-      edit.screen.battlemap={file:edit.file,doc,layerFiles:assets,kind:edit.kind};edit.screen.visualFile=null;edit.doc=doc;
-      renderScreens();battlemapError('Карта отправлена на экран.');
+      const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind};
+      battlemapError('Ожидание подтверждения экрана…');
+      submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
+        if(battlemapEdit!==edit||reason==='superseded')return;
+        if(ok){edit.doc=doc;battlemapError('Карта подтверждена экраном.');}
+        else battlemapError('Экран не подтвердил карту. Повтори применение.');
+      });
     }catch{battlemapError('Недопустимые настройки карты.');}
   });

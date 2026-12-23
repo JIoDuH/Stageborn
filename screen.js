@@ -699,15 +699,17 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation)presentation.redraw();});
     image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
+  return true;
 }
 function updateBattlemap(doc){
   const p=battlemapPresentation;
   if(!p||pendingMedia||!battlemapAllowed(doc)||doc.id!==p.doc.id||
     doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
   if(doc.layers.length!==p.doc.layers.length||doc.layers.some(l=>!p.doc.layers.some(old=>old.id===l.id&&old.assetId===l.assetId)))return;
+  const previous=p.doc,tool=p.tool;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.tool=null;
-  p.redraw();
+  try{p.redraw();return true;}catch{p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
 }
 
 let battlemapRuler=null;
@@ -1555,6 +1557,10 @@ function toggleFullscreen() {
 }
 
 if(window.stagebornNetwork?.token){const unlock=()=>{if(mixer?.ctx.state!=='running')mixer?.ctx.resume().catch(()=>{});if(currentAudio?.stagebornPending){const a=currentAudio;a.play().then(()=>a.stagebornPending=false).catch(()=>{});}if(currentMedia?.tagName==='VIDEO'&&currentMedia.muted){currentMedia.muted=false;currentMedia.play().catch(()=>{});}};document.addEventListener('click',unlock);document.addEventListener('keydown',unlock);}
+function ackBattlemap(data,ok){
+  if(!window.stagebornNetwork?.token&&typeof data.requestId==='string')channel.postMessage({type:'BATTLEMAP_ACK',screenId,requestId:data.requestId,ok});
+}
+
 /* Сообщения от панели управления */
 
 channel.onmessage = event => {
@@ -1592,10 +1598,10 @@ channel.onmessage = event => {
       showBattlemapRuler(data.show===true);
       break;
     case 'OPEN_BATTLEMAP':
-      openBattlemap(data.file,data.document,data.layerFiles,data.kind);
+      Promise.resolve().then(()=>openBattlemap(data.file,data.document,data.layerFiles,data.kind)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'UPDATE_BATTLEMAP':
-      updateBattlemap(data.document);
+      Promise.resolve().then(()=>updateBattlemap(data.document)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'OPEN_FILE':
       freezeBattlemap(false);

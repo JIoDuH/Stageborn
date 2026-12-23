@@ -77,15 +77,17 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation)presentation.redraw();});
     image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
+  return true;
 }
 function updateBattlemap(doc){
   const p=battlemapPresentation;
   if(!p||pendingMedia||!battlemapAllowed(doc)||doc.id!==p.doc.id||
     doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
   if(doc.layers.length!==p.doc.layers.length||doc.layers.some(l=>!p.doc.layers.some(old=>old.id===l.id&&old.assetId===l.assetId)))return;
+  const previous=p.doc,tool=p.tool;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.tool=null;
-  p.redraw();
+  try{p.redraw();return true;}catch{p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
 }
 
 let battlemapRuler=null;

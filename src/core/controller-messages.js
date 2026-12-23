@@ -11,6 +11,7 @@
     const screen = screens.get(data.screenId);
     if (!screen) return;
 
+    if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
@@ -41,7 +42,8 @@
       screen.restoring = false;
       const file = screen.visualFile;
       if (screen.battlemap && !screen.remote) {
-        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'});
+        screen.battlemapConfirmed=false;
+        submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
       } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {

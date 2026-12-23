@@ -528,6 +528,40 @@
   return Object.freeze({serialize,resolve});
 });
 (function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapCommand=api;
+})(globalThis,function(){
+  'use strict';
+  function canUpdate(old,next){
+    return !!old&&old.file===next.file&&old.kind===next.kind&&old.doc.id===next.doc.id&&
+      old.doc.map.width===next.doc.map.width&&old.doc.map.height===next.doc.map.height&&old.doc.map.assetId===next.doc.map.assetId&&
+      old.layerFiles.length===next.layerFiles.length&&next.layerFiles.every(a=>old.layerFiles.some(b=>b.id===a.id&&b.file===a.file))&&
+      next.doc.layers.every(a=>old.doc.layers.some(b=>b.id===a.id&&b.assetId===a.assetId));
+  }
+  function tracker({schedule=setTimeout,cancel=clearTimeout,timeout=45000}={}){
+    const pending=new Map();
+    function clear(id){
+      const entry=pending.get(id);if(!entry)return;
+      pending.delete(id);cancel(entry.timer);return entry;
+    }
+    function start(id,requestId,assignment,done){
+      const old=clear(id);if(old)old.done(false,'superseded');
+      const entry={requestId,assignment,done,timer:null};
+      pending.set(id,entry);
+      entry.timer=schedule(()=>{if(pending.get(id)===entry){clear(id);done(false,'timeout');}},timeout);
+    }
+    function accept(id,requestId,ok){
+      const entry=pending.get(id);
+      if(!entry||entry.requestId!==requestId||typeof ok!=='boolean')return false;
+      clear(id);entry.done(ok,ok?'applied':'rejected',entry.assignment);return true;
+    }
+    function invalidate(id){const entry=clear(id);if(entry)entry.done(false,'superseded');}
+    return {start,accept,invalidate,has:id=>pending.has(id)};
+  }
+  return Object.freeze({canUpdate,tracker});
+});
+(function(root,factory){
   if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
   else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
 })(globalThis,function(geometry,fog,layers,tools){
@@ -799,7 +833,8 @@
     if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
-      delete target.battlemap;
+      if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
+      delete target.battlemap;delete target.battlemapConfirmed;
     }
     if (screenId === 'controller') {
       localAudio(message);
@@ -818,6 +853,7 @@
   /* Освобождение состояния экрана принадлежит профильным модулям. */
 
   function releaseScreenState(screenId) {
+    if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
     forgetScreenSelection(screenId);
     forgetScreenPlaylistState(screenId);
     forgetScreenEffects(screenId);
@@ -2549,6 +2585,7 @@
     const screen = screens.get(data.screenId);
     if (!screen) return;
 
+    if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
@@ -2579,7 +2616,8 @@
       screen.restoring = false;
       const file = screen.visualFile;
       if (screen.battlemap && !screen.remote) {
-        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'});
+        screen.battlemapConfirmed=false;
+        submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
       } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
@@ -2675,6 +2713,21 @@
   const localAudio=window.createLocalAudio(handleMessage);
 
   // Transient editor; existing session formats are unchanged.
+  const battlemapCommands=globalThis.stagebornBattlemapCommand?.tracker();
+  function submitBattlemap(id,screen,assignment,done,forceOpen=false){
+    const api=globalThis.stagebornBattlemapCommand;
+    if(!battlemapCommands||battlemapLocalTarget(id)!==screen)return false;
+    const requestId=crypto.randomUUID();
+    const update=!forceOpen&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
+    battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
+      if(screens.get(id)!==screen)return;
+      if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;screen.visualFile=null;renderScreens();}
+      else screen.battlemapConfirmed=false;
+      done?.(ok,reason);
+    });
+    sendToScreen(id,update?{type:'UPDATE_BATTLEMAP',requestId,document:assignment.doc}:{type:'OPEN_BATTLEMAP',requestId,document:assignment.doc,file:assignment.file,layerFiles:assignment.layerFiles,kind:assignment.kind});
+    return true;
+  }
   const battlemapDialog=document.querySelector('#battlemapDialog');
   const battlemapForm=document.querySelector('#battlemapForm');
   let battlemapEdit=null,battlemapOpening=false;
@@ -2884,12 +2937,15 @@
       hideBattlemapRuler();
       const doc=readBattlemapFields(edit.doc);
       battlemapTool=null;redrawBattlemapPreview();
-      // Reopen on explicit apply until an acknowledgement protocol is implemented.
       const assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
       if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
-      sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file,layerFiles:assets,kind:edit.kind});
-      edit.screen.battlemap={file:edit.file,doc,layerFiles:assets,kind:edit.kind};edit.screen.visualFile=null;edit.doc=doc;
-      renderScreens();battlemapError('Карта отправлена на экран.');
+      const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind};
+      battlemapError('Ожидание подтверждения экрана…');
+      submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
+        if(battlemapEdit!==edit||reason==='superseded')return;
+        if(ok){edit.doc=doc;battlemapError('Карта подтверждена экраном.');}
+        else battlemapError('Экран не подтвердил карту. Повтори применение.');
+      });
     }catch{battlemapError('Недопустимые настройки карты.');}
   });
   /* Синхронизация списка после закрытия окон */
