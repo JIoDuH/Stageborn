@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const english = {
+  "Экран не подтвердил заморозку.": "Display did not confirm freeze.",
   "Ошибка отрисовки карты.": "Map rendering error.",
   "Карта боя: сохрани настройки в каталоге или примени их к экрану.": "Battlemap: save settings to the catalog or apply them to a display.",
   "Подготовленные карты": "Prepared maps",

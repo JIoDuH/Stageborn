@@ -98,3 +98,18 @@ test('layer budget failure closes decoded bitmaps without replacing active media
   await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
   assert.equal(closed,2);assert.equal(calls.commit,0);
 });
+
+test('freeze acknowledges only a committed drawable map; thaw is idempotent',async()=>{
+  const {context}=harness();
+  assert.equal(context.freezeBattlemap(true),false);
+  assert.equal(context.freezeBattlemap(false),true);
+  context.stage.append=()=>{};
+  context.document.createElement=()=>({width:0,height:0,style:{},remove(){},getContext:()=>({setTransform(){},drawImage(){}})});
+  await context.openBattlemap(new Blob(['image']),model.createMapDocument());
+  context.pendingMedia={};
+  assert.equal(context.freezeBattlemap(true),false);
+  context.pendingMedia=null;
+  assert.equal(context.freezeBattlemap(true),true);
+  assert.equal(context.freezeBattlemap(true),true);
+  assert.equal(context.freezeBattlemap(false),true);
+});

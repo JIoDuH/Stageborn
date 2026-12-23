@@ -26,6 +26,7 @@
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
       if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
+      if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
       delete target.battlemap;delete target.battlemapConfirmed;
     }
     if (screenId === 'controller') {
@@ -46,6 +47,7 @@
 
   function releaseScreenState(screenId) {
     if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
+      if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
     forgetScreenSelection(screenId);
     forgetScreenPlaylistState(screenId);
     forgetScreenEffects(screenId);

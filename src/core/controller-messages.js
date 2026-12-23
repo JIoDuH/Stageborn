@@ -11,6 +11,7 @@
     const screen = screens.get(data.screenId);
     if (!screen) return;
 
+    if(data.type==='BATTLEMAP_FREEZE_ACK'){if(!screen.remote&&typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.accept(data.screenId,data.requestId,data.ok===true);return;}
     if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}

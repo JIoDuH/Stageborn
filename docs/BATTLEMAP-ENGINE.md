@@ -143,3 +143,7 @@ The independent catalog uses stageborn.battlemaps.v1, retaining named versioned 
 ## Resource reliability audit
 
 Layer decoding is limited to 64 Mi pixels per assignment (approximately 256 MiB of RGBA pixels, excluding base media, temporary decoding, GPU copies and canvases). This is a post-decode guard, not a total process memory limit. Superseded screen loads abort local layer fetches and close late bitmaps. Invalid fog drag coordinates are rejected before clipping. Repeated frame errors are reported once until successful rendering resumes. Physical performance and Electron integration remain unverified.
+
+## Command state audit
+
+Freeze now uses a separate short acknowledgement tracker, reusing map-command. Applying a map is blocked while freeze is pending. Closing the editor sends an unconditional thaw and invalidates pending freeze requests. Freeze failures trigger a best-effort thaw; no claim is made that a disconnected screen received it. Pointer and ruler remain transient unacknowledged commands.

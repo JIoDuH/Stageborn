@@ -33,7 +33,8 @@ channel.onmessage = event => {
       setBattlemapTool(data.mapId,data.tool);
       break;
     case 'BATTLEMAP_FREEZE':
-      freezeBattlemap(data.show===true);
+      {const ok=freezeBattlemap(data.show===true)===true;
+      if(typeof data.requestId==='string'&&!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_FREEZE_ACK',screenId,requestId:data.requestId,ok,frozen:battlemapFrozen});}
       break;
     case 'BATTLEMAP_RULER':
       showBattlemapRuler(data.show===true);

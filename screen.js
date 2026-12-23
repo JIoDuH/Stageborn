@@ -649,15 +649,16 @@ let battlemapPresentation=null;
 let battlemapFrozen=false,battlemapFrozenFrame=null;
 function freezeBattlemap(show){
   if(window.stagebornNetwork?.token)return;
-  if(!show){battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return;}
-  if(battlemapFrozen||!battlemapPresentation||pendingMedia)return;
+  if(!show){battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return true;}
+  if(battlemapFrozen)return true;
+  if(!battlemapPresentation||pendingMedia)return false;
   const source=battlemapPresentation.canvas;
   if(!source.width||!source.height)return;
   const frame=document.createElement('canvas');frame.width=source.width;frame.height=source.height;
   const ctx=frame.getContext('2d');if(!ctx)return;
   try{ctx.drawImage(source,0,0);}catch{return;}
   frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9000;pointer-events:none';
-  stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;
+  stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;return true;
 }
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
@@ -1631,7 +1632,8 @@ channel.onmessage = event => {
       setBattlemapTool(data.mapId,data.tool);
       break;
     case 'BATTLEMAP_FREEZE':
-      freezeBattlemap(data.show===true);
+      {const ok=freezeBattlemap(data.show===true)===true;
+      if(typeof data.requestId==='string'&&!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_FREEZE_ACK',screenId,requestId:data.requestId,ok,frozen:battlemapFrozen});}
       break;
     case 'BATTLEMAP_RULER':
       showBattlemapRuler(data.show===true);

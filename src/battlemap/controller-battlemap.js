@@ -21,6 +21,7 @@
   const fogToggle=document.querySelector('#battlemapFogEnabled'),fogMode=document.querySelector('#battlemapFogMode');
   let fogPreviewMask=null;
   let battlemapTool=null,battlemapFreezeActive=false;
+  const battlemapFreezeCommands=globalThis.stagebornBattlemapCommand?.tracker({timeout:5000});
   const freezeButton=document.querySelector('#battlemapFreeze');
   function sendBattlemapTool(tool){
     if(!battlemapEdit)return;
@@ -30,16 +31,23 @@
     redrawBattlemapPreview();
   }
   function releaseBattlemapTools(){
-    if(battlemapEdit?.screen){const {id,doc}=battlemapEdit;sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:null});if(battlemapFreezeActive)sendToScreen(id,{type:'BATTLEMAP_FREEZE',show:false});}
-    battlemapTool=null;battlemapFreezeActive=false;freezeButton?.setAttribute('aria-pressed','false');
+    if(battlemapEdit?.screen){const {id,doc}=battlemapEdit;sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:null});battlemapFreezeCommands?.invalidate(id);sendToScreen(id,{type:'BATTLEMAP_FREEZE',show:false});}
+    battlemapTool=null;battlemapFreezeActive=false;if(freezeButton){freezeButton.disabled=false;freezeButton.setAttribute('aria-pressed','false');}
   }
   if(freezeButton)freezeButton.onclick=()=>{
     if(!battlemapEdit?.screen||!battlemapLocalTarget(battlemapEdit.id))return;
-    if(!battlemapEdit.screen.battlemapConfirmed||battlemapCommands?.has(battlemapEdit.id))return;
+    const edit=battlemapEdit,id=edit.id;
+    if(!battlemapFreezeCommands||battlemapFreezeCommands.has(id)||(!battlemapFreezeActive&&(!edit.screen.battlemapConfirmed||battlemapCommands?.has(id))))return;
     hideBattlemapRuler();
-    battlemapFreezeActive=!battlemapFreezeActive;
-    sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_FREEZE',show:battlemapFreezeActive});
-    freezeButton.setAttribute('aria-pressed',String(battlemapFreezeActive));
+    const show=!battlemapFreezeActive,requestId=crypto.randomUUID();
+    freezeButton.disabled=true;
+    battlemapFreezeCommands.start(id,requestId,show,(ok,reason,value)=>{
+      if(battlemapEdit!==edit||reason==='superseded')return;
+      freezeButton.disabled=false;
+      if(ok){battlemapFreezeActive=value;freezeButton.setAttribute('aria-pressed',String(value));}
+      else{sendToScreen(id,{type:'BATTLEMAP_FREEZE',show:false});battlemapFreezeActive=false;freezeButton.setAttribute('aria-pressed','false');battlemapError('Экран не подтвердил заморозку.');}
+    });
+    sendToScreen(id,{type:'BATTLEMAP_FREEZE',show,requestId});
   };
   const clearTool=document.querySelector('#battlemapClearTool');
   if(clearTool)clearTool.onclick=()=>sendBattlemapTool(null);
@@ -258,6 +266,7 @@
     const edit=battlemapEdit;
     if(!edit?.screen||battlemapLocalTarget(edit.id)!==edit.screen){battlemapError('Выбери один локальный подключённый экран.');return;}
     try{
+      if(battlemapFreezeCommands?.has(edit.id)){battlemapError('Ожидание подтверждения экрана…');return;}
       hideBattlemapRuler();
       const doc=readBattlemapFields(edit.doc);
       battlemapTool=null;redrawBattlemapPreview();
