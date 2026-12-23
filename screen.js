@@ -470,6 +470,7 @@ let currentAudioTrackId = null;
   function replace(doc,layers){return model.normalizeMapDocument({...doc,layers:layers.map((layer,order)=>({...layer,order}))});}
   function add(doc,layer){return replace(doc,[...ordered(doc),{visible:true,locked:false,opacity:1,...layer}]);}
   function change(doc,id,patch){
+    if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('invalid layer patch');
     const layer=doc.layers.find(l=>l.id===id);
     if(!layer)throw Error('unknown layer');
     const allowed=['name','visible','locked','opacity','bounds'];

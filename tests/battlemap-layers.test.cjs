@@ -28,3 +28,14 @@ test('layer painter skips hidden images and preserves alpha and order',()=>{
   assert.deepEqual(calls,[[1,'A',2,3,10,20],[.25,'C',2,3,10,20]]);
   assert.throws(()=>layers.paint(ctx,doc,new Map()),/missing/);
 });
+
+test('layer changes reject malformed patches without modifying the document',()=>{
+ const doc=layers.add(model.createMapDocument(),layer('a'));
+ for(const patch of [null,undefined,42,true,'',[]])assert.throws(()=>layers.change(doc,'a',patch),/invalid layer patch/);
+ assert.equal(doc.layers[0].opacity,1);
+});
+test('layer painter restores context after a drawing failure',()=>{
+ const doc=layers.add(model.createMapDocument(),layer('a'));let depth=0;
+ const ctx={save(){depth++;},restore(){depth--;},drawImage(){throw Error('draw failed');}};
+ assert.throws(()=>layers.paint(ctx,doc,new Map([['a',{}]])),/draw failed/);assert.equal(depth,0);
+});
