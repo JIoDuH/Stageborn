@@ -2,6 +2,15 @@
 (function(root){
   'use strict';
   const english = {
+  "Указатель ведущего": "GM pointer",
+  "Измерение расстояния": "Measure distance",
+  "Инструменты ведущего": "GM tools",
+  "Эталонное расстояние карты": "Reference map distance",
+  "Игровое расстояние": "Game distance",
+  "Единицы расстояния": "Distance units",
+  "Очистить указатель и измерение": "Clear pointer and measurement",
+  "Заморозить экран": "Freeze display",
+  "Заморозка удерживает текущий кадр до повторного нажатия или закрытия редактора.": "Freeze holds the current frame until toggled again or the editor is closed.",
   "Слои карты": "Map layers",
   "Добавить изображение слоя": "Add layer image",
   "Скрыть слой": "Hide layer",
