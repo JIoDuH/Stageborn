@@ -10,6 +10,11 @@
       old.layerFiles.length===next.layerFiles.length&&next.layerFiles.every(a=>old.layerFiles.some(b=>b.id===a.id&&b.file===a.file))&&
       next.doc.layers.every(a=>old.doc.layers.some(b=>b.id===a.id&&b.assetId===a.assetId));
   }
+  function liveAction(confirmed,next,{pending=false,freezePending=false,failed=false,thaw=false}={}){
+    if(pending||freezePending||failed)return 'wait';
+    if(!canUpdate(confirmed,next)||JSON.stringify(confirmed.doc)!==JSON.stringify(next.doc))return 'send';
+    return thaw?'thaw':'idle';
+  }
   function tracker({schedule=setTimeout,cancel=clearTimeout,timeout=45000}={}){
     const pending=new Map();
     function clear(id){
@@ -30,5 +35,5 @@
     function invalidate(id){const entry=clear(id);if(entry)entry.done(false,'superseded');}
     return {start,accept,invalidate,has:id=>pending.has(id)};
   }
-  return Object.freeze({canUpdate,tracker});
+  return Object.freeze({canUpdate,liveAction,tracker});
 });

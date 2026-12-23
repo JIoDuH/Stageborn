@@ -638,6 +638,11 @@
       old.layerFiles.length===next.layerFiles.length&&next.layerFiles.every(a=>old.layerFiles.some(b=>b.id===a.id&&b.file===a.file))&&
       next.doc.layers.every(a=>old.doc.layers.some(b=>b.id===a.id&&b.assetId===a.assetId));
   }
+  function liveAction(confirmed,next,{pending=false,freezePending=false,failed=false,thaw=false}={}){
+    if(pending||freezePending||failed)return 'wait';
+    if(!canUpdate(confirmed,next)||JSON.stringify(confirmed.doc)!==JSON.stringify(next.doc))return 'send';
+    return thaw?'thaw':'idle';
+  }
   function tracker({schedule=setTimeout,cancel=clearTimeout,timeout=45000}={}){
     const pending=new Map();
     function clear(id){
@@ -658,7 +663,7 @@
     function invalidate(id){const entry=clear(id);if(entry)entry.done(false,'superseded');}
     return {start,accept,invalidate,has:id=>pending.has(id)};
   }
-  return Object.freeze({canUpdate,tracker});
+  return Object.freeze({canUpdate,liveAction,tracker});
 });
 (function(root,factory){
   if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
@@ -2973,7 +2978,9 @@
       const doc=readBattlemapFields(edit.doc),assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
       if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
       const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind},api=globalThis.stagebornBattlemapCommand;
-      if(edit.screen.battlemapConfirmed&&api.canUpdate(edit.screen.battlemap,assignment)&&JSON.stringify(edit.screen.battlemap.doc)===JSON.stringify(doc)){if(edit.thawRequested)sendBattlemapFreeze(edit,false);return;}
+      const action=api.liveAction(edit.screen.battlemapConfirmed?edit.screen.battlemap:null,assignment,{thaw:edit.thawRequested});
+      if(action==='thaw'){sendBattlemapFreeze(edit,false);return;}
+      if(action!=='send')return;
       battlemapError('Ожидание подтверждения экрана…');
       submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
         if(battlemapEdit!==edit||reason==='superseded')return;

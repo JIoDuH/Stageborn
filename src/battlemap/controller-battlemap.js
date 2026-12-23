@@ -118,7 +118,9 @@
       const doc=readBattlemapFields(edit.doc),assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
       if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
       const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind},api=globalThis.stagebornBattlemapCommand;
-      if(edit.screen.battlemapConfirmed&&api.canUpdate(edit.screen.battlemap,assignment)&&JSON.stringify(edit.screen.battlemap.doc)===JSON.stringify(doc)){if(edit.thawRequested)sendBattlemapFreeze(edit,false);return;}
+      const action=api.liveAction(edit.screen.battlemapConfirmed?edit.screen.battlemap:null,assignment,{thaw:edit.thawRequested});
+      if(action==='thaw'){sendBattlemapFreeze(edit,false);return;}
+      if(action!=='send')return;
       battlemapError('Ожидание подтверждения экрана…');
       submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
         if(battlemapEdit!==edit||reason==='superseded')return;

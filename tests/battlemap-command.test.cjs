@@ -21,3 +21,24 @@ test('metadata-only changes reuse decoded assets but replacement does not',()=>{
  assert.equal(api.canUpdate(old,{...old,file:{}}),false);
  assert.equal(api.canUpdate(old,{...old,layerFiles:[{id:'l',file:{}}]}),false);
 });
+
+test('live updates wait for confirmation before thawing',()=>{
+ const file={},base={file,kind:'image',doc:{id:'m',map:{width:10,height:10,assetId:null},layers:[],view:{zoom:1}},layerFiles:[]};
+ const next={...base,doc:{...base.doc,view:{zoom:2}}};
+ assert.equal(api.liveAction(base,next,{thaw:true}),'send');
+ assert.equal(api.liveAction(base,next,{thaw:true,pending:true}),'wait');
+ assert.equal(api.liveAction(next,next,{thaw:true}),'thaw');
+ assert.equal(api.liveAction(next,next),'idle');
+ assert.equal(api.liveAction(null,next,{thaw:true}),'send');
+ assert.equal(api.liveAction(next,next,{thaw:true,failed:true}),'wait');
+ assert.equal(api.liveAction(next,next,{thaw:true,freezePending:true}),'wait');
+});
+test('late acknowledgement cannot thaw after timeout or supersession',()=>{
+ let expire;const calls=[],t=api.tracker({schedule:fn=>(expire=fn,1),cancel(){}});
+ t.start('s','old',{},ok=>calls.push(ok));expire();
+ t.start('s','new',{},ok=>calls.push(ok));
+ assert.equal(t.accept('s','old',true),false);
+ assert.deepEqual(calls,[false]);
+ assert.equal(t.accept('s','new',true),true);
+ assert.deepEqual(calls,[false,true]);
+});
