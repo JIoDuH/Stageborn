@@ -306,7 +306,7 @@ let currentAudioTrackId = null;
     } else {
       const regionIds = new Set();
       for (const region of doc.fog.regions) {
-        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || !Array.isArray(region.points) ||
+        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || (region.operation !== undefined && !['reveal','hide'].includes(region.operation)) || !Array.isArray(region.points) ||
             region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
             region.points.some(point => !isObject(point) ||
               !isFiniteNumber(point.x) || !isFiniteNumber(point.y) ||
@@ -353,6 +353,8 @@ let currentAudioTrackId = null;
 
   function normalizeMapDocument(input) {
     if (!isObject(input)) throw new TypeError('document must be an object');
+    const initial = validateMapDocument(input);
+    if (!initial.valid) throw new TypeError(initial.errors.join('; '));
     const doc = JSON.parse(JSON.stringify(input));
     const validation = validateMapDocument(doc);
     if (!validation.valid) throw new TypeError(validation.errors.join('; '));
@@ -368,9 +370,43 @@ let currentAudioTrackId = null;
   });
 });
 (function(root,factory){
-  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'));
-  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry);
-})(globalThis,function(geometry){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
+  else root.stagebornBattlemapFog=factory(root.stagebornBattlemapDocument);
+})(globalThis,function(model){
+  'use strict';
+  function edit(doc,operation,points,id){
+    if(!['reveal','hide'].includes(operation))throw new RangeError('invalid fog operation');
+    return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[...doc.fog.regions,{id,operation,points}]}});
+  }
+  function rectangle(a,b,map){
+    const clamp=(v,max)=>Math.max(0,Math.min(max,v));
+    const x1=clamp(Math.min(a.x,b.x),map.width),x2=clamp(Math.max(a.x,b.x),map.width);
+    const y1=clamp(Math.min(a.y,b.y),map.height),y2=clamp(Math.max(a.y,b.y),map.height);
+    if(![x1,x2,y1,y2].every(Number.isFinite)||x2<=x1||y2<=y1)return [];
+    return [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+  }
+  function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
+  function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
+  // Ordered operations are composited only on a separate transparent mask.
+  function paintMask(ctx,fog,map){
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
+      ctx.fillRect(0,0,map.width,map.height);
+      for(const region of fog.regions){
+        ctx.globalCompositeOperation=region.operation==='hide'?'source-over':'destination-out';
+        ctx.beginPath();ctx.moveTo(region.points[0].x,region.points[0].y);
+        for(const point of region.points.slice(1))ctx.lineTo(point.x,point.y);
+        ctx.closePath();ctx.fill();
+      }
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({edit,rectangle,undo,reset,paintMask});
+});
+(function(root,factory){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog);
+})(globalThis,function(geometry,fog){
   'use strict';
   const MAX_CELLS=20000;
   // Enumerate only visible cells, with a conservative margin for hex corners.
@@ -395,7 +431,7 @@ let currentAudioTrackId = null;
       result.push({[keys[0]]:a,[keys[1]]:b});
     return result;
   }
-  function paint(ctx,image,doc,viewport){
+  function paint(ctx,image,doc,viewport,options={}){
     const {width,height}=viewport;
     ctx.save();
     try{
@@ -407,7 +443,7 @@ let currentAudioTrackId = null;
       ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
       ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
       const cells=visibleCells(doc,viewport);
-      if(!cells.length)return;
+      if(cells.length){
       ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
       ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
       ctx.beginPath();
@@ -418,7 +454,31 @@ let currentAudioTrackId = null;
         ctx.closePath();
       }
       ctx.stroke();
+      }
     }finally{ctx.restore();}
+    if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
+  }
+  function paintFog(ctx,doc,viewport,options){
+    const target=ctx.canvas;
+    // If mask allocation fails, obscure the entire output rather than leak the map.
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.fillStyle='#000';
+      const mask=options.mask;
+      if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
+      if(mask.width!==target.width)mask.width=target.width;
+      if(mask.height!==target.height)mask.height=target.height;
+      const m=mask.getContext('2d');
+      if(!m){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
+      m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mask.width,mask.height);
+      const dx=mask.width/viewport.width,dy=mask.height/viewport.height;
+      m.setTransform(dx,0,0,dy,0,0);
+      const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
+      m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map);}finally{m.restore();}
+      ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);
+    }catch{ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
+    finally{ctx.restore();}
   }
   return Object.freeze({visibleCells,paint});
 });
@@ -432,7 +492,7 @@ function disposeBattlemap(){
 function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid &&
-    !doc.fog.enabled && !doc.fog.regions.length && !doc.layers.length;
+    !doc.layers.length;
 }
 async function openBattlemap(file,doc){
   if(!(file instanceof Blob)||!battlemapAllowed(doc))return;
@@ -451,6 +511,7 @@ async function openBattlemap(file,doc){
   const ctx=canvas.getContext('2d');
   if(!ctx){cancelTransition();return;}
   const image=pending.el;
+  const mask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null};
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
@@ -459,7 +520,7 @@ async function openBattlemap(file,doc){
     canvas.width=Math.max(1,Math.round(width*dpr));
     canvas.height=Math.max(1,Math.round(height*dpr));
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask});
   };
   try{presentation.redraw();}catch{cancelTransition();return;}
   disposeBattlemap();

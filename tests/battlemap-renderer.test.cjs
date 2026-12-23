@@ -35,14 +35,13 @@ test('local static map opens, updates and disposes its resize observer',async()=
   assert.equal(calls.disconnect,1);
   context.updateBattlemap(doc);assert.equal(calls.paint,2);
 });
-test('remote, fogged, layered and invalid maps never start media decoding',async()=>{
+test('remote, layered and invalid maps never start media decoding',async()=>{
   const {context,calls}=harness();
   const file=new Blob(['image']),doc=model.createMapDocument();
   context.window.stagebornNetwork={token:'remote'};
   await context.openBattlemap(file,doc);
   context.window.stagebornNetwork=null;
-  doc.fog.enabled=true;await context.openBattlemap(file,doc);
-  doc.fog.enabled=false;doc.fog.regions=[{id:'region',points:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]}];
+  doc.layers=[{id:'layer',name:'Layer',visible:true,locked:false,opacity:1,order:0,assetId:null}];
   await context.openBattlemap(file,doc);
   await context.openBattlemap(file,{});
   assert.equal(calls.prepare,0);

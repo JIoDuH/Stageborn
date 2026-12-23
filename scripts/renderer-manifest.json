@@ -2,6 +2,7 @@
   "controller.js": [
     "src/battlemap/map-geometry.js",
     "src/battlemap/map-document.js",
+    "src/battlemap/map-fog.js",
     "src/battlemap/map-painter.js",
     "src/ui/controller-bootstrap.js",
     "src/media/media-kind.js",
@@ -34,6 +35,7 @@
     "src/screens/renderer-bootstrap.js",
     "src/battlemap/map-geometry.js",
     "src/battlemap/map-document.js",
+    "src/battlemap/map-fog.js",
     "src/battlemap/map-painter.js",
     "src/battlemap/renderer-battlemap.js",
     "src/screens/renderer-frame.js",

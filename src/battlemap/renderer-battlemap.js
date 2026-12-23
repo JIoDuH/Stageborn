@@ -8,7 +8,7 @@ function disposeBattlemap(){
 function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid &&
-    !doc.fog.enabled && !doc.fog.regions.length && !doc.layers.length;
+    !doc.layers.length;
 }
 async function openBattlemap(file,doc){
   if(!(file instanceof Blob)||!battlemapAllowed(doc))return;
@@ -27,6 +27,7 @@ async function openBattlemap(file,doc){
   const ctx=canvas.getContext('2d');
   if(!ctx){cancelTransition();return;}
   const image=pending.el;
+  const mask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null};
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
@@ -35,7 +36,7 @@ async function openBattlemap(file,doc){
     canvas.width=Math.max(1,Math.round(width*dpr));
     canvas.height=Math.max(1,Math.round(height*dpr));
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask});
   };
   try{presentation.redraw();}catch{cancelTransition();return;}
   disposeBattlemap();

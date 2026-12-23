@@ -77,7 +77,7 @@
     } else {
       const regionIds = new Set();
       for (const region of doc.fog.regions) {
-        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || !Array.isArray(region.points) ||
+        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || (region.operation !== undefined && !['reveal','hide'].includes(region.operation)) || !Array.isArray(region.points) ||
             region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
             region.points.some(point => !isObject(point) ||
               !isFiniteNumber(point.x) || !isFiniteNumber(point.y) ||
@@ -124,6 +124,8 @@
 
   function normalizeMapDocument(input) {
     if (!isObject(input)) throw new TypeError('document must be an object');
+    const initial = validateMapDocument(input);
+    if (!initial.valid) throw new TypeError(initial.errors.join('; '));
     const doc = JSON.parse(JSON.stringify(input));
     const validation = validateMapDocument(doc);
     if (!validation.valid) throw new TypeError(validation.errors.join('; '));

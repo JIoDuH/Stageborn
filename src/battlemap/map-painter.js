@@ -1,7 +1,7 @@
 (function(root,factory){
-  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'));
-  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry);
-})(globalThis,function(geometry){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog);
+})(globalThis,function(geometry,fog){
   'use strict';
   const MAX_CELLS=20000;
   // Enumerate only visible cells, with a conservative margin for hex corners.
@@ -26,7 +26,7 @@
       result.push({[keys[0]]:a,[keys[1]]:b});
     return result;
   }
-  function paint(ctx,image,doc,viewport){
+  function paint(ctx,image,doc,viewport,options={}){
     const {width,height}=viewport;
     ctx.save();
     try{
@@ -38,7 +38,7 @@
       ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
       ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
       const cells=visibleCells(doc,viewport);
-      if(!cells.length)return;
+      if(cells.length){
       ctx.strokeStyle='#ffffff';ctx.strokeStyle=doc.grid.color;
       ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
       ctx.beginPath();
@@ -49,7 +49,31 @@
         ctx.closePath();
       }
       ctx.stroke();
+      }
     }finally{ctx.restore();}
+    if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
+  }
+  function paintFog(ctx,doc,viewport,options){
+    const target=ctx.canvas;
+    // If mask allocation fails, obscure the entire output rather than leak the map.
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.fillStyle='#000';
+      const mask=options.mask;
+      if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
+      if(mask.width!==target.width)mask.width=target.width;
+      if(mask.height!==target.height)mask.height=target.height;
+      const m=mask.getContext('2d');
+      if(!m){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
+      m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mask.width,mask.height);
+      const dx=mask.width/viewport.width,dy=mask.height/viewport.height;
+      m.setTransform(dx,0,0,dy,0,0);
+      const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
+      m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map);}finally{m.restore();}
+      ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);
+    }catch{ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
+    finally{ctx.restore();}
   }
   return Object.freeze({visibleCells,paint});
 });
