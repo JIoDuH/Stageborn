@@ -163,3 +163,17 @@ The prepared-map catalog belongs to the media library, not the top-level applica
 The shared painter caches successfully composed fog masks per canvas using a WeakMap. The key includes viewport, backing dimensions, map dimensions, camera and fog contents, so in-place edits invalidate the mask. Failed composition is never cached and still blacks out the output. The optimization avoids repeated mask rasterization, not per-frame compositing or key serialization. No FPS improvement is claimed without measurements.
 
 Grid geometry is cached per drawing context, retaining only the most recent bounded vertex set. Mutable camera/grid edits and viewport changes invalidate it. Drawing and compositing still occur per frame. No measured FPS claim is made.
+
+## Acceptance checkpoint — 2026-12-23
+
+Automated baseline: commit 2bb6029c5644c453b2f36af68e91f8cf0a3cc3ae, workflow https://github.com/JIoDuH/Stageborn/actions/runs/51320466416. Windows, Debian 12 and Debian 13 each passed 296/296 tests (888/888 total, zero failures or skips). This is not Electron or physical-display acceptance.
+
+Minimal manual acceptance (use a disposable session and local screen):
+
+1. Open a static map with a layer, reveal and hide fog, pan/zoom/rotate, switch square and hex grids. Check that the player view never exposes hidden areas. Verify a pointer and measured distance.
+2. Measure the 400 CSS pixel reference on the actual display, apply calibration and measure one known grid cell physically.
+3. Open a looping video map, freeze, edit the map, thaw, then replace it with ordinary media. Check continuity of independent audio and absence of stale overlays.
+4. Save a prepared map and session, restart the application, restore both, and confirm camera, layers and fog. In a disposable copy, make an original unavailable and confirm no unmasked fallback.
+5. Switch RU/EN in the editor and narrow the window; check visible labels, keyboard access and layout. Verify local map commands do not affect a network screen.
+
+Record OS, display scaling, media type and any reproducible failure. Do not repeat unit-level scenarios manually. Actual FPS and GPU memory are not measured by the CI. Release, merge and packaging require owner approval.
