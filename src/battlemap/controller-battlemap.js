@@ -52,9 +52,11 @@
   const layerInput=document.querySelector('#battlemapLayerInput');
   if(layerInput)layerInput.onchange=async()=>{
     const file=layerInput.files[0],edit=battlemapEdit;layerInput.value='';if(!file||!edit||!/^image\/(png|jpeg|webp)$/.test(file.type))return;
-    let bitmap;try{bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);if(battlemapEdit!==edit)return;
+    let bitmap;try{
+      const persistent=await importBattlemapLayer(file);if(!persistent||battlemapEdit!==edit)return;
+      bitmap=await globalThis.stagebornBattlemapAssets.bitmap(persistent);if(battlemapEdit!==edit)return;
       const id=crypto.randomUUID();edit.doc=globalThis.stagebornBattlemapLayers.add(readBattlemapFields(edit.doc),{id,assetId:id,name:(file.name||'Layer').slice(0,120),bounds:{x:0,y:0,width:bitmap.width,height:bitmap.height}});
-      layerFiles.set(id,file);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
+      layerFiles.set(id,persistent);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
     }catch{battlemapError('Не удалось загрузить карту.');}finally{bitmap?.close();}
   };
   if(layerList)window.stagebornUI.onLanguageChange(()=>renderBattlemapLayers());

@@ -24,6 +24,7 @@
       screen.audioSettings = {...saved.audio};
       screen.visualSettings = {...visualDefaults,...saved.visualSettings};
       screen.visualFile = saved.visual;
+      if(saved.battlemap)screen.battlemap=saved.battlemap;
       screen.restoring = true;
       // Restore configuration, not a live external page. Explicitly select Battle.
       if(window.stagebornWebSource&&typeof saved.webSource?.url==='string'){

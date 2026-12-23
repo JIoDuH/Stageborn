@@ -492,6 +492,42 @@
   return Object.freeze({watch,preview});
 });
 (function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
+  else root.stagebornBattlemapPersistence=factory(root.stagebornBattlemapDocument);
+})(globalThis,function(model){
+  'use strict';
+  const validKey=k=>typeof k==='string'&&k.length>0||Number.isSafeInteger(k)&&k>=0;
+  function serialize(assignment,key){
+    const doc=model.normalizeMapDocument(assignment.doc);
+    const base=key(assignment.file);
+    if(!validKey(base)||assignment.file.missing)throw Error('missing base asset');
+    const layers=doc.layers.map(layer=>{
+      const entry=assignment.layerFiles?.find(item=>item.id===layer.id);
+      const k=entry&&key(entry.file);
+      if(!validKey(k)||entry.file.missing)throw Error('missing layer asset');
+      return {id:layer.id,key:k};
+    });
+    if(!['image','video'].includes(assignment.kind))throw Error('invalid map kind');
+    return {version:1,doc,base,kind:assignment.kind,layers};
+  }
+  function resolve(saved,lookup,kindOf){
+    if(!saved||saved.version!==1||!validKey(saved.base)||!['image','video'].includes(saved.kind)||!Array.isArray(saved.layers))throw Error('invalid saved map');
+    const doc=model.normalizeMapDocument(saved.doc),file=lookup.get(saved.base);
+    if(!file||file.missing||kindOf(file)!==saved.kind)throw Error('missing base asset');
+    if(saved.layers.length!==doc.layers.length)throw Error('invalid saved layers');
+    const ids=new Set();
+    const layerFiles=saved.layers.map(item=>{
+      if(!item||!validKey(item.key)||ids.has(item.id)||!doc.layers.some(l=>l.id===item.id))throw Error('invalid saved layer');
+      ids.add(item.id);
+      const file=lookup.get(item.key);
+      if(!file||file.missing||kindOf(file)!=='image')throw Error('missing layer asset');
+      return {id:item.id,file};
+    });
+    return {doc,file,kind:saved.kind,layerFiles};
+  }
+  return Object.freeze({serialize,resolve});
+});
+(function(root,factory){
   if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
   else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
 })(globalThis,function(geometry,fog,layers,tools){
@@ -2174,6 +2210,25 @@
     }, {once:true});
     picker.click();
   }
+
+  // Reuse the library's normal import and disk registration for layer originals.
+  async function importBattlemapLayer(file){
+    if(!libraryReady||pendingWrites)throw Error('library busy');
+    const ref=await window.stagebornNetwork.register(file);
+    if(!ref?.path)throw Error('media unavailable');
+    const existing=files.find(f=>f.path===ref.path&&!f.missing);
+    if(existing)return existing;
+    if(files.some(f=>f.path===ref.path))throw Error('recover original first');
+    if(pendingWrites)throw Error('library busy');
+    const material={...ref,sourceId:ref.id,name:file.name,type:ref.type};
+    pendingWrites++;
+    try{
+      const req=await libraryTransaction('readwrite',store=>store.add(mediaRecord(material)));
+      fileKeys.set(material,req.result);files=files.concat(material);
+      syncMediaWatch();invalidateMediaCatalogIndex();render();
+      return material;
+    }finally{pendingWrites--;}
+  }
   /* Отправка изображения или видео */
 
   function sendSelected() {
@@ -2266,6 +2321,7 @@
       screen.audioSettings = {...saved.audio};
       screen.visualSettings = {...visualDefaults,...saved.visualSettings};
       screen.visualFile = saved.visual;
+      if(saved.battlemap)screen.battlemap=saved.battlemap;
       screen.restoring = true;
       // Restore configuration, not a live external page. Explicitly select Battle.
       if(window.stagebornWebSource&&typeof saved.webSource?.url==='string'){
@@ -2340,10 +2396,12 @@
     const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const trackKeys=playlist=>playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;});
+    const saveMap=screen=>{if(!screen.battlemap)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.visualFile ? key(screen.visualFile) : null,
+      battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
     const local=screens.get('controller');const controller={audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
@@ -2376,7 +2434,10 @@
       const visual=lookup.get(saved.visual)||null;
       if(saved.visual!=null && (!visual||visual.missing)) missing++;
       const tracks=resolveTracks(saved.tracks);
-      let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
+      let battlemap=null;
+      if(saved.battlemap&&saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}
+      const config={...saved,visual,tracks,battlemap};
+      let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {
         for(const sid of opened){
           if(old.some(([oid])=>oid===sid))continue;
@@ -2667,9 +2728,11 @@
   const layerInput=document.querySelector('#battlemapLayerInput');
   if(layerInput)layerInput.onchange=async()=>{
     const file=layerInput.files[0],edit=battlemapEdit;layerInput.value='';if(!file||!edit||!/^image\/(png|jpeg|webp)$/.test(file.type))return;
-    let bitmap;try{bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);if(battlemapEdit!==edit)return;
+    let bitmap;try{
+      const persistent=await importBattlemapLayer(file);if(!persistent||battlemapEdit!==edit)return;
+      bitmap=await globalThis.stagebornBattlemapAssets.bitmap(persistent);if(battlemapEdit!==edit)return;
       const id=crypto.randomUUID();edit.doc=globalThis.stagebornBattlemapLayers.add(readBattlemapFields(edit.doc),{id,assetId:id,name:(file.name||'Layer').slice(0,120),bounds:{x:0,y:0,width:bitmap.width,height:bitmap.height}});
-      layerFiles.set(id,file);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
+      layerFiles.set(id,persistent);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
     }catch{battlemapError('Не удалось загрузить карту.');}finally{bitmap?.close();}
   };
   if(layerList)window.stagebornUI.onLanguageChange(()=>renderBattlemapLayers());
