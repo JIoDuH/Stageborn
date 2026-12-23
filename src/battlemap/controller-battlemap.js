@@ -133,6 +133,9 @@
   }
   function redrawBattlemapPreview(){
     scheduleBattlemapLive();
+    paintBattlemapPreview();
+  }
+  function paintBattlemapPreview(){
     if(!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
     battlemapPreviewFrame=requestAnimationFrame(()=>{
       battlemapPreviewFrame=0;if(!battlemapBitmap||!battlemapEdit)return;
@@ -200,7 +203,7 @@
     document.querySelector('#mapUndoShortcut')?.addEventListener('click',()=>document.querySelector('#battlemapFogUndo')?.click());
     battlemapPreview.addEventListener('wheel',e=>{e.preventDefault();navigatePreview(e,e.shiftKey?'rotate':'zoom');},{passive:false});
     battlemapPreview.addEventListener('pointerdown',e=>{if(e.button!==0||!battlemapEdit)return;const v=previewViewport(),p=previewPoint(e.clientX,e.clientY,v);if(p.x<0||p.y<0||p.x>v.width||p.y>v.height)return;battlemapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,shape:fogShape,trail:[],square:e.shiftKey,mode:e.ctrlKey?'pan':e.altKey?'pointer':fogMode?.value||'pan'};battlemapPreview.setPointerCapture(e.pointerId);});
-    battlemapPreview.addEventListener('pointermove',e=>{if(battlemapDrag?.id!==e.pointerId)return;if(battlemapDrag.mode==='pan')navigatePreview({dx:e.clientX-battlemapDrag.x,dy:e.clientY-battlemapDrag.y},'pan');if(['reveal','hide'].includes(battlemapDrag.mode)){if(battlemapDrag.shape==='lasso')battlemapDrag.trail=globalThis.stagebornBattlemapFog.sampleTrail(battlemapDrag.trail,{x:e.clientX,y:e.clientY},{x:battlemapDrag.startX,y:battlemapDrag.startY});redrawBattlemapPreview();}battlemapDrag.x=e.clientX;battlemapDrag.y=e.clientY;});
+    battlemapPreview.addEventListener('pointermove',e=>{if(battlemapDrag?.id!==e.pointerId)return;if(battlemapDrag.mode==='pan')navigatePreview({dx:e.clientX-battlemapDrag.x,dy:e.clientY-battlemapDrag.y},'pan');if(['reveal','hide'].includes(battlemapDrag.mode)){if(battlemapDrag.shape==='lasso')battlemapDrag.trail=globalThis.stagebornBattlemapFog.sampleTrail(battlemapDrag.trail,{x:e.clientX,y:e.clientY},{x:battlemapDrag.startX,y:battlemapDrag.startY});paintBattlemapPreview();}battlemapDrag.x=e.clientX;battlemapDrag.y=e.clientY;});
     battlemapPreview.addEventListener('pointerup',e=>{
       const drag=battlemapDrag;if(!drag||drag.id!==e.pointerId||drag.mode==='pan'||!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport(),view=previewView(doc),rect=battlemapPreview.getBoundingClientRect(),geo=globalThis.stagebornBattlemapGeometry,fog=globalThis.stagebornBattlemapFog;
@@ -214,7 +217,7 @@
       }catch{battlemapError('Недопустимые настройки карты.');}
     });
     for(const event of ['pointerup','pointercancel','lostpointercapture'])battlemapPreview.addEventListener(event,()=>{battlemapDrag=null;redrawBattlemapPreview();});
-    new ResizeObserver(redrawBattlemapPreview).observe(battlemapPreview);
+    new ResizeObserver(paintBattlemapPreview).observe(battlemapPreview);
     battlemapForm.addEventListener('input',redrawBattlemapPreview);
   }
   const battlemapField=name=>battlemapForm.elements.namedItem(name);
@@ -283,7 +286,7 @@
       refreshBattlemapEditor();
       if(catalogSelect)document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;
       battlemapError('');battlemapDialog.showModal();renderBattlemapLayers();redrawBattlemapPreview();
-      if(kind==='video'){battlemapVideoStop=globalThis.stagebornBattlemapVideo.watch(battlemapBitmap,redrawBattlemapPreview);battlemapBitmap.play().catch(()=>{});}
+      if(kind==='video'){battlemapVideoStop=globalThis.stagebornBattlemapVideo.watch(battlemapBitmap,paintBattlemapPreview);battlemapBitmap.play().catch(()=>{});}
     }catch{releaseLayerBitmaps();releaseBattlemapSource();battlemapEdit=null;say('Не удалось загрузить карту.');}
     finally{source?.close();battlemapOpening=false;}
   }
