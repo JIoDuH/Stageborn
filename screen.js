@@ -420,6 +420,14 @@ let currentAudioTrackId = null;
   function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
   function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
   // Ordered operations are composited only on a separate transparent mask.
+  function transitionKind(before,after){
+    if(JSON.stringify(before)===JSON.stringify(after))return 'unchanged';
+    if(!before.enabled||!after.enabled)return 'replace';
+    const a=before.regions,b=after.regions;
+    if(b.length===a.length+1&&JSON.stringify(a)===JSON.stringify(b.slice(0,-1)))return 'append';
+    if(a.length===b.length+1&&JSON.stringify(b)===JSON.stringify(a.slice(0,-1)))return 'undo';
+    return 'replace';
+  }
   function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
   function paintMask(ctx,fog,map,progress=1){
     ctx.save();
@@ -435,7 +443,7 @@ let currentAudioTrackId = null;
       }
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionProgress});
+  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionKind,transitionProgress});
 });
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
@@ -700,10 +708,10 @@ function freezeBattlemap(show){
   if(battlemapFrozen)return true;
   if(!battlemapPresentation||pendingMedia)return false;
   const source=battlemapPresentation.canvas;
-  if(!source.width||!source.height)return;
+  if(!source.width||!source.height)return false;
   const frame=document.createElement('canvas');frame.width=source.width;frame.height=source.height;
-  const ctx=frame.getContext('2d');if(!ctx)return;
-  try{ctx.drawImage(source,0,0);}catch{return;}
+  const ctx=frame.getContext('2d');if(!ctx)return false;
+  try{ctx.drawImage(source,0,0);}catch{return false;}
   frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9000;pointer-events:none';
   stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;return true;
 }
@@ -768,7 +776,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     if(canvas.width!==w)canvas.width=w;
     if(canvas.height!==h)canvas.height=h;
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogProgress:presentation.fogProgress,language:window.stagebornUI?.language||'en'});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.fogFrom?{...presentation.doc,fog:presentation.fogFrom}:presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogProgress:presentation.fogProgress,language:window.stagebornUI?.language||'en'});
   };
   try{presentation.redraw();}catch{for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   disposeBattlemap();
@@ -797,16 +805,26 @@ function updateBattlemap(doc){
   const previous=p.doc,tool=p.tool;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.tool=null;
-  if(p.fogFrame!=null){cancelAnimationFrame(p.fogFrame);p.fogFrame=null;}
-  p.fogProgress=1;
-  const before=previous.fog,after=p.doc.fog;
-  const appended=before.enabled&&after.enabled&&after.regions.length===before.regions.length+1&&JSON.stringify(before.regions)===JSON.stringify(after.regions.slice(0,-1));
-  if(appended&&typeof requestAnimationFrame==='function'){
-    const start=performance.now();p.fogProgress=0;
-    const tick=now=>{p.fogFrame=null;if(battlemapPresentation!==p)return;p.fogProgress=globalThis.stagebornBattlemapFog.transitionProgress(now-start);try{p.redraw();}catch{return;}if(p.fogProgress<1)p.fogFrame=requestAnimationFrame(tick);};
-    p.fogFrame=requestAnimationFrame(tick);
+  const fog=globalThis.stagebornBattlemapFog;
+  const kind=fog?fog.transitionKind(previous.fog,p.doc.fog):'replace';
+  if(kind!=='unchanged'){
+    if(p.fogFrame!=null){cancelAnimationFrame(p.fogFrame);p.fogFrame=null;}
+    p.fogProgress=1;p.fogFrom=null;
+    if((kind==='append'||kind==='undo')&&typeof requestAnimationFrame==='function'){
+      const start=performance.now(),undo=kind==='undo';
+      p.fogFrom=undo?previous.fog:null;p.fogProgress=undo?1:0;
+      const tick=now=>{
+        p.fogFrame=null;if(battlemapPresentation!==p)return;
+        const progress=fog.transitionProgress(now-start);
+        p.fogProgress=undo?1-progress:progress;
+        if(progress===1){p.fogFrom=null;p.fogProgress=1;}
+        try{p.redraw();}catch(error){p.fogFrom=null;p.fogProgress=1;console.error('Fog transition failed',error);report('Ошибка отрисовки карты.');return;}
+        if(progress<1)p.fogFrame=requestAnimationFrame(tick);
+      };
+      p.fogFrame=requestAnimationFrame(tick);
+    }
   }
-  try{p.redraw();return true;}catch{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);p.fogFrame=null;p.fogProgress=1;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
+  try{p.redraw();return true;}catch{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);p.fogFrame=null;p.fogFrom=null;p.fogProgress=1;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
 }
 
 let battlemapRuler=null;

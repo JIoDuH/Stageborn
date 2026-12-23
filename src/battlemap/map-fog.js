@@ -34,6 +34,14 @@
   function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
   function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
   // Ordered operations are composited only on a separate transparent mask.
+  function transitionKind(before,after){
+    if(JSON.stringify(before)===JSON.stringify(after))return 'unchanged';
+    if(!before.enabled||!after.enabled)return 'replace';
+    const a=before.regions,b=after.regions;
+    if(b.length===a.length+1&&JSON.stringify(a)===JSON.stringify(b.slice(0,-1)))return 'append';
+    if(a.length===b.length+1&&JSON.stringify(b)===JSON.stringify(a.slice(0,-1)))return 'undo';
+    return 'replace';
+  }
   function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
   function paintMask(ctx,fog,map,progress=1){
     ctx.save();
@@ -49,5 +57,5 @@
       }
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionProgress});
+  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionKind,transitionProgress});
 });
