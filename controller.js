@@ -2972,7 +2972,7 @@
     for(const layer of api.ordered(battlemapEdit.doc)){
       const row=document.createElement('div');row.className='battlemapLayer';
       const name=document.createElement('span');name.textContent=layer.name;row.append(name);
-      const edit=fn=>{try{battlemapEdit.doc=fn(readBattlemapFields(battlemapEdit.doc));renderBattlemapLayers();redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
+      const edit=fn=>{try{battlemapEdit.doc=fn(readBattlemapFields(battlemapEdit.doc));battlemapEdit.liveFailed=false;renderBattlemapLayers();redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
       const button=(label,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=t(label);b.disabled=disabled;b.onclick=fn;row.append(b);};
       button(layer.visible?'Скрыть слой':'Показать слой',()=>edit(d=>api.change(d,layer.id,{visible:!layer.visible})),layer.locked);
       button(layer.locked?'Разблокировать слой':'Заблокировать слой',()=>edit(d=>api.change(d,layer.id,{locked:!layer.locked})));
@@ -3105,7 +3105,7 @@
       if(!delta||!battlemapEdit)return;
       e.preventDefault();
       try{
-        const doc=readBattlemapFields(battlemapEdit.doc),step=(e.shiftKey?.1:.02);
+        const doc=readBattlemapFields(battlemapEdit.doc),step=e.shiftKey ? 0.1 : 0.02;
         const view={...doc.view,centerX:Math.max(0,Math.min(doc.map.width,doc.view.centerX+delta[0]*doc.map.width*step)),centerY:Math.max(0,Math.min(doc.map.height,doc.view.centerY+delta[1]*doc.map.height*step))};
         fillBattlemapFields({...doc,view});redrawBattlemapPreview();
       }catch{battlemapError('Недопустимые настройки карты.');}
@@ -3176,7 +3176,7 @@
     battlemapError(battlemapStatus);
     redrawBattlemapPreview();
   }
-  if(battlemapPreview)window.stagebornUI.onLanguageChange(refreshBattlemapEditor);
+  if(battlemapPreview)window.stagebornUI.onLanguageChange(()=>{refreshBattlemapEditor();renderBattlemapLayers();});
   async function editBattlemap(event=null,prepared=null,catalogId=null){
     if(battlemapOpening||battlemapDialog.open)return;
     const ids=visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
@@ -3255,12 +3255,11 @@
     event.currentTarget.setAttribute('aria-pressed',String(expanded));
     redrawBattlemapPreview();
   });
-  let lastGridType='square';
   document.querySelector('#mapGridShortcut')?.addEventListener('click',()=>{
     if(!battlemapEdit)return;
     const grid=battlemapField('grid');
-    if(grid.value==='none')grid.value=lastGridType;
-    else{lastGridType=grid.value;grid.value='none';}
+    if(grid.value==='none')grid.value=battlemapEdit.lastGridType||'square';
+    else{battlemapEdit.lastGridType=grid.value;grid.value='none';}
     battlemapEdit.liveFailed=false;redrawBattlemapPreview();
   });
   document.querySelector('#battlemapOpen').addEventListener('click',editBattlemap);
