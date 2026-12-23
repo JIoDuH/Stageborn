@@ -103,6 +103,7 @@ function updateBattlemap(doc){
     doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
   if(doc.layers.length!==p.doc.layers.length||doc.layers.some(l=>!p.doc.layers.some(old=>old.id===l.id&&old.assetId===l.assetId)))return;
   const previous=p.doc,tool=p.tool;
+  const previousTransition=p.fogTransition;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.tool=null;
   const fog=globalThis.stagebornBattlemapFog;
@@ -112,11 +113,12 @@ function updateBattlemap(doc){
     p.fogTransition=null;
     if(typeof requestAnimationFrame==='function'){
       const start=performance.now();
-      p.fogTransition={from:previous.fog,progress:0};
+      const from=fog.blendStates(previousTransition,previous.fog);
+      p.fogTransition={from,progress:0};
       const tick=now=>{
         p.fogFrame=null;if(battlemapPresentation!==p)return;
         const progress=fog.transitionProgress(now-start);
-        p.fogTransition=progress===1?null:{from:previous.fog,progress};
+        p.fogTransition=progress===1?null:{from,progress};
         try{p.redraw();}catch(error){p.fogTransition=null;console.error('Fog transition failed',error);report('Ошибка отрисовки карты.');return;}
         if(progress<1)p.fogFrame=requestAnimationFrame(tick);
       };

@@ -387,6 +387,14 @@
     if(a.length===b.length+1&&JSON.stringify(b)===JSON.stringify(a.slice(0,-1)))return 'undo';
     return 'replace';
   }
+  function blendStates(transition,target){
+    if(!transition)return [{fog:target,weight:1}];
+    const states=transition.from.map(s=>({fog:s.fog,weight:s.weight*(1-transition.progress)}));
+    states.push({fog:target,weight:transition.progress});
+    const merged=new Map();for(const s of states){const key=JSON.stringify(s.fog);const old=merged.get(key);if(old)old.weight+=s.weight;else merged.set(key,s);}
+    const kept=[...merged.values()].filter(s=>s.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,8);
+    const sum=kept.reduce((a,s)=>a+s.weight,0);return kept.map(s=>({...s,weight:s.weight/sum}));
+  }
   function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
   function paintMask(ctx,fog,map,progress=1,resetProgress=0){
     ctx.save();
@@ -403,7 +411,7 @@
       if(resetProgress>0){ctx.globalAlpha=resetProgress;ctx.globalCompositeOperation='source-over';ctx.fillRect(0,0,map.width,map.height);}
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress});
+  return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress,blendStates});
 });
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
@@ -777,14 +785,17 @@
         if(from.width!==target.width)from.width=target.width;
         if(from.height!==target.height)from.height=target.height;
         // Render the previous mask using the same camera and backing dimensions.
-        fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,from.width,from.height);
+        const m=mask.getContext('2d');m.save();try{
+          m.setTransform(1,0,0,1,0,0);m.globalCompositeOperation='destination-in';m.globalAlpha=transition.progress;m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);
+          m.globalCompositeOperation='lighter';
+          for(const state of transition.from){
+          fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,from.width,from.height);
         const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
         fc.setTransform(from.width/viewport.width,0,0,from.height/viewport.height,0,0);
         fc.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-        fc.save();try{fc.beginPath();fc.rect(0,0,doc.map.width,doc.map.height);fc.clip();if(transition.from.enabled)fog.paintMask(fc,transition.from,doc.map);}finally{fc.restore();}
-        const m=mask.getContext('2d');m.save();try{
-          m.setTransform(1,0,0,1,0,0);m.globalCompositeOperation='destination-in';m.globalAlpha=transition.progress;m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);
-          m.globalCompositeOperation='lighter';m.globalAlpha=1-transition.progress;m.drawImage(from,0,0);
+        fc.save();try{fc.beginPath();fc.rect(0,0,doc.map.width,doc.map.height);fc.clip();if(state.fog.enabled)fog.paintMask(fc,state.fog,doc.map);}finally{fc.restore();}
+          m.globalAlpha=(1-transition.progress)*state.weight;m.drawImage(from,0,0);
+          }
         }finally{m.restore();}
         maskCache.delete(mask);
       }

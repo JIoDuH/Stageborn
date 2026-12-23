@@ -49,6 +49,14 @@
     if(a.length===b.length+1&&JSON.stringify(b)===JSON.stringify(a.slice(0,-1)))return 'undo';
     return 'replace';
   }
+  function blendStates(transition,target){
+    if(!transition)return [{fog:target,weight:1}];
+    const states=transition.from.map(s=>({fog:s.fog,weight:s.weight*(1-transition.progress)}));
+    states.push({fog:target,weight:transition.progress});
+    const merged=new Map();for(const s of states){const key=JSON.stringify(s.fog);const old=merged.get(key);if(old)old.weight+=s.weight;else merged.set(key,s);}
+    const kept=[...merged.values()].filter(s=>s.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,8);
+    const sum=kept.reduce((a,s)=>a+s.weight,0);return kept.map(s=>({...s,weight:s.weight/sum}));
+  }
   function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
   function paintMask(ctx,fog,map,progress=1,resetProgress=0){
     ctx.save();
@@ -65,5 +73,5 @@
       if(resetProgress>0){ctx.globalAlpha=resetProgress;ctx.globalCompositeOperation='source-over';ctx.fillRect(0,0,map.width,map.height);}
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress});
+  return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress,blendStates});
 });
