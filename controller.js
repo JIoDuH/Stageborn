@@ -353,6 +353,12 @@
     if(![x1,x2,y1,y2].every(Number.isFinite)||x2<=x1||y2<=y1)return [];
     return [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
   }
+  function sampleTrail(trail,point,start){
+    const last=trail[trail.length-1]||start;
+    if(![point.x,point.y,last.x,last.y].every(Number.isFinite)||Math.hypot(point.x-last.x,point.y-last.y)<2)return trail;
+    if(trail.length>=2048)trail=trail.filter((_,i)=>i%2===0);
+    trail.push(point);return trail;
+  }
   function selection(shape,a,b,map,trail=[],square=false){
     if(!a||!b||![a.x,a.y,b.x,b.y,map.width,map.height].every(Number.isFinite))return [];
     if(square&&shape!=='lasso'){const size=Math.min(Math.abs(b.x-a.x),Math.abs(b.y-a.y));b={x:a.x+Math.sign(b.x-a.x)*size,y:a.y+Math.sign(b.y-a.y)*size};}
@@ -364,7 +370,7 @@
     }else if(shape==='lasso'){trail=[a,...trail,b];}else return [];
     if(trail.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return [];
     const stride=Math.max(1,Math.ceil(trail.length/1024));
-    const points=trail.filter((p,i)=>i%stride===0).map(p=>({x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))})).filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);
+    const points=trail.filter((p,i)=>i%stride===0||i===trail.length-1).map(p=>({x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))})).filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);
     if(points.length<3)return [];
     const first=points[0],second=points.find(p=>p.x!==first.x||p.y!==first.y);
     return second&&points.some(p=>Math.abs((second.x-first.x)*(p.y-first.y)-(second.y-first.y)*(p.x-first.x))>1e-8)?points:[];
@@ -395,7 +401,7 @@
       }
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask,transitionKind,transitionProgress});
+  return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress});
 });
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
@@ -3060,7 +3066,7 @@
     document.querySelector('#mapUndoShortcut')?.addEventListener('click',()=>document.querySelector('#battlemapFogUndo')?.click());
     battlemapPreview.addEventListener('wheel',e=>{e.preventDefault();navigatePreview(e,e.shiftKey?'rotate':'zoom');},{passive:false});
     battlemapPreview.addEventListener('pointerdown',e=>{if(e.button!==0||!battlemapEdit)return;const v=previewViewport(),p=previewPoint(e.clientX,e.clientY,v);if(p.x<0||p.y<0||p.x>v.width||p.y>v.height)return;battlemapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,shape:fogShape,trail:[],square:e.shiftKey,mode:e.ctrlKey?'pan':e.altKey?'pointer':fogMode?.value||'pan'};battlemapPreview.setPointerCapture(e.pointerId);});
-    battlemapPreview.addEventListener('pointermove',e=>{if(battlemapDrag?.id!==e.pointerId)return;if(battlemapDrag.mode==='pan')navigatePreview({dx:e.clientX-battlemapDrag.x,dy:e.clientY-battlemapDrag.y},'pan');if(['reveal','hide'].includes(battlemapDrag.mode)){const trail=battlemapDrag.trail;if(battlemapDrag.shape==='lasso'&&Math.hypot(e.clientX-battlemapDrag.x,e.clientY-battlemapDrag.y)>=2){if(trail.length>=2048)battlemapDrag.trail=trail.filter((_,i)=>i%2===0);battlemapDrag.trail.push({x:e.clientX,y:e.clientY});}redrawBattlemapPreview();}battlemapDrag.x=e.clientX;battlemapDrag.y=e.clientY;});
+    battlemapPreview.addEventListener('pointermove',e=>{if(battlemapDrag?.id!==e.pointerId)return;if(battlemapDrag.mode==='pan')navigatePreview({dx:e.clientX-battlemapDrag.x,dy:e.clientY-battlemapDrag.y},'pan');if(['reveal','hide'].includes(battlemapDrag.mode)){if(battlemapDrag.shape==='lasso')battlemapDrag.trail=globalThis.stagebornBattlemapFog.sampleTrail(battlemapDrag.trail,{x:e.clientX,y:e.clientY},{x:battlemapDrag.startX,y:battlemapDrag.startY});redrawBattlemapPreview();}battlemapDrag.x=e.clientX;battlemapDrag.y=e.clientY;});
     battlemapPreview.addEventListener('pointerup',e=>{
       const drag=battlemapDrag;if(!drag||drag.id!==e.pointerId||drag.mode==='pan'||!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport(),view=previewView(doc),rect=battlemapPreview.getBoundingClientRect(),geo=globalThis.stagebornBattlemapGeometry,fog=globalThis.stagebornBattlemapFog;
