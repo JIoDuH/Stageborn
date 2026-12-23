@@ -37,7 +37,7 @@
     if (!isObject(doc.map) ||
         !inRange(doc.map.width, 1, MAX_MAP_DIMENSION) ||
         !inRange(doc.map.height, 1, MAX_MAP_DIMENSION) ||
-        typeof doc.map.assetId !== 'string' || !doc.map.assetId.trim() || doc.map.assetId.length > 256) {
+        (doc.map.assetId !== null && (typeof doc.map.assetId !== 'string' || !doc.map.assetId.trim() || doc.map.assetId.length > 256))) {
       errors.push('map dimensions or assetId are invalid');
     }
     if (!isObject(doc.view) ||
@@ -76,7 +76,7 @@
       errors.push('fog is invalid');
     } else {
       for (const region of doc.fog.regions) {
-        if (!isObject(region) || !validId(region.id) || !Array.isArray(region.points) ||
+        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || !Array.isArray(region.points) ||
             region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
             region.points.some(point => !isObject(point) ||
               !isFiniteNumber(point.x) || !isFiniteNumber(point.y) ||
@@ -104,9 +104,9 @@
       map: {
         width: input.width === undefined ? 1000 : input.width,
         height: input.height === undefined ? 1000 : input.height,
-        assetId: input.assetId || 'unassigned'
+        assetId: input.assetId || null
       },
-      view: {centerX: 500, centerY: 500, zoom: 1, rotation: 0},
+      view: {centerX: (input.width === undefined ? 1000 : input.width) / 2, centerY: (input.height === undefined ? 1000 : input.height) / 2, zoom: 1, rotation: 0},
       grid: {
         type: 'none', visible: false, originX: 0, originY: 0,
         cellSize: 50, orientation: 'pointy', color: '#ffffff', opacity: 0.35
