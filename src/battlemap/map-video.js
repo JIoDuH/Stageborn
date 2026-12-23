@@ -19,9 +19,9 @@
     return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
   }
   async function preview(file,doc=globalThis.document,urls=globalThis.URL){
-    const video=doc.createElement('video'),url=urls.createObjectURL(file);
+    const video=doc.createElement('video'),asset=globalThis.stagebornBattlemapAssets.source(file,urls),url=asset.url;
     let timer,closed=false;
-    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();urls.revokeObjectURL(url);};
+    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();asset.close();};
     try{
       await new Promise((resolve,reject)=>{
         const done=error=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);error?reject(error):resolve();};

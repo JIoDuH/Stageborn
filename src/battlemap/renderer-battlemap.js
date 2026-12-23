@@ -29,11 +29,11 @@ function battlemapAllowed(doc){
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
 }
 async function openBattlemap(file,doc,layerFiles=[],kind='image'){
-  if(!(file instanceof Blob)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
+  if(!globalThis.stagebornBattlemapAssets.available(file)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
   const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
   const assets=new Map();
-  for(const item of layerFiles){if(!item||!(item.file instanceof Blob)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
+  for(const item of layerFiles){if(!item||!globalThis.stagebornBattlemapAssets.available(item.file)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
   const layerImages=new Map();
   cancelTransition();
   const token=visualGeneration;
@@ -41,7 +41,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
-    for(const [id,blob] of assets){const bitmap=await createImageBitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
+    for(const [id,blob] of assets){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
   }catch{for(const bitmap of layerImages.values())bitmap.close();
     if(token===visualGeneration)cancelTransition();
     return;

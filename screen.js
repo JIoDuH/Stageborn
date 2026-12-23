@@ -481,6 +481,30 @@ let currentAudioTrackId = null;
 (function(root,factory){
   const api=factory();
   if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapAssets=api;
+})(globalThis,function(){
+  'use strict';
+  function available(file){
+    return !!file&&!file.missing&&(file instanceof Blob||(
+      typeof file.url==='string'&&/^\/network\/local-media\?id=[A-Za-z0-9_-]+$/.test(file.url)));
+  }
+  function source(file,urls=URL){
+    if(!available(file))throw Error('unavailable local media');
+    const owned=file instanceof Blob,url=owned?urls.createObjectURL(file):file.url;
+    return {url,close:()=>{if(owned)urls.revokeObjectURL(url);}};
+  }
+  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch){
+    if(!available(file))throw Error('unavailable local media');
+    if(file instanceof Blob)return decode(file);
+    const response=await fetcher(file.url,{credentials:'same-origin'});
+    if(!response.ok)throw Error('media unavailable');
+    return decode(await response.blob());
+  }
+  return Object.freeze({available,source,bitmap});
+});
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
   else root.stagebornBattlemapVideo=api;
 })(globalThis,function(){
   'use strict';
@@ -499,9 +523,9 @@ let currentAudioTrackId = null;
     return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
   }
   async function preview(file,doc=globalThis.document,urls=globalThis.URL){
-    const video=doc.createElement('video'),url=urls.createObjectURL(file);
+    const video=doc.createElement('video'),asset=globalThis.stagebornBattlemapAssets.source(file,urls),url=asset.url;
     let timer,closed=false;
-    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();urls.revokeObjectURL(url);};
+    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();asset.close();};
     try{
       await new Promise((resolve,reject)=>{
         const done=error=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);error?reject(error):resolve();};
@@ -627,11 +651,11 @@ function battlemapAllowed(doc){
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
 }
 async function openBattlemap(file,doc,layerFiles=[],kind='image'){
-  if(!(file instanceof Blob)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
+  if(!globalThis.stagebornBattlemapAssets.available(file)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
   const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
   const assets=new Map();
-  for(const item of layerFiles){if(!item||!(item.file instanceof Blob)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
+  for(const item of layerFiles){if(!item||!globalThis.stagebornBattlemapAssets.available(item.file)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
   const layerImages=new Map();
   cancelTransition();
   const token=visualGeneration;
@@ -639,7 +663,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
-    for(const [id,blob] of assets){const bitmap=await createImageBitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
+    for(const [id,blob] of assets){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
   }catch{for(const bitmap of layerImages.values())bitmap.close();
     if(token===visualGeneration)cancelTransition();
     return;

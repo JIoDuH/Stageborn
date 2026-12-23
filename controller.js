@@ -433,6 +433,30 @@
 (function(root,factory){
   const api=factory();
   if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapAssets=api;
+})(globalThis,function(){
+  'use strict';
+  function available(file){
+    return !!file&&!file.missing&&(file instanceof Blob||(
+      typeof file.url==='string'&&/^\/network\/local-media\?id=[A-Za-z0-9_-]+$/.test(file.url)));
+  }
+  function source(file,urls=URL){
+    if(!available(file))throw Error('unavailable local media');
+    const owned=file instanceof Blob,url=owned?urls.createObjectURL(file):file.url;
+    return {url,close:()=>{if(owned)urls.revokeObjectURL(url);}};
+  }
+  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch){
+    if(!available(file))throw Error('unavailable local media');
+    if(file instanceof Blob)return decode(file);
+    const response=await fetcher(file.url,{credentials:'same-origin'});
+    if(!response.ok)throw Error('media unavailable');
+    return decode(await response.blob());
+  }
+  return Object.freeze({available,source,bitmap});
+});
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
   else root.stagebornBattlemapVideo=api;
 })(globalThis,function(){
   'use strict';
@@ -451,9 +475,9 @@
     return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
   }
   async function preview(file,doc=globalThis.document,urls=globalThis.URL){
-    const video=doc.createElement('video'),url=urls.createObjectURL(file);
+    const video=doc.createElement('video'),asset=globalThis.stagebornBattlemapAssets.source(file,urls),url=asset.url;
     let timer,closed=false;
-    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();urls.revokeObjectURL(url);};
+    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();asset.close();};
     try{
       await new Promise((resolve,reject)=>{
         const done=error=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);error?reject(error):resolve();};
@@ -2643,7 +2667,7 @@
   const layerInput=document.querySelector('#battlemapLayerInput');
   if(layerInput)layerInput.onchange=async()=>{
     const file=layerInput.files[0],edit=battlemapEdit;layerInput.value='';if(!file||!edit||!/^image\/(png|jpeg|webp)$/.test(file.type))return;
-    let bitmap;try{bitmap=await createImageBitmap(file);if(battlemapEdit!==edit)return;
+    let bitmap;try{bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);if(battlemapEdit!==edit)return;
       const id=crypto.randomUUID();edit.doc=globalThis.stagebornBattlemapLayers.add(readBattlemapFields(edit.doc),{id,assetId:id,name:(file.name||'Layer').slice(0,120),bounds:{x:0,y:0,width:bitmap.width,height:bitmap.height}});
       layerFiles.set(id,file);layerBitmaps.set(id,bitmap);bitmap=null;renderBattlemapLayers();redrawBattlemapPreview();
     }catch{battlemapError('Не удалось загрузить карту.');}finally{bitmap?.close();}
@@ -2729,7 +2753,7 @@
     const chosen=chosenFiles();
     const existing=screen.battlemap;
     const file=chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
-    if(!(file instanceof Blob)||file.missing||!(isImage(file)||isVideo(file))){say('Выбери одно доступное изображение или видео в медиатеке.');return;}
+    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!(isImage(file)||isVideo(file))){say('Выбери одно доступное изображение или видео в медиатеке.');return;}
     let doc=existing?.file===file?existing.doc:null;
     battlemapOpening=true;
     const kind=isVideo(file)?'video':'image';
@@ -2743,7 +2767,7 @@
       }
       if(battlemapLocalTarget(id)!==screen)return;
       releaseLayerBitmaps();
-      if(existing?.file===file){for(const item of existing.layerFiles||[]){layerBitmaps.set(item.id,await createImageBitmap(item.file));layerFiles.set(item.id,item.file);}}
+      if(existing?.file===file){for(const item of existing.layerFiles||[]){layerBitmaps.set(item.id,await globalThis.stagebornBattlemapAssets.bitmap(item.file));layerFiles.set(item.id,item.file);}}
       if(battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
       battlemapEdit={id,screen,file,doc,kind};
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
@@ -2799,7 +2823,7 @@
       battlemapTool=null;redrawBattlemapPreview();
       // Reopen on explicit apply until an acknowledgement protocol is implemented.
       const assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
-      if(assets.some(a=>!(a.file instanceof Blob)))throw Error('missing layer');
+      if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
       sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file,layerFiles:assets,kind:edit.kind});
       edit.screen.battlemap={file:edit.file,doc,layerFiles:assets,kind:edit.kind};edit.screen.visualFile=null;edit.doc=doc;
       renderScreens();battlemapError('Карта отправлена на экран.');

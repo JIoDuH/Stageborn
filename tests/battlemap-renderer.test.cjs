@@ -12,6 +12,7 @@ function harness(){
     Blob,window:{devicePixelRatio:2},stage:{clientWidth:800,clientHeight:600},
     visualGeneration:0,pendingMedia:null,
     stagebornBattlemapDocument:model,
+    stagebornBattlemapAssets:{available:require('../src/battlemap/map-assets.js').available,bitmap:(file)=>context.createImageBitmap(file)},
     stagebornBattlemapPainter:{paint(){calls.paint++;}},
     cancelTransition(){context.visualGeneration++;context.pendingMedia=null;},
     prepareMedia(){calls.prepare++;return {el:{},url:'blob:test',ready:Promise.resolve()};},
