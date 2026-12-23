@@ -79,7 +79,7 @@
       const mask=options.mask;
       if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
       // Cache only successfully composed masks; mutable documents are supported.
-      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1]);
+      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0]);
       if(maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
         maskCache.delete(mask);
         if(mask.width!==target.width)mask.width=target.width;
@@ -91,7 +91,7 @@
         m.setTransform(dx,0,0,dy,0,0);
         const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
         m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map,options.fogProgress??1);}finally{m.restore();}
+        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map,options.fogProgress??1,options.fogResetProgress??0);}finally{m.restore();}
         maskCache.set(mask,key);
       }
       ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);

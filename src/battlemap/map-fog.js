@@ -45,11 +45,12 @@
     if(!before.enabled||!after.enabled)return 'replace';
     const a=before.regions,b=after.regions;
     if(b.length===a.length+1&&JSON.stringify(a)===JSON.stringify(b.slice(0,-1)))return 'append';
+    if(b.length===0&&a.length>1)return 'reset';
     if(a.length===b.length+1&&JSON.stringify(b)===JSON.stringify(a.slice(0,-1)))return 'undo';
     return 'replace';
   }
   function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
-  function paintMask(ctx,fog,map,progress=1){
+  function paintMask(ctx,fog,map,progress=1,resetProgress=0){
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
@@ -61,6 +62,7 @@
         for(const point of region.points.slice(1))ctx.lineTo(point.x,point.y);
         ctx.closePath();ctx.fill();
       }
+      if(resetProgress>0){ctx.globalAlpha=resetProgress;ctx.globalCompositeOperation='source-over';ctx.fillRect(0,0,map.width,map.height);}
     }finally{ctx.restore();}
   }
   return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress});
