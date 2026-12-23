@@ -1,5 +1,7 @@
 {
   "controller.js": [
+    "src/battlemap/map-geometry.js",
+    "src/battlemap/map-document.js",
     "src/ui/controller-bootstrap.js",
     "src/media/media-kind.js",
     "src/audio/playlist-state.js",
@@ -18,6 +20,7 @@
     "src/storage/controller-sessions.js",
     "src/ui/controller-actions.js",
     "src/core/controller-messages.js",
+    "src/battlemap/controller-battlemap.js",
     "src/core/controller-startup.js"
   ],
   "controller.css": [

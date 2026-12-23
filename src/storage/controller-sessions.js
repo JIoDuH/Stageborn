@@ -84,10 +84,10 @@
       screen.webMode='world';
     }
     for(const {id,screen,saved,visual,tracks} of reusedNetwork){
-      Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
+      delete screen.battlemap;Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
     }
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
-      Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
+      delete screen.battlemap;Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
       sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});handleMessage({type:'READY',screenId:id});
     }
     for(const [id,screen] of old){

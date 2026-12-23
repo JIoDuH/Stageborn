@@ -107,3 +107,7 @@ Tests should be deterministic, fast and independent of a live Electron window un
 ## Phase 2 implementation checkpoint
 
 Static local maps use a canvas backed by the existing image decode and media lifecycle. The painter shares map geometry with hit testing, clips to map bounds, and skips dense grids (under four CSS pixels per cell size or over 20,000 candidate cells). Canvas backing storage is capped near 16 million pixels and DPR 2. Map updates retain asset identity and dimensions. Ordinary media replacement, clearing and closing release the map resize observer. Decorative frames and atmosphere are disabled on the canvas for this initial calibration-oriented mode. Unsupported layers, fog and remote map commands are rejected before decoding. Controller UI, animated maps, physical calibration controls and persistence remain pending. This checkpoint is not a release.
+
+## Controller checkpoint
+
+The first local static map controller uses a responsive dialog and existing library selection. It addresses one ready local display, supports map-space center, zoom, rotation, grid origin, size, color and opacity, and computes physical zoom from a measured CSS-pixels-per-mm value. Hex physical size is across flats. Map assignments are transient, restored on display readiness during the current controller session, cleared on ordinary media replacement or session restore; map persistence is deferred. Explicit apply currently reloads the map image to avoid relying on an unacknowledged update. Labels use the existing RU/EN dictionary. No new runtime dependencies.

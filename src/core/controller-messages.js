@@ -40,7 +40,9 @@
       // Restore only content explicitly assigned to this screen, never library selection.
       screen.restoring = false;
       const file = screen.visualFile;
-      if (file && !file.missing) {
+      if (screen.battlemap && !screen.remote) {
+        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc});
+      } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
         sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});

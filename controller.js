@@ -1,3 +1,311 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.stagebornBattlemapGeometry = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const SQRT3 = Math.sqrt(3);
+
+  function finite(value, name) {
+    if (!Number.isFinite(value)) throw new TypeError(name + ' must be a finite number');
+    return value;
+  }
+
+  function positive(value, name) {
+    finite(value, name);
+    if (value <= 0) throw new RangeError(name + ' must be greater than zero');
+    return value;
+  }
+
+  function normalizeTransform(transform) {
+    if (!transform || typeof transform !== 'object') throw new TypeError('transform is required');
+    return {
+      centerX: finite(transform.centerX, 'centerX'),
+      centerY: finite(transform.centerY, 'centerY'),
+      zoom: positive(transform.zoom, 'zoom'),
+      rotation: finite(transform.rotation === undefined ? 0 : transform.rotation, 'rotation')
+    };
+  }
+
+  function mapToScreen(point, transform, viewport) {
+    const t = normalizeTransform(transform);
+    const width = positive(viewport && viewport.width, 'viewport.width');
+    const height = positive(viewport && viewport.height, 'viewport.height');
+    const x = finite(point && point.x, 'point.x') - t.centerX;
+    const y = finite(point && point.y, 'point.y') - t.centerY;
+    const angle = t.rotation * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return {
+      x: width / 2 + (x * cos - y * sin) * t.zoom,
+      y: height / 2 + (x * sin + y * cos) * t.zoom
+    };
+  }
+
+  function screenToMap(point, transform, viewport) {
+    const t = normalizeTransform(transform);
+    const width = positive(viewport && viewport.width, 'viewport.width');
+    const height = positive(viewport && viewport.height, 'viewport.height');
+    const x = (finite(point && point.x, 'point.x') - width / 2) / t.zoom;
+    const y = (finite(point && point.y, 'point.y') - height / 2) / t.zoom;
+    const angle = -t.rotation * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return {
+      x: t.centerX + x * cos - y * sin,
+      y: t.centerY + x * sin + y * cos
+    };
+  }
+
+  function distanceBetween(a, b) {
+    const dx = finite(b && b.x, 'b.x') - finite(a && a.x, 'a.x');
+    const dy = finite(b && b.y, 'b.y') - finite(a && a.y, 'a.y');
+    return Math.hypot(dx, dy);
+  }
+
+  function squareCellAt(point, grid) {
+    const size = positive(grid && grid.cellSize, 'grid.cellSize');
+    const originX = finite(grid.originX === undefined ? 0 : grid.originX, 'grid.originX');
+    const originY = finite(grid.originY === undefined ? 0 : grid.originY, 'grid.originY');
+    const x = finite(point && point.x, 'point.x');
+    const y = finite(point && point.y, 'point.y');
+    return {
+      column: Math.floor((x - originX) / size),
+      row: Math.floor((y - originY) / size)
+    };
+  }
+
+  function roundAxial(q, r) {
+    const x = q;
+    const z = r;
+    const y = -x - z;
+    let rx = Math.round(x);
+    let ry = Math.round(y);
+    let rz = Math.round(z);
+    const dx = Math.abs(rx - x);
+    const dy = Math.abs(ry - y);
+    const dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dy > dz) ry = -rx - rz;
+    else rz = -rx - ry;
+    return {q: rx || 0, r: rz || 0};
+  }
+
+  function hexCellAt(point, grid) {
+    const size = positive(grid && grid.cellSize, 'grid.cellSize');
+    const originX = finite(grid.originX ?? 0, 'grid.originX');
+    const originY = finite(grid.originY ?? 0, 'grid.originY');
+    const x = (finite(point && point.x, 'point.x') - originX) / size;
+    const y = (finite(point && point.y, 'point.y') - originY) / size;
+    const orientation = grid.orientation ?? 'pointy';
+    let q;
+    let r;
+    if (orientation === 'pointy') {
+      q = (SQRT3 / 3 * x - y / 3);
+      r = 2 / 3 * y;
+    } else if (orientation === 'flat') {
+      q = 2 / 3 * x;
+      r = (-x / 3 + SQRT3 / 3 * y);
+    } else {
+      throw new RangeError('grid.orientation must be pointy or flat');
+    }
+    return roundAxial(q, r);
+  }
+
+  // Hex cellSize is the circumradius; square cellSize is the side length.
+  function cellCenter(cell, grid) {
+    const size = positive(grid.cellSize, 'grid.cellSize');
+    const ox = finite(grid.originX ?? 0, 'grid.originX');
+    const oy = finite(grid.originY ?? 0, 'grid.originY');
+    if (grid.type === 'square') {
+      return {x: ox + (finite(cell.column, 'column') + 0.5) * size,
+        y: oy + (finite(cell.row, 'row') + 0.5) * size};
+    }
+    if (grid.type !== 'hex') throw new RangeError('unsupported grid type');
+    const q = finite(cell.q, 'q'), r = finite(cell.r, 'r');
+    const orientation = grid.orientation ?? 'pointy';
+    if (orientation === 'pointy') return {x: ox + size * SQRT3 * (q + r / 2), y: oy + size * 1.5 * r};
+    if (orientation === 'flat') return {x: ox + size * 1.5 * q, y: oy + size * SQRT3 * (r + q / 2)};
+    throw new RangeError('grid.orientation must be pointy or flat');
+  }
+
+  function cellVertices(cell, grid) {
+    const center = cellCenter(cell, grid);
+    const size = grid.cellSize;
+    if (grid.type === 'square') {
+      const h = size / 2;
+      return [[-h,-h],[h,-h],[h,h],[-h,h]].map(([x,y]) => ({x:center.x+x,y:center.y+y}));
+    }
+    const offset = (grid.orientation ?? 'pointy') === 'pointy' ? -30 : 0;
+    return Array.from({length:6}, (_, i) => {
+      const angle = (offset + i * 60) * Math.PI / 180;
+      return {x:center.x + size*Math.cos(angle), y:center.y + size*Math.sin(angle)};
+    });
+  }
+
+  function calibratedDistance(a, b, calibration) {
+    const mapDistance = positive(calibration.mapDistance, 'mapDistance');
+    const realDistance = positive(calibration.realDistance, 'realDistance');
+    if (!['mm','cm','m','in','ft'].includes(calibration.unit)) throw new RangeError('invalid calibration unit');
+    return {value: distanceBetween(a,b) / mapDistance * realDistance, unit:calibration.unit};
+  }
+
+  // Physical output calibration is independent of fictional map distance.
+  function physicalZoom(mapLength, targetMillimeters, cssPixelsPerMillimeter) {
+    return positive(targetMillimeters,'targetMillimeters') *
+      positive(cssPixelsPerMillimeter,'cssPixelsPerMillimeter') / positive(mapLength,'mapLength');
+  }
+
+  return Object.freeze({
+    cellCenter, cellVertices, calibratedDistance, physicalZoom,
+    mapToScreen,
+    screenToMap,
+    distanceBetween,
+    squareCellAt,
+    hexCellAt
+  });
+});
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.stagebornBattlemapDocument = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const VERSION = 1;
+  const MAX_MAP_DIMENSION = 100000;
+  const MAX_LAYERS = 128;
+  const MAX_FOG_REGIONS = 4096;
+  const MAX_POLYGON_POINTS = 2048;
+  const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function isFiniteNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  function inRange(value, min, max) {
+    return isFiniteNumber(value) && value >= min && value <= max;
+  }
+
+  function validId(value) {
+    return typeof value === 'string' && ID_PATTERN.test(value);
+  }
+
+  function validateMapDocument(doc) {
+    const errors = [];
+    if (!isObject(doc)) return {valid: false, errors: ['document must be an object']};
+    if (doc.schemaVersion !== VERSION) errors.push('unsupported schemaVersion');
+    if (!validId(doc.id)) errors.push('id is invalid');
+    if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) errors.push('name is invalid');
+    if (!isObject(doc.map) ||
+        !inRange(doc.map.width, 1, MAX_MAP_DIMENSION) ||
+        !inRange(doc.map.height, 1, MAX_MAP_DIMENSION) ||
+        (doc.map.assetId !== null && (typeof doc.map.assetId !== 'string' || !doc.map.assetId.trim() || doc.map.assetId.length > 256))) {
+      errors.push('map dimensions or assetId are invalid');
+    }
+    if (!isObject(doc.view) ||
+        !isFiniteNumber(doc.view.centerX) || !isFiniteNumber(doc.view.centerY) ||
+        !inRange(doc.view.zoom, 0.01, 32) || !isFiniteNumber(doc.view.rotation)) {
+      errors.push('view is invalid');
+    }
+    if (!isObject(doc.grid) ||
+        !['none', 'square', 'hex'].includes(doc.grid.type) ||
+        typeof doc.grid.visible !== 'boolean' ||
+        !isFiniteNumber(doc.grid.originX) || !isFiniteNumber(doc.grid.originY) ||
+        (doc.grid.type !== 'none' && !inRange(doc.grid.cellSize, 0.01, MAX_MAP_DIMENSION)) ||
+        !inRange(doc.grid.opacity, 0, 1) ||
+        typeof doc.grid.color !== 'string' || doc.grid.color.length > 32 ||
+        (doc.grid.type === 'hex' && !['pointy', 'flat'].includes(doc.grid.orientation))) {
+      errors.push('grid is invalid');
+    }
+    if (!Array.isArray(doc.layers) || doc.layers.length > MAX_LAYERS) {
+      errors.push('layers are invalid');
+    } else {
+      const ids = new Set();
+      for (const layer of doc.layers) {
+        if (!isObject(layer) || !validId(layer.id) || ids.has(layer.id) ||
+            typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 120 ||
+            typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean' ||
+            !inRange(layer.opacity, 0, 1) || !Number.isInteger(layer.order) ||
+            (layer.assetId !== null && (typeof layer.assetId !== 'string' || !layer.assetId.trim() || layer.assetId.length > 256))) {
+          errors.push('layer entry is invalid');
+          break;
+        }
+        ids.add(layer.id);
+      }
+    }
+    if (!isObject(doc.fog) || typeof doc.fog.enabled !== 'boolean' ||
+        !Array.isArray(doc.fog.regions) || doc.fog.regions.length > MAX_FOG_REGIONS) {
+      errors.push('fog is invalid');
+    } else {
+      const regionIds = new Set();
+      for (const region of doc.fog.regions) {
+        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || !Array.isArray(region.points) ||
+            region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
+            region.points.some(point => !isObject(point) ||
+              !isFiniteNumber(point.x) || !isFiniteNumber(point.y) ||
+              Math.abs(point.x) > MAX_MAP_DIMENSION || Math.abs(point.y) > MAX_MAP_DIMENSION)) {
+          errors.push('fog region is invalid');
+          break;
+        }
+        regionIds.add(region.id);
+      }
+    }
+    if (!isObject(doc.calibration) ||
+        !inRange(doc.calibration.mapDistance, 0.000001, MAX_MAP_DIMENSION) ||
+        !inRange(doc.calibration.realDistance, 0.000001, MAX_MAP_DIMENSION) ||
+        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit)) {
+      errors.push('calibration is invalid');
+    }
+    return {valid: errors.length === 0, errors};
+  }
+
+  function createMapDocument(options) {
+    const input = options || {};
+    const doc = {
+      schemaVersion: VERSION,
+      id: input.id || 'map-1',
+      name: input.name || 'New map',
+      map: {
+        width: input.width === undefined ? 1000 : input.width,
+        height: input.height === undefined ? 1000 : input.height,
+        assetId: input.assetId || null
+      },
+      view: {centerX: (input.width === undefined ? 1000 : input.width) / 2, centerY: (input.height === undefined ? 1000 : input.height) / 2, zoom: 1, rotation: 0},
+      grid: {
+        type: 'none', visible: false, originX: 0, originY: 0,
+        cellSize: 50, orientation: 'pointy', color: '#ffffff', opacity: 0.35
+      },
+      layers: [],
+      fog: {enabled: false, regions: []},
+      calibration: {mapDistance: 100, realDistance: 5, unit: 'ft'}
+    };
+    const validation = validateMapDocument(doc);
+    if (!validation.valid) throw new TypeError(validation.errors.join('; '));
+    return doc;
+  }
+
+  function normalizeMapDocument(input) {
+    if (!isObject(input)) throw new TypeError('document must be an object');
+    const doc = JSON.parse(JSON.stringify(input));
+    const validation = validateMapDocument(doc);
+    if (!validation.valid) throw new TypeError(validation.errors.join('; '));
+    doc.layers.sort((a, b) => a.order - b.order);
+    return doc;
+  }
+
+  return Object.freeze({
+    VERSION,
+    createMapDocument,
+    validateMapDocument,
+    normalizeMapDocument
+  });
+});
 (() => {
   const versionLabel=document.querySelector('#buildVersion');
   if(versionLabel&&window.stagebornApp){
@@ -185,6 +493,12 @@
   }
 
   function sendToScreen(screenId, message) {
+    const target=screens.get(screenId);
+    if (message.type==='OPEN_BATTLEMAP'||message.type==='UPDATE_BATTLEMAP') {
+      if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
+    } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
+      delete target.battlemap;
+    }
     if (screenId === 'controller') {
       localAudio(message);
       return;
@@ -486,7 +800,7 @@
     
   }
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
-  function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.visualFile?.name||t('Нет визуального материала');}
+  function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.battlemap?.doc.name||screen?.visualFile?.name||t('Нет визуального материала');}
   function renderScreens() {
     for(const id of selectedScreenIds)if(!screens.has(id)||screens.get(id).window?.closed)selectedScreenIds.delete(id);
     if(!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
@@ -1820,10 +2134,10 @@
       screen.webMode='world';
     }
     for(const {id,screen,saved,visual,tracks} of reusedNetwork){
-      Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
+      delete screen.battlemap;Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
     }
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
-      Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
+      delete screen.battlemap;Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
       sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});handleMessage({type:'READY',screenId:id});
     }
     for(const [id,screen] of old){
@@ -1937,7 +2251,9 @@
       // Restore only content explicitly assigned to this screen, never library selection.
       screen.restoring = false;
       const file = screen.visualFile;
-      if (file && !file.missing) {
+      if (screen.battlemap && !screen.remote) {
+        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc});
+      } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
         sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});
@@ -2031,6 +2347,82 @@
   channel.addEventListener('message',event=>handleMessage(event.data));
   const localAudio=window.createLocalAudio(handleMessage);
 
+  // Transient editor; existing session formats are unchanged.
+  const battlemapDialog=document.querySelector('#battlemapDialog');
+  const battlemapForm=document.querySelector('#battlemapForm');
+  let battlemapEdit=null,battlemapOpening=false;
+  const battlemapField=name=>battlemapForm.elements.namedItem(name);
+  function battlemapLocalTarget(id){
+    const screen=screens.get(id);
+    return id!=='controller'&&screen?.ready&&!screen.remote&&!screen.window?.closed?screen:null;
+  }
+  function readBattlemapFields(doc){
+    const n=name=>battlemapField(name).valueAsNumber;
+    const grid=battlemapField('grid').value;
+    const next={...doc,view:{centerX:n('centerX'),centerY:n('centerY'),zoom:n('zoom')/100,rotation:n('rotation')},
+      grid:{...doc.grid,type:grid==='none'?'none':grid==='square'?'square':'hex',visible:grid!=='none',
+        orientation:grid==='flat'?'flat':'pointy',cellSize:n('cellSize'),originX:n('originX'),originY:n('originY'),
+        color:battlemapField('color').value,opacity:n('opacity')/100}};
+    return globalThis.stagebornBattlemapDocument.normalizeMapDocument(next);
+  }
+  function fillBattlemapFields(doc){
+    const values={grid:doc.grid.type==='hex'?doc.grid.orientation:doc.grid.type,cellSize:doc.grid.cellSize,
+      originX:doc.grid.originX,originY:doc.grid.originY,color:doc.grid.color,opacity:doc.grid.opacity*100,
+      zoom:doc.view.zoom*100,rotation:doc.view.rotation,centerX:doc.view.centerX,centerY:doc.view.centerY};
+    for(const [name,value] of Object.entries(values))battlemapField(name).value=value;
+  }
+  function battlemapError(message){document.querySelector('#battlemapError').textContent=t(message);}
+  async function editBattlemap(){
+    if(battlemapOpening||battlemapDialog.open)return;
+    const ids=visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
+    if(!screen){say('Выбери один локальный подключённый экран.');return;}
+    const chosen=chosenFiles();
+    const existing=screen.battlemap;
+    const file=chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
+    if(!(file instanceof Blob)||file.missing||!isImage(file)){say('Выбери одно доступное изображение в медиатеке.');return;}
+    let doc=existing?.file===file?existing.doc:null;
+    battlemapOpening=true;
+    try{
+      if(!doc){
+        const bitmap=await createImageBitmap(file);
+        try{
+          doc=globalThis.stagebornBattlemapDocument.createMapDocument({id:crypto.randomUUID(),name:(file.name||'Map').slice(0,120),width:bitmap.width,height:bitmap.height});
+          doc.grid.type='square';doc.grid.visible=true;
+        }finally{bitmap.close();}
+      }
+      if(battlemapLocalTarget(id)!==screen)return;
+      battlemapEdit={id,screen,file,doc};
+      fillBattlemapFields(doc);battlemapField('pixelsPerMm').value='';
+      document.querySelector('#battlemapTarget').textContent=getScreenName(id)+' — '+file.name;
+      battlemapError('');battlemapDialog.showModal();
+    }catch{say('Не удалось загрузить карту.');}
+    finally{battlemapOpening=false;}
+  }
+  document.querySelector('#battlemapOpen').addEventListener('click',editBattlemap);
+  document.querySelector('#battlemapCancel').onclick=()=>battlemapDialog.close();
+  battlemapDialog.addEventListener('close',()=>{battlemapEdit=null;});
+  document.querySelector('#battlemapCalibrate').onclick=()=>{
+    try{
+      const grid=battlemapField('grid').value;
+      if(grid==='none')throw Error('grid');
+      const size=battlemapField('cellSize').valueAsNumber*(grid==='square'?1:Math.sqrt(3));
+      const zoom=globalThis.stagebornBattlemapGeometry.physicalZoom(size,battlemapField('millimeters').valueAsNumber,battlemapField('pixelsPerMm').valueAsNumber);
+      if(zoom<.01||zoom>32)throw Error('zoom');
+      battlemapField('zoom').value=zoom*100;battlemapError('');
+    }catch{battlemapError('Недопустимые настройки карты.');}
+  };
+  battlemapForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    const edit=battlemapEdit;
+    if(!edit||battlemapLocalTarget(edit.id)!==edit.screen){battlemapError('Выбери один локальный подключённый экран.');return;}
+    try{
+      const doc=readBattlemapFields(edit.doc);
+      // Reopen on explicit apply until an acknowledgement protocol is implemented.
+      sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file});
+      edit.screen.battlemap={file:edit.file,doc};edit.screen.visualFile=null;edit.doc=doc;
+      renderScreens();battlemapError('Карта отправлена на экран.');
+    }catch{battlemapError('Недопустимые настройки карты.');}
+  });
   /* Синхронизация списка после закрытия окон */
 
   window.addEventListener('focus', pruneClosedScreens);

@@ -21,6 +21,12 @@
   }
 
   function sendToScreen(screenId, message) {
+    const target=screens.get(screenId);
+    if (message.type==='OPEN_BATTLEMAP'||message.type==='UPDATE_BATTLEMAP') {
+      if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
+    } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
+      delete target.battlemap;
+    }
     if (screenId === 'controller') {
       localAudio(message);
       return;
