@@ -37,3 +37,13 @@ test('decode error survives cleanup failure and releases asset',async()=>{
     assert.equal(f.listeners.size,0);
   }finally{f.restore();}
 });
+
+test('synchronous video setup failure clears listeners and releases asset',async()=>{
+  const f=fixture();
+  f.video.load=function(){if(this.src)throw Error('setup failed');};
+  try{
+    await assert.rejects(preview({},f.doc),/setup failed/);
+    assert.equal(f.listeners.size,0);
+    assert.equal(f.released(),1);
+  }finally{f.restore();}
+});

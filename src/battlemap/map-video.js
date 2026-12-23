@@ -20,12 +20,14 @@
   }
   async function preview(file,doc=globalThis.document,urls=globalThis.URL){
     const video=doc.createElement('video'),asset=globalThis.stagebornBattlemapAssets.source(file,urls),url=asset.url;
-    let timer,closed=false;
-    const close=()=>{if(closed)return;closed=true;try{video.pause();}finally{try{video.removeAttribute('src');video.load();}finally{asset.close();}}};
+    let timer,closed=false,disposeListeners=()=>{};
+    const close=()=>{if(closed)return;closed=true;disposeListeners();try{video.pause();}finally{try{video.removeAttribute('src');video.load();}finally{asset.close();}}};
     try{
       await new Promise((resolve,reject)=>{
-        const done=error=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);error?reject(error):resolve();};
+        let settled=false;
+        const done=error=>{if(settled)return;settled=true;disposeListeners();error?reject(error):resolve();};
         const loaded=()=>done(),failed=()=>done(Error('video decode failed'));
+        disposeListeners=()=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);};
         video.addEventListener('loadeddata',loaded);video.addEventListener('error',failed);
         timer=setTimeout(failed,30000);video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';video.src=url;video.load();
         if(video.readyState>=2)loaded();
