@@ -107,15 +107,19 @@ function updateBattlemap(doc){
   const fog=globalThis.stagebornBattlemapFog;
   const kind=fog?fog.transitionKind(previous.fog,p.doc.fog):'replace';
   if(kind!=='unchanged'){
+    const reversing=p.fogFrame!=null&&((kind==='undo'&&p.fogTransitionKind==='append')||(kind==='append'&&p.fogTransitionKind==='undo'&&JSON.stringify(p.fogFrom)===JSON.stringify(p.doc.fog)));
+    const initial=reversing?p.fogProgress:null;
     if(p.fogFrame!=null){cancelAnimationFrame(p.fogFrame);p.fogFrame=null;}
     p.fogProgress=1;p.fogResetProgress=0;p.fogFrom=null;
     if((kind==='append'||kind==='undo'||kind==='reset')&&typeof requestAnimationFrame==='function'){
       const start=performance.now(),undo=kind==='undo',reset=kind==='reset';
-      p.fogFrom=undo||reset?previous.fog:null;p.fogProgress=undo||reset?1:0;
+      p.fogFrom=undo||reset?previous.fog:null;p.fogProgress=initial??(undo||reset?1:0);
+      p.fogTransitionKind=kind;
+      const from=p.fogProgress,to=undo?0:1;
       const tick=now=>{
         p.fogFrame=null;if(battlemapPresentation!==p)return;
         const progress=fog.transitionProgress(now-start);
-        p.fogProgress=reset?1:undo?1-progress:progress;p.fogResetProgress=reset?progress:0;
+        p.fogProgress=reset?1:from+(to-from)*progress;p.fogResetProgress=reset?progress:0;
         if(progress===1){p.fogFrom=null;p.fogProgress=1;p.fogResetProgress=0;}
         try{p.redraw();}catch(error){p.fogFrom=null;p.fogProgress=1;p.fogResetProgress=0;console.error('Fog transition failed',error);report('Ошибка отрисовки карты.');return;}
         if(progress<1)p.fogFrame=requestAnimationFrame(tick);
