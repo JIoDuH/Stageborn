@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const english = {
+    'Расширенные настройки':'Advanced settings',
   "Прямоугольник": "Rectangle",
   "Эллипс": "Ellipse",
   "Лассо": "Lasso",

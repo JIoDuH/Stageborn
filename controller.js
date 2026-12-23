@@ -2975,11 +2975,12 @@
       battlemapPreviewFrame=0;if(!battlemapBitmap||!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport();if(!v.width||!v.height)return;
         const d=Math.min(window.devicePixelRatio||1,2);const w=Math.round(battlemapPreview.clientWidth*d),h=Math.round(battlemapPreview.clientHeight*d);if(battlemapPreview.width!==w)battlemapPreview.width=w;if(battlemapPreview.height!==h)battlemapPreview.height=h;
-        const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,battlemapPreview.clientWidth,battlemapPreview.clientHeight);ctx.save();ctx.translate(v.x,v.y);ctx.beginPath();ctx.rect(0,0,v.width,v.height);ctx.clip();
+        const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#302219';ctx.fillRect(0,0,battlemapPreview.clientWidth,battlemapPreview.clientHeight);ctx.strokeStyle='#806035';ctx.lineWidth=1;ctx.beginPath();for(let x=-battlemapPreview.clientHeight;x<battlemapPreview.clientWidth;x+=12){ctx.moveTo(x,0);ctx.lineTo(x+battlemapPreview.clientHeight,battlemapPreview.clientHeight);}ctx.stroke();ctx.save();ctx.translate(v.x,v.y);ctx.beginPath();ctx.rect(0,0,v.width,v.height);ctx.clip();
         if(!fogPreviewMask)fogPreviewMask=document.createElement('canvas');
         try{globalThis.stagebornBattlemapPainter.paint(ctx,battlemapBitmap,{...doc,view:previewView(doc)},v,{mask:fogPreviewMask,gmPreview:true,layerImages:layerBitmaps,tool:battlemapTool,language:window.stagebornUI.language});
           const drag=battlemapDrag;if(drag&&['reveal','hide'].includes(drag.mode)){const geo=globalThis.stagebornBattlemapGeometry,view=previewView(doc),point=p=>geo.screenToMap(previewPoint(p.x,p.y,v),view,v);const points=globalThis.stagebornBattlemapFog.selection(drag.shape,point({x:drag.startX,y:drag.startY}),point(drag),doc.map,drag.trail.map(point),drag.square);if(points.length){ctx.beginPath();points.forEach((p,i)=>{const q=geo.mapToScreen(p,view,v);if(i)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);});ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.setLineDash([5,3]);ctx.stroke();}}
         }finally{ctx.restore();}
+        ctx.strokeStyle='#e0c17e';ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,Math.max(0,v.width-2),Math.max(0,v.height-2));
         drawBattlemapMinimap(doc,v);
       }catch{}
     });
