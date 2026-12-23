@@ -431,6 +431,42 @@
   return Object.freeze({normalize,paint});
 });
 (function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapVideo=api;
+})(globalThis,function(){
+  'use strict';
+  // At most one scheduled callback; stop is idempotent.
+  function watch(video,draw,scheduler=globalThis){
+    let active=true,handle=null,lastTime=-1;
+    const native=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function';
+    const schedule=()=>{if(active)handle=native?video.requestVideoFrameCallback(tick):scheduler.requestAnimationFrame(tick);};
+    function tick(){
+      handle=null;if(!active)return;
+      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){lastTime=video.currentTime;draw();}}
+      finally{schedule();}
+    }
+    schedule();
+    return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
+  }
+  async function preview(file,doc=globalThis.document,urls=globalThis.URL){
+    const video=doc.createElement('video'),url=urls.createObjectURL(file);
+    let timer,closed=false;
+    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();urls.revokeObjectURL(url);};
+    try{
+      await new Promise((resolve,reject)=>{
+        const done=error=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);error?reject(error):resolve();};
+        const loaded=()=>done(),failed=()=>done(Error('video decode failed'));
+        video.addEventListener('loadeddata',loaded);video.addEventListener('error',failed);
+        timer=setTimeout(failed,30000);video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';video.src=url;video.load();
+        if(video.readyState>=2)loaded();
+      });
+      return {image:video,width:video.videoWidth,height:video.videoHeight,close};
+    }catch(error){close();throw error;}
+  }
+  return Object.freeze({watch,preview});
+});
+(function(root,factory){
   if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
   else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
 })(globalThis,function(geometry,fog,layers,tools){
@@ -2457,7 +2493,7 @@
       screen.restoring = false;
       const file = screen.visualFile;
       if (screen.battlemap && !screen.remote) {
-        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[]});
+        sendToScreen(data.screenId,{type:'OPEN_BATTLEMAP',file:screen.battlemap.file,document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'});
       } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {

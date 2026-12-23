@@ -479,6 +479,42 @@ let currentAudioTrackId = null;
   return Object.freeze({normalize,paint});
 });
 (function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapVideo=api;
+})(globalThis,function(){
+  'use strict';
+  // At most one scheduled callback; stop is idempotent.
+  function watch(video,draw,scheduler=globalThis){
+    let active=true,handle=null,lastTime=-1;
+    const native=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function';
+    const schedule=()=>{if(active)handle=native?video.requestVideoFrameCallback(tick):scheduler.requestAnimationFrame(tick);};
+    function tick(){
+      handle=null;if(!active)return;
+      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){lastTime=video.currentTime;draw();}}
+      finally{schedule();}
+    }
+    schedule();
+    return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
+  }
+  async function preview(file,doc=globalThis.document,urls=globalThis.URL){
+    const video=doc.createElement('video'),url=urls.createObjectURL(file);
+    let timer,closed=false;
+    const close=()=>{if(closed)return;closed=true;video.pause();video.removeAttribute('src');video.load();urls.revokeObjectURL(url);};
+    try{
+      await new Promise((resolve,reject)=>{
+        const done=error=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);error?reject(error):resolve();};
+        const loaded=()=>done(),failed=()=>done(Error('video decode failed'));
+        video.addEventListener('loadeddata',loaded);video.addEventListener('error',failed);
+        timer=setTimeout(failed,30000);video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';video.src=url;video.load();
+        if(video.readyState>=2)loaded();
+      });
+      return {image:video,width:video.videoWidth,height:video.videoHeight,close};
+    }catch(error){close();throw error;}
+  }
+  return Object.freeze({watch,preview});
+});
+(function(root,factory){
   if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
   else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
 })(globalThis,function(geometry,fog,layers,tools){
@@ -559,7 +595,7 @@ let currentAudioTrackId = null;
   }
   return Object.freeze({visibleCells,paint});
 });
-// Local-only static map presentation. Existing media and audio remain independent.
+// Local-only static and animated map presentation. Existing media and audio remain independent.
 let battlemapPresentation=null;
 let battlemapFrozen=false,battlemapFrozenFrame=null;
 function freezeBattlemap(show){
@@ -581,6 +617,7 @@ function setBattlemapTool(id,tool){
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   battlemapPresentation.observer.disconnect();
+  battlemapPresentation.stopVideo?.();
   for(const bitmap of battlemapPresentation.layerImages?.values()||[])bitmap.close();
   battlemapPresentation=null;
 }
@@ -588,8 +625,8 @@ function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
 }
-async function openBattlemap(file,doc,layerFiles=[]){
-  if(!(file instanceof Blob)||!battlemapAllowed(doc))return;
+async function openBattlemap(file,doc,layerFiles=[],kind='image'){
+  if(!(file instanceof Blob)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
   const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
   const assets=new Map();
@@ -597,7 +634,8 @@ async function openBattlemap(file,doc,layerFiles=[]){
   const layerImages=new Map();
   cancelTransition();
   const token=visualGeneration;
-  const pending=prepareMedia(file,'image','');
+  const pending=prepareMedia(file,kind,'');
+  if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
     for(const [id,blob] of assets){const bitmap=await createImageBitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
@@ -613,12 +651,15 @@ async function openBattlemap(file,doc,layerFiles=[]){
   const image=pending.el;
   const mask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
+  if(kind==='video')presentation.stopVideo=()=>{stopFrames?.();image.pause();image.removeAttribute('src');image.load();};
+  let stopFrames=null;
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
     if(!width||!height)return;
     const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16777216/(width*height)));
-    canvas.width=Math.max(1,Math.round(width*dpr));
-    canvas.height=Math.max(1,Math.round(height*dpr));
+    const w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,language:window.stagebornUI?.language||'en'});
   };
@@ -629,6 +670,10 @@ async function openBattlemap(file,doc,layerFiles=[]){
   battlemapPresentation=presentation;
   presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation)presentation.redraw();});
   presentation.observer.observe(stage);
+  if(kind==='video'){
+    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation)presentation.redraw();});
+    image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+  }
 }
 function updateBattlemap(doc){
   const p=battlemapPresentation;
@@ -1522,7 +1567,7 @@ channel.onmessage = event => {
       showBattlemapRuler(data.show===true);
       break;
     case 'OPEN_BATTLEMAP':
-      openBattlemap(data.file,data.document,data.layerFiles);
+      openBattlemap(data.file,data.document,data.layerFiles,data.kind);
       break;
     case 'UPDATE_BATTLEMAP':
       updateBattlemap(data.document);

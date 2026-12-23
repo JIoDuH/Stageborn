@@ -35,7 +35,7 @@ channel.onmessage = event => {
       showBattlemapRuler(data.show===true);
       break;
     case 'OPEN_BATTLEMAP':
-      openBattlemap(data.file,data.document,data.layerFiles);
+      openBattlemap(data.file,data.document,data.layerFiles,data.kind);
       break;
     case 'UPDATE_BATTLEMAP':
       updateBattlemap(data.document);

@@ -1,4 +1,4 @@
-// Local-only static map presentation. Existing media and audio remain independent.
+// Local-only static and animated map presentation. Existing media and audio remain independent.
 let battlemapPresentation=null;
 let battlemapFrozen=false,battlemapFrozenFrame=null;
 function freezeBattlemap(show){
@@ -20,6 +20,7 @@ function setBattlemapTool(id,tool){
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   battlemapPresentation.observer.disconnect();
+  battlemapPresentation.stopVideo?.();
   for(const bitmap of battlemapPresentation.layerImages?.values()||[])bitmap.close();
   battlemapPresentation=null;
 }
@@ -27,8 +28,8 @@ function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
 }
-async function openBattlemap(file,doc,layerFiles=[]){
-  if(!(file instanceof Blob)||!battlemapAllowed(doc))return;
+async function openBattlemap(file,doc,layerFiles=[],kind='image'){
+  if(!(file instanceof Blob)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
   const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
   const assets=new Map();
@@ -36,7 +37,8 @@ async function openBattlemap(file,doc,layerFiles=[]){
   const layerImages=new Map();
   cancelTransition();
   const token=visualGeneration;
-  const pending=prepareMedia(file,'image','');
+  const pending=prepareMedia(file,kind,'');
+  if(kind==='video')pending.el.muted=true;
   pendingMedia=pending;
   try{await pending.ready;
     for(const [id,blob] of assets){const bitmap=await createImageBitmap(blob);if(token!==visualGeneration){bitmap.close();break;}layerImages.set(id,bitmap);}
@@ -52,12 +54,15 @@ async function openBattlemap(file,doc,layerFiles=[]){
   const image=pending.el;
   const mask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
+  if(kind==='video')presentation.stopVideo=()=>{stopFrames?.();image.pause();image.removeAttribute('src');image.load();};
+  let stopFrames=null;
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
     if(!width||!height)return;
     const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16777216/(width*height)));
-    canvas.width=Math.max(1,Math.round(width*dpr));
-    canvas.height=Math.max(1,Math.round(height*dpr));
+    const w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,language:window.stagebornUI?.language||'en'});
   };
@@ -68,6 +73,10 @@ async function openBattlemap(file,doc,layerFiles=[]){
   battlemapPresentation=presentation;
   presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation)presentation.redraw();});
   presentation.observer.observe(stage);
+  if(kind==='video'){
+    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,()=>{if(battlemapPresentation===presentation)presentation.redraw();});
+    image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+  }
 }
 function updateBattlemap(doc){
   const p=battlemapPresentation;
