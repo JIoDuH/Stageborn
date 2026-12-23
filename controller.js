@@ -2479,8 +2479,13 @@
   try {
     sessionSnapshot=localStorage.getItem(sessionKey);
     const parsed=JSON.parse(sessionSnapshot??'[]');
-    if(!Array.isArray(parsed)||!parsed.every(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))&&(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks))))||new Set(parsed.map(item=>item.id)).size!==parsed.length)throw Error('invalid session storage');
-    sessions=parsed;
+    if(!Array.isArray(parsed))throw Error('invalid session storage');
+    const ids=new Set();
+    sessions=parsed.filter(item=>{
+      if(!item||typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.screens)||!item.screens.every(screen=>screen&&Array.isArray(screen.tracks))||!(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks)))||ids.has(item.id))return false;
+      ids.add(item.id);return true;
+    });
+    if(sessions.length!==parsed.length)sessionReadError=Error('invalid session entries; original storage preserved');
   }catch(error){sessionReadError=error;}
   function renderSessions(id = sessionSelect.value) {
     sessionSelect.replaceChildren(new Option(t('Выбери сессию'), ''));
@@ -2542,7 +2547,7 @@
     if(screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
     const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
-    const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f&&!f.missing;});
+    const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f;});
     for(const saved of item.screens) {
       // A saved battlemap must not fall back to an unmasked original.
       const visual=saved.battlemap?null:lookup.get(saved.visual)||null;
