@@ -1624,6 +1624,8 @@ channel.onmessage = event => {
   if (!data || !data.type) return;
   if(data.type==='DISCONNECTED'){freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
+  // Battlemap commands are local-only, including transient tools and overlays.
+  if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER'].includes(data.type))return;
 
   switch (data.type) {
 
