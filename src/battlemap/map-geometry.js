@@ -24,7 +24,7 @@
       centerX: finite(transform.centerX, 'centerX'),
       centerY: finite(transform.centerY, 'centerY'),
       zoom: positive(transform.zoom, 'zoom'),
-      rotation: finite(transform.rotation || 0, 'rotation')
+      rotation: finite(transform.rotation === undefined ? 0 : transform.rotation, 'rotation')
     };
   }
 
@@ -66,8 +66,8 @@
 
   function squareCellAt(point, grid) {
     const size = positive(grid && grid.cellSize, 'grid.cellSize');
-    const originX = finite(grid.originX || 0, 'grid.originX');
-    const originY = finite(grid.originY || 0, 'grid.originY');
+    const originX = finite(grid.originX === undefined ? 0 : grid.originX, 'grid.originX');
+    const originY = finite(grid.originY === undefined ? 0 : grid.originY, 'grid.originY');
     const x = finite(point && point.x, 'point.x');
     const y = finite(point && point.y, 'point.y');
     return {
