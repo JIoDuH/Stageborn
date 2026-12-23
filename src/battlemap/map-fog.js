@@ -17,12 +17,12 @@
   }
   function sampleTrail(trail,point,start){
     const last=trail[trail.length-1]||start;
-    if(![point.x,point.y,last.x,last.y].every(Number.isFinite)||Math.hypot(point.x-last.x,point.y-last.y)<2)return trail;
+    if(!point||!last||![point.x,point.y,last.x,last.y].every(Number.isFinite)||Math.hypot(point.x-last.x,point.y-last.y)<2)return trail;
     if(trail.length>=2048)trail=trail.filter((_,i)=>i%2===0);
     trail.push(point);return trail;
   }
   function selection(shape,a,b,map,trail=[],square=false){
-    if(!a||!b||![a.x,a.y,b.x,b.y,map.width,map.height].every(Number.isFinite))return [];
+    if(!a||!b||!map||![a.x,a.y,b.x,b.y,map.width,map.height].every(Number.isFinite)||map.width<=0||map.height<=0)return [];
     if(square&&shape!=='lasso'){const size=Math.min(Math.abs(b.x-a.x),Math.abs(b.y-a.y));b={x:a.x+Math.sign(b.x-a.x)*size,y:a.y+Math.sign(b.y-a.y)*size};}
     if(shape==='rectangle')return rectangle(a,b,map);
     if(shape==='ellipse'){
