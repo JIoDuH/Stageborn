@@ -157,3 +157,7 @@ Regression correction: valid sessions in a partially malformed collection remain
 ## UI and localization audit
 
 The prepared-map catalog belongs to the media library, not the top-level application layout. Dynamic editor target/status labels are refreshed when the language changes. Display-only buttons are disabled for offline drafts. Layer numeric inputs have visible translated labels and can wrap within narrow layouts. Preview accessibility links its navigation instructions. Static and dynamic English label coverage is checked automatically; actual narrow-window rendering and keyboard-only interaction still need acceptance.
+
+## Performance audit: fog mask reuse
+
+The shared painter caches successfully composed fog masks per canvas using a WeakMap. The key includes viewport, backing dimensions, map dimensions, camera and fog contents, so in-place edits invalidate the mask. Failed composition is never cached and still blacks out the output. The optimization avoids repeated mask rasterization, not per-frame compositing or key serialization. No FPS improvement is claimed without measurements.

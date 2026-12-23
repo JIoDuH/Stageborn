@@ -563,6 +563,7 @@ let currentAudioTrackId = null;
 })(globalThis,function(geometry,fog,layers,tools){
   'use strict';
   const MAX_CELLS=20000;
+  const maskCache=new WeakMap();
   // Enumerate only visible cells, with a conservative margin for hex corners.
   function visibleCells(doc,viewport){
     const g=doc.grid;
@@ -628,18 +629,24 @@ let currentAudioTrackId = null;
       ctx.globalAlpha=1;ctx.fillStyle='#000';
       const mask=options.mask;
       if(!mask||!target){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
-      if(mask.width!==target.width)mask.width=target.width;
-      if(mask.height!==target.height)mask.height=target.height;
-      const m=mask.getContext('2d');
-      if(!m){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
-      m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mask.width,mask.height);
-      const dx=mask.width/viewport.width,dy=mask.height/viewport.height;
-      m.setTransform(dx,0,0,dy,0,0);
-      const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
-      m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
-      m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map);}finally{m.restore();}
+      // Cache only successfully composed masks; mutable documents are supported.
+      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog]);
+      if(maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
+        maskCache.delete(mask);
+        if(mask.width!==target.width)mask.width=target.width;
+        if(mask.height!==target.height)mask.height=target.height;
+        const m=mask.getContext('2d');
+        if(!m){ctx.fillRect(0,0,viewport.width,viewport.height);return;}
+        m.setTransform(1,0,0,1,0,0);m.clearRect(0,0,mask.width,mask.height);
+        const dx=mask.width/viewport.width,dy=mask.height/viewport.height;
+        m.setTransform(dx,0,0,dy,0,0);
+        const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport),x=geometry.mapToScreen({x:1,y:0},doc.view,viewport),y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+        m.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
+        m.save();try{m.beginPath();m.rect(0,0,doc.map.width,doc.map.height);m.clip();fog.paintMask(m,doc.fog,doc.map);}finally{m.restore();}
+        maskCache.set(mask,key);
+      }
       ctx.globalAlpha=options.gmPreview ? .35 : 1;ctx.drawImage(mask,0,0,viewport.width,viewport.height);
-    }catch{ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
+    }catch{if(options.mask)maskCache.delete(options.mask);ctx.globalAlpha=1;ctx.fillRect(0,0,viewport.width,viewport.height);}
     finally{ctx.restore();}
   }
   return Object.freeze({visibleCells,paint});

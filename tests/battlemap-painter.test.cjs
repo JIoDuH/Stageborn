@@ -40,3 +40,26 @@ test('failed layer composition blacks out the intermediate frame before propagat
   assert.throws(()=>paint(ctx,{},doc,{width:800,height:600}),/missing layer/);
   assert.deepEqual(calls,['save','black','image','restore','save','black','restore']);
 });
+
+test('fog mask is reused across frames and invalidated by camera, fog and resize',()=>{
+  const doc=documentFor();doc.fog.enabled=true;
+  let clears=0,draws=0;
+  const noop=()=>{};
+  const m=new Proxy({clearRect(){clears++;}},{get:(o,k)=>o[k]??noop});
+  const mask={width:0,height:0,getContext:()=>m};
+  const ctx=new Proxy({canvas:{width:800,height:600},drawImage(image){if(image===mask)draws++;}},{get:(o,k)=>o[k]??noop});
+  const frame=()=>paint(ctx,{},doc,viewport,{mask});
+  frame();frame();assert.equal(clears,1);assert.equal(draws,2);
+  doc.view.centerX++;frame();assert.equal(clears,2);
+  doc.fog.regions.push({id:'r',operation:'reveal',points:[{x:0,y:0},{x:10,y:0},{x:10,y:10}]});frame();assert.equal(clears,3);
+  ctx.canvas.width=1600;frame();assert.equal(clears,4);
+});
+test('failed fog composition is not cached',()=>{
+  const doc=documentFor();doc.fog.enabled=true;
+  let attempts=0;
+  const mask={width:800,height:600,getContext(){attempts++;throw Error('mask unavailable');}};
+  const noop=()=>{};
+  const ctx=new Proxy({canvas:{width:800,height:600}},{get:(o,k)=>o[k]??noop});
+  paint(ctx,{},doc,viewport,{mask});paint(ctx,{},doc,viewport,{mask});
+  assert.equal(attempts,2);
+});
