@@ -23,8 +23,8 @@
       // Never overwrite a different snapshot without an explicit reopen.
       if(current!==raw)throw Error('map catalog changed; reopen before editing');
       const next=change(entries);
-      const encoded=JSON.stringify(next);
-      storage.setItem(KEY,encoded);raw=encoded;entries=next;
+      const encoded=JSON.stringify(next),verified=decode(encoded);
+      storage.setItem(KEY,encoded);raw=encoded;entries=verified;
     }
     return {list:()=>copy(entries),get:id=>copy(entries.find(e=>e.id===id)||null),get error(){return error;},
       save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==entry.id),copy(entry)]);},

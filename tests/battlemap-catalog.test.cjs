@@ -30,3 +30,11 @@ test('stale catalog snapshot cannot overwrite another controller update',()=>{
  a.save(entry('a'));assert.throws(()=>b.save(entry('b')),/changed/);
  assert.deepEqual(catalog.open(storage).list().map(e=>e.id),['a']);
 });
+
+test('catalog rejects invalid serialized representations without writing',()=>{
+ let raw=null;const a=catalog.open({getItem:()=>raw,setItem:(key,value)=>{raw=value;}});
+ a.save(entry('a'));const before=raw;
+ const bad=entry('b');bad.toJSON=()=>({id:'b'});
+ assert.throws(()=>a.save(bad),/invalid map catalog/);
+ assert.equal(raw,before);assert.deepEqual(a.list().map(e=>e.id),['a']);
+});
