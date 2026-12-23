@@ -2895,7 +2895,12 @@
     const edit=battlemapEdit,id=edit.id;
     if(!battlemapFreezeCommands||battlemapFreezeCommands.has(id)||battlemapCommands?.has(id)||!edit.screen.battlemapConfirmed)return;
     hideBattlemapRuler();
-    const show=!battlemapFreezeActive,requestId=crypto.randomUUID();
+    if(battlemapFreezeActive){edit.liveFailed=false;edit.thawRequested=true;freezeButton.disabled=true;flushBattlemapLive(edit);return;}
+    sendBattlemapFreeze(edit,true);
+  };
+  function sendBattlemapFreeze(edit,show){
+    const id=edit.id,requestId=crypto.randomUUID();
+    edit.thawRequested=false;
     freezeButton.disabled=true;
     battlemapFreezeCommands.start(id,requestId,show,(ok,reason,value)=>{
       if(battlemapEdit!==edit||reason==='superseded')return;
@@ -2904,7 +2909,7 @@
       else{sendToScreen(id,{type:'BATTLEMAP_FREEZE',show:false});battlemapFreezeActive=false;freezeButton.setAttribute('aria-pressed','false');battlemapError('Экран не подтвердил заморозку.');}
     });
     sendToScreen(id,{type:'BATTLEMAP_FREEZE',show,requestId});
-  };
+  }
   const clearTool=document.querySelector('#battlemapClearTool');
   if(clearTool)clearTool.onclick=()=>sendBattlemapTool(null);
   let layerBitmaps=new Map(),layerFiles=new Map();
@@ -2966,17 +2971,18 @@
     if(battlemapEdit!==edit||battlemapLocalTarget(edit.id)!==edit.screen||battlemapCommands.has(edit.id)||battlemapFreezeCommands.has(edit.id)||edit.liveFailed)return;
     try{
       const doc=readBattlemapFields(edit.doc),assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
-      if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))return;
+      if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
       const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind},api=globalThis.stagebornBattlemapCommand;
-      if(edit.screen.battlemapConfirmed&&api.canUpdate(edit.screen.battlemap,assignment)&&JSON.stringify(edit.screen.battlemap.doc)===JSON.stringify(doc))return;
+      if(edit.screen.battlemapConfirmed&&api.canUpdate(edit.screen.battlemap,assignment)&&JSON.stringify(edit.screen.battlemap.doc)===JSON.stringify(doc)){if(edit.thawRequested)sendBattlemapFreeze(edit,false);return;}
       battlemapError('Ожидание подтверждения экрана…');
       submitBattlemap(edit.id,edit.screen,assignment,(ok,reason)=>{
         if(battlemapEdit!==edit||reason==='superseded')return;
         edit.liveFailed=!ok;
+        if(!ok){edit.thawRequested=false;refreshBattlemapEditor();}
         battlemapError(ok?'Карта подтверждена экраном.':'Экран не подтвердил карту. Повтори применение.');
         if(ok)scheduleBattlemapLive();
       });
-    }catch{battlemapError('Недопустимые настройки карты.');}
+    }catch{edit.thawRequested=false;refreshBattlemapEditor();battlemapError('Недопустимые настройки карты.');}
   }
   function redrawBattlemapPreview(){
     scheduleBattlemapLive();
@@ -3087,7 +3093,7 @@
     document.querySelector('#battlemapTarget').textContent=(screen?getScreenName(id):t('Подготовка карты без экрана'))+' — '+file.name;
     const connected=!!screen&&battlemapLocalTarget(id)===screen;
     for(const key of ['#battlemapApply','#battlemapRuler']){const node=document.querySelector(key);if(node)node.disabled=!connected;}
-    if(freezeButton)freezeButton.disabled=!connected||battlemapFreezeCommands?.has(id)||battlemapCommands?.has(id)||!screen?.battlemapConfirmed;
+    if(freezeButton)freezeButton.disabled=!!battlemapEdit.thawRequested||!connected||battlemapFreezeCommands?.has(id)||battlemapCommands?.has(id)||!screen?.battlemapConfirmed;
     battlemapError(battlemapStatus);
     redrawBattlemapPreview();
   }
