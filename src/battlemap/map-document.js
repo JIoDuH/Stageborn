@@ -75,6 +75,7 @@
         !Array.isArray(doc.fog.regions) || doc.fog.regions.length > MAX_FOG_REGIONS) {
       errors.push('fog is invalid');
     } else {
+      const regionIds = new Set();
       for (const region of doc.fog.regions) {
         if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || !Array.isArray(region.points) ||
             region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
@@ -84,6 +85,7 @@
           errors.push('fog region is invalid');
           break;
         }
+        regionIds.add(region.id);
       }
     }
     if (!isObject(doc.calibration) ||
