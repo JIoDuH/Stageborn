@@ -31,3 +31,10 @@ test('closing during pending freeze waits for acknowledged thaw',()=>{
  assert.deepEqual(h.calls,['BATTLEMAP_FREEZE:true']);h.freeze.accept('s','freeze',true);h.run();
  assert.deepEqual(h.calls,['BATTLEMAP_FREEZE:true','BATTLEMAP_FREEZE:false']);h.freeze.accept('s','freeze',true);h.run();assert.equal(h.calls.at(-1),'close');
 });
+
+test('editor resource disposal detaches state and continues after cleanup errors',()=>{
+ const calls=[],ctx=vm.createContext({console:{error(){}},layerBitmaps:new Map([['a',{close(){calls.push('a');throw Error('close');}}],['b',{close(){calls.push('b');}}]]),layerFiles:new Map([['a',{}]]),battlemapVideoStop:()=>{calls.push('stop');throw Error('stop');},battlemapSourceClose:()=>calls.push('source'),battlemapBitmap:{}});
+ vm.runInContext(section('function closeBattlemapResource','  const layerList')+'\n'+section('function releaseBattlemapSource','  function previewViewport'),ctx);
+ ctx.releaseLayerBitmaps();ctx.releaseLayerBitmaps();ctx.releaseBattlemapSource();ctx.releaseBattlemapSource();
+ assert.deepEqual(calls,['a','b','stop','source']);assert.equal(ctx.layerFiles.size,0);assert.equal(ctx.layerBitmaps.size,0);assert.equal(ctx.battlemapBitmap,null);
+});
