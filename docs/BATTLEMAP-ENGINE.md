@@ -1,6 +1,6 @@
 # Battlemap Engine — Stageborn 1.2.0
 
-**Status:** implementation plan  
+**Status:** phase 2 implementation in progress  
 **Branch:** `feature/battlemap-engine`  
 **Base:** `develop` at `040659478d597ca0310235cfdc9190d11bc08efc`
 
@@ -103,3 +103,7 @@ Tests should be deterministic, fast and independent of a live Electron window un
 - Exact fog editing gestures and whether polygon, brush or both are needed in the first usable version.
 - Whether animated maps are limited to existing browser-supported video formats or include animated image formats.
 - Whether and how LAN clients can receive maps with unrevealed regions. This requires a threat model and server-side enforcement, not a client-only visibility toggle.
+
+## Phase 2 implementation checkpoint
+
+Static local maps use a canvas backed by the existing image decode and media lifecycle. The painter shares map geometry with hit testing, clips to map bounds, and skips dense grids (under four CSS pixels per cell size or over 20,000 candidate cells). Canvas backing storage is capped near 16 million pixels and DPR 2. Map updates retain asset identity and dimensions. Ordinary media replacement, clearing and closing release the map resize observer. Decorative frames and atmosphere are disabled on the canvas for this initial calibration-oriented mode. Unsupported layers, fog and remote map commands are rejected before decoding. Controller UI, animated maps, physical calibration controls and persistence remain pending. This checkpoint is not a release.

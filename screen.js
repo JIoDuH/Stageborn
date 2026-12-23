@@ -453,7 +453,7 @@ async function openBattlemap(file,doc){
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
   battlemapPresentation=presentation;
-  presentation.observer=new ResizeObserver(presentation.redraw);
+  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation)presentation.redraw();});
   presentation.observer.observe(stage);
 }
 function updateBattlemap(doc){
@@ -918,7 +918,7 @@ function stopAtmosphere(){
   atmosphereWorker?.terminate();atmosphereWorker=null;clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
 function syncAtmosphere(){
   const mode=visualSettings.atmosphere;
-  if(!currentMedia||!['rain','storm','snow','fog','fireflies','embers','leaves','magic'].includes(mode)||Number(visualSettings.atmosphereIntensity)<=0){stopAtmosphere();atmosphereStatus('Ожидание изображения или активной атмосферы');return;}
+  if(!currentMedia||currentMedia.tagName==='CANVAS'||!['rain','storm','snow','fog','fireflies','embers','leaves','magic'].includes(mode)||Number(visualSettings.atmosphereIntensity)<=0){stopAtmosphere();atmosphereStatus('Ожидание изображения или активной атмосферы');return;}
   if(atmosphereCanvas&&mode===atmosphereMode){syncAmbient();return;}
   stopAtmosphere();atmosphereMode=mode;
   if(mode==='storm'){thunderAudio=new Audio();thunderAudio.preload='auto';routeMedia(thunderAudio);ambientDecks.forEach(routeMedia);}

@@ -42,7 +42,7 @@ async function openBattlemap(file,doc){
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
   battlemapPresentation=presentation;
-  presentation.observer=new ResizeObserver(presentation.redraw);
+  presentation.observer=new ResizeObserver(()=>{if(battlemapPresentation===presentation)presentation.redraw();});
   presentation.observer.observe(stage);
 }
 function updateBattlemap(doc){
