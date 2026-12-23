@@ -562,7 +562,7 @@
 
   function sendToScreen(screenId, message) {
     const target=screens.get(screenId);
-    if (message.type==='OPEN_BATTLEMAP'||message.type==='UPDATE_BATTLEMAP') {
+    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
       delete target.battlemap;
@@ -2504,8 +2504,27 @@
     finally{bitmap?.close();battlemapOpening=false;}
   }
   document.querySelector('#battlemapOpen').addEventListener('click',editBattlemap);
+  let battlemapRulerVisible=false;
+  const rulerButton=document.querySelector('#battlemapRuler');
+  const measureButton=document.querySelector('#battlemapMeasure');
+  function hideBattlemapRuler(){
+    if(battlemapRulerVisible&&battlemapEdit)sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_RULER',show:false});
+    battlemapRulerVisible=false;rulerButton?.setAttribute('aria-pressed','false');
+  }
+  if(rulerButton)rulerButton.onclick=()=>{
+    if(!battlemapEdit||!battlemapLocalTarget(battlemapEdit.id))return;
+    if(battlemapRulerVisible){hideBattlemapRuler();return;}
+    sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_RULER',show:true});
+    battlemapRulerVisible=true;rulerButton.setAttribute('aria-pressed','true');
+  };
+  if(measureButton)measureButton.onclick=()=>{
+    const mm=battlemapField('measuredMm').valueAsNumber;
+    if(!Number.isFinite(mm)||mm<=0){battlemapError('Недопустимые настройки карты.');return;}
+    battlemapField('pixelsPerMm').value=400/mm;hideBattlemapRuler();
+    document.querySelector('#battlemapCalibrate').click();
+  };
   document.querySelector('#battlemapCancel').onclick=()=>battlemapDialog.close();
-  battlemapDialog.addEventListener('close',()=>{battlemapEdit=null;battlemapBitmap?.close();battlemapBitmap=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
+  battlemapDialog.addEventListener('close',()=>{hideBattlemapRuler();battlemapEdit=null;battlemapBitmap?.close();battlemapBitmap=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;
@@ -2521,6 +2540,7 @@
     const edit=battlemapEdit;
     if(!edit||battlemapLocalTarget(edit.id)!==edit.screen){battlemapError('Выбери один локальный подключённый экран.');return;}
     try{
+      hideBattlemapRuler();
       const doc=readBattlemapFields(edit.doc);
       // Reopen on explicit apply until an acknowledgement protocol is implemented.
       sendToScreen(edit.id,{type:'OPEN_BATTLEMAP',document:doc,file:edit.file});

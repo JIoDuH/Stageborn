@@ -476,6 +476,19 @@ function updateBattlemap(doc){
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.redraw();
 }
+
+let battlemapRuler=null;
+function showBattlemapRuler(show){
+  if(window.stagebornNetwork?.token)return;
+  if(!show){battlemapRuler?.remove();battlemapRuler=null;return;}
+  if(battlemapRuler)return;
+  const ruler=document.createElement('div');
+  ruler.style.cssText='position:fixed;inset:0;z-index:10000;background:#000e;display:grid;place-content:center;justify-items:center;gap:24px;color:white;pointer-events:none;font:20px system-ui';
+  const line=document.createElement('div');
+  line.style.cssText='width:400px;height:24px;border:2px solid white;border-top:0;box-sizing:border-box;background:linear-gradient(white,white) center bottom/100% 2px no-repeat';
+  const label=document.createElement('div');label.textContent='400 CSS px';
+  ruler.append(line,label);document.body.append(ruler);battlemapRuler=ruler;
+}
 const ornament = `
 <svg viewBox="0 0 100 100"
      xmlns="http://www.w3.org/2000/svg"
@@ -1335,6 +1348,9 @@ channel.onmessage = event => {
       if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'BATTLEMAP_RULER':
+      showBattlemapRuler(data.show===true);
+      break;
     case 'OPEN_BATTLEMAP':
       openBattlemap(data.file,data.document);
       break;
@@ -1342,6 +1358,7 @@ channel.onmessage = event => {
       updateBattlemap(data.document);
       break;
     case 'OPEN_FILE':
+      showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
       break;
 
@@ -1371,6 +1388,7 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
+      showBattlemapRuler(false);
       clearScreen();
       break;
 
@@ -1413,6 +1431,7 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  showBattlemapRuler(false);
   disposeBattlemap();
   stopAtmosphere();
   cancelTransition();

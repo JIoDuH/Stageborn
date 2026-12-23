@@ -52,3 +52,16 @@ function updateBattlemap(doc){
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   p.redraw();
 }
+
+let battlemapRuler=null;
+function showBattlemapRuler(show){
+  if(window.stagebornNetwork?.token)return;
+  if(!show){battlemapRuler?.remove();battlemapRuler=null;return;}
+  if(battlemapRuler)return;
+  const ruler=document.createElement('div');
+  ruler.style.cssText='position:fixed;inset:0;z-index:10000;background:#000e;display:grid;place-content:center;justify-items:center;gap:24px;color:white;pointer-events:none;font:20px system-ui';
+  const line=document.createElement('div');
+  line.style.cssText='width:400px;height:24px;border:2px solid white;border-top:0;box-sizing:border-box;background:linear-gradient(white,white) center bottom/100% 2px no-repeat';
+  const label=document.createElement('div');label.textContent='400 CSS px';
+  ruler.append(line,label);document.body.append(ruler);battlemapRuler=ruler;
+}

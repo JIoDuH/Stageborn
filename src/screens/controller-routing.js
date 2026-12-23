@@ -22,7 +22,7 @@
 
   function sendToScreen(screenId, message) {
     const target=screens.get(screenId);
-    if (message.type==='OPEN_BATTLEMAP'||message.type==='UPDATE_BATTLEMAP') {
+    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
       delete target.battlemap;

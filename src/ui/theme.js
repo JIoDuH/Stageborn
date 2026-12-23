@@ -2,6 +2,9 @@
 (function(root){
   'use strict';
   const english = {
+  "Показать эталон на экране": "Show reference on display",
+  "Измеренная ширина эталона, мм": "Measured reference width, mm",
+  "Использовать измерение": "Use measurement",
   "Колесо — масштаб, Shift + колесо — поворот, перетаскивание — перемещение.": "Wheel: zoom, Shift + wheel: rotate, drag: pan.",
   "Предпросмотр карты": "Map preview",
   "Карта боя": "Battlemap",
