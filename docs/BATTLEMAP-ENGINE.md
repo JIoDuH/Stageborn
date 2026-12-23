@@ -1,0 +1,105 @@
+# Battlemap Engine — Stageborn 1.2.0
+
+**Status:** implementation plan  
+**Branch:** `feature/battlemap-engine`  
+**Base:** `develop` at `040659478d597ca0310235cfdc9190d11bc08efc`
+
+## Product boundary
+
+Battlemap Engine is an optional visual workspace for physical tabletop displays. It presents static and animated maps and supplies visual aids for the game master. Stageborn remains a Tabletop Atmosphere Studio, not a virtual tabletop.
+
+In scope: map composition, physical-scale calibration, square and hex grids, non-destructive fog of war, layers, pan/zoom/rotation, distance measurement, pointer and freeze controls.
+
+Out of scope: rules, initiative, character sheets, combat automation, authoritative game state and replacement of Foundry VTT.
+
+## Existing architecture constraints
+
+- Electron main: `src/main/main.cjs`; sandboxed preload: `src/preload/preload.cjs`.
+- Controller and screen renderers communicate through the existing local BroadcastChannel or token-scoped network client. Screen commands are handled in `src/core/renderer-messages.js`; controller messages in `src/core/controller-messages.js`.
+- Screen renderer source is concatenated in manifest order by `scripts/renderer-manifest.json`. New renderer sections must be registered there; generated root bundles must not be edited directly.
+- Existing media presentation, transitions, frames, atmosphere canvas, media URL lifecycle, screen readiness and language synchronization should be reused.
+- Existing project uses Node's built-in test runner. No additional runtime dependency is justified at the design stage.
+- Existing persistence includes user libraries and sessions. Map documents must not silently change existing library records, media references, IndexedDB schema or session formats.
+
+## Proposed component boundaries
+
+Keep the first implementation inside the current application architecture; do not introduce a general plugin framework or refactor unrelated renderer code.
+
+1. **Map document model** — validation, defaults, version, map asset references, grid, view, layers and fog metadata. Pure functions, no DOM or Electron dependencies.
+2. **Map renderer** — one rendering surface with ordered map, grid, fog and annotation passes. Reuse the existing screen stage and lifecycle. Canvas is the initial rendering backend; keep rendering functions separable so a future backend can be evaluated without changing the document model.
+3. **Map interaction** — pointer-to-map coordinate conversion, pan, zoom, rotation, grid calibration, measurement, pointer and freeze state. Keep input handling separate from drawing.
+4. **Controller tools** — map selection/import, grid settings, layer visibility, fog editing and screen assignment. All labels and accessible names use the existing RU/EN localization boundary.
+5. **Persistence adapter** — versioned map documents stored separately from media library metadata. Asset references point to managed or registered media; do not duplicate large image/video bytes inside JSON documents.
+6. **Screen command contract** — explicit, validated commands for loading a map and changing presentation state. Reuse existing screen identity/readiness paths; reject malformed or stale commands.
+
+## Map coordinate model
+
+- Store geometry in map-space units independent of window pixels and device-pixel ratio.
+- Keep a single transform between map coordinates and screen coordinates. Pan, zoom and rotation must use the same transform for drawing, hit testing, pointer placement and measurements.
+- Persist the map's physical calibration separately from display resolution: a known map distance maps to a user-defined real-world distance and unit. Never infer physical size from monitor pixels.
+- Grid geometry is defined in map-space: square grid uses cell size and origin; hex grid additionally defines orientation (pointy-top or flat-top) and cell size. Grid rendering and cell-coordinate conversion must share the same geometry functions.
+- Clamp invalid dimensions, reject non-finite coordinates and keep zoom bounds explicit.
+
+## Layers and fog of war
+
+- Layers have stable IDs, explicit order, visibility and lock state. The base map is not destructively modified by grid or fog edits.
+- Fog is an editable mask/region model associated with a map, not destructive erasure of source media. Revisions must be undoable or recoverable through saved map state.
+- The rendering order is deterministic: base map, ordinary layers, grid, fog mask, then transient aids such as measurement and pointer. The exact ordering of user-created overlay layers is represented explicitly in the document.
+- Fog is a security boundary, not merely a visual effect. The current network screen path sends presentation commands and media to token-scoped clients; hiding a region with a client-side overlay does not protect the underlying map. Until a server-side redaction/authorization design is implemented and tested, maps containing hidden information must be restricted to trusted local screens. Do not send raw hidden layers, masks or unrevealed source data to LAN clients.
+
+## First implementation sequence
+
+### Phase 0 — baseline and contract
+- Confirm branch base and current CI state.
+- Add this design record and map-model test strategy.
+- Identify existing media import, screen routing, persistence and localization helpers to reuse.
+
+### Phase 1 — map document and geometry foundation
+- Add a pure, versioned map document model and validation.
+- Add deterministic square/hex grid geometry and coordinate conversion.
+- Add tests for malformed documents, boundaries, rotation, pan/zoom transforms and grid geometry.
+- No controller UI or network exposure in this phase.
+
+### Phase 2 — local map presentation
+- Add map renderer and lifecycle integration to local screens.
+- Support static map assets first; animated maps reuse existing media decoding only where browser support is confirmed.
+- Add grid overlay and physical calibration.
+- Verify map rendering at different aspect ratios and device-pixel ratios without changing the map coordinate model.
+
+### Phase 3 — editing tools
+- Add layers, non-destructive fog editing, measurement, pointer and freeze controls.
+- Keep transient pointer/measurement state separate from persisted map content where appropriate.
+- Add undo/recovery coverage for edits that could hide or reveal map areas.
+
+### Phase 4 — persistence and integration
+- Add a separate map collection and versioned migration path.
+- Connect maps to existing screen assignment and session restoration without changing legacy media records.
+- Add localization keys in both supported languages and test long translated labels/responsive layouts.
+
+### Phase 5 — validation and release preparation
+- Expand automated tests around geometry, persistence, renderer lifecycle, screen routing and fog isolation.
+- Run existing `npm run build:renderers` and `npm test` plus focused tests.
+- CI must pass on Windows and Debian 12/13.
+- Perform a small practical manual QA pass on a physical display for scale calibration, grid alignment, visibility and interaction.
+- Request checkpoint packages only after a coherent implementation. No release build, tag, publication or merge to `main` without owner approval.
+
+## Automated test strategy
+
+Use pure-function tests wherever possible. Cover:
+- document validation, defaults and forward/backward version handling;
+- finite coordinate handling and stable world/screen transforms;
+- square and both hex grid orientations, including origin and negative coordinates;
+- pan/zoom/rotation round trips and measurement units;
+- fog mask serialization, edit/recovery and proof that hidden source data is not included in remote payloads;
+- layer ordering, visibility, locking and stable identity;
+- renderer cleanup on clear, screen close and map replacement;
+- screen readiness, stale command rejection and session restore compatibility.
+
+Tests should be deterministic, fast and independent of a live Electron window unless an integration boundary specifically requires it.
+
+## Decisions intentionally deferred
+
+- Whether the map editor opens as a dedicated workspace or as an inspector mode in the existing controller.
+- Exact fog editing gestures and whether polygon, brush or both are needed in the first usable version.
+- Whether animated maps are limited to existing browser-supported video formats or include animated image formats.
+- Whether and how LAN clients can receive maps with unrevealed regions. This requires a threat model and server-side enforcement, not a client-only visibility toggle.
