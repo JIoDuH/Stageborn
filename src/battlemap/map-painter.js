@@ -1,7 +1,7 @@
 (function(root,factory){
-  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'));
-  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers);
-})(globalThis,function(geometry,fog,layers){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
+})(globalThis,function(geometry,fog,layers,tools){
   'use strict';
   const MAX_CELLS=20000;
   // Enumerate only visible cells, with a conservative margin for hex corners.
@@ -53,6 +53,7 @@
       }
     }finally{ctx.restore();}
     if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
+    tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
   function paintFog(ctx,doc,viewport,options){
     const target=ctx.canvas;

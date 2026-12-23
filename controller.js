@@ -395,9 +395,45 @@
   return Object.freeze({ordered,add,change,remove,move,paint});
 });
 (function(root,factory){
-  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'));
-  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers);
-})(globalThis,function(geometry,fog,layers){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-geometry.js'));
+  else root.stagebornBattlemapTools=factory(root.stagebornBattlemapGeometry);
+})(globalThis,function(geometry){
+  'use strict';
+  function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
+  function normalize(tool,doc){
+    if(tool===null)return null;
+    if(!tool||!validPoint(tool.a,doc.map))throw Error('invalid tool point');
+    const a={x:tool.a.x,y:tool.a.y};
+    if(tool.kind==='pointer')return {kind:'pointer',a};
+    if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
+    throw Error('invalid tool');
+  }
+  function paint(ctx,tool,doc,viewport,language='en'){
+    if(!tool)return;
+    const a=geometry.mapToScreen(tool.a,doc.view,viewport);
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
+      if(tool.kind==='pointer'){
+        ctx.beginPath();ctx.arc(a.x,a.y,12,0,Math.PI*2);ctx.stroke();
+        ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
+      }
+      const b=geometry.mapToScreen(tool.b,doc.view,viewport);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
+      const distance=geometry.calibratedDistance(tool.a,tool.b,doc.calibration);
+      const label=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(distance.value)+' '+distance.unit;
+      ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const x=Math.max(40,Math.min(viewport.width-40,(a.x+b.x)/2)),y=Math.max(16,Math.min(viewport.height-16,(a.y+b.y)/2-18));
+      ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({normalize,paint});
+});
+(function(root,factory){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
+})(globalThis,function(geometry,fog,layers,tools){
   'use strict';
   const MAX_CELLS=20000;
   // Enumerate only visible cells, with a conservative margin for hex corners.
@@ -449,6 +485,7 @@
       }
     }finally{ctx.restore();}
     if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
+    tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
   function paintFog(ctx,doc,viewport,options){
     const target=ctx.canvas;
@@ -662,7 +699,7 @@
 
   function sendToScreen(screenId, message) {
     const target=screens.get(screenId);
-    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER'].includes(message.type)) {
+    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
       delete target.battlemap;

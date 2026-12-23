@@ -4,7 +4,7 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
 
   switch (data.type) {
@@ -25,6 +25,12 @@ channel.onmessage = event => {
       if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'BATTLEMAP_TOOL':
+      setBattlemapTool(data.mapId,data.tool);
+      break;
+    case 'BATTLEMAP_FREEZE':
+      freezeBattlemap(data.show===true);
+      break;
     case 'BATTLEMAP_RULER':
       showBattlemapRuler(data.show===true);
       break;
@@ -35,6 +41,7 @@ channel.onmessage = event => {
       updateBattlemap(data.document);
       break;
     case 'OPEN_FILE':
+      freezeBattlemap(false);
       showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
       break;
@@ -65,6 +72,7 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
+      freezeBattlemap(false);
       showBattlemapRuler(false);
       clearScreen();
       break;
@@ -108,6 +116,7 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  freezeBattlemap(false);
   showBattlemapRuler(false);
   disposeBattlemap();
   stopAtmosphere();

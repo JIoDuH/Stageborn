@@ -1,5 +1,21 @@
 // Local-only static map presentation. Existing media and audio remain independent.
 let battlemapPresentation=null;
+let battlemapFrozen=false,battlemapFrozenFrame=null;
+function freezeBattlemap(show){
+  if(window.stagebornNetwork?.token)return;
+  if(!show){battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return;}
+  if(battlemapFrozen||!battlemapPresentation||pendingMedia)return;
+  const source=battlemapPresentation.canvas;
+  const frame=document.createElement('canvas');frame.width=source.width;frame.height=source.height;
+  const ctx=frame.getContext('2d');if(!ctx)return;
+  try{ctx.drawImage(source,0,0);}catch{return;}
+  frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9000;pointer-events:none';
+  stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;
+}
+function setBattlemapTool(id,tool){
+  const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
+  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}catch{}
+}
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   battlemapPresentation.observer.disconnect();
@@ -34,7 +50,7 @@ async function openBattlemap(file,doc,layerFiles=[]){
   if(!ctx){for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   const image=pending.el;
   const mask=document.createElement('canvas');
-  const presentation={doc:snapshot,observer:null,redraw:null,layerImages};
+  const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
     if(!width||!height)return;
@@ -42,7 +58,7 @@ async function openBattlemap(file,doc,layerFiles=[]){
     canvas.width=Math.max(1,Math.round(width*dpr));
     canvas.height=Math.max(1,Math.round(height*dpr));
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,language:window.stagebornUI?.language||'en'});
   };
   try{presentation.redraw();}catch{for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   disposeBattlemap();
@@ -58,6 +74,7 @@ function updateBattlemap(doc){
     doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
   if(doc.layers.length!==p.doc.layers.length||doc.layers.some(l=>!p.doc.layers.some(old=>old.id===l.id&&old.assetId===l.assetId)))return;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
+  p.tool=null;
   p.redraw();
 }
 

@@ -1,0 +1,36 @@
+(function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-geometry.js'));
+  else root.stagebornBattlemapTools=factory(root.stagebornBattlemapGeometry);
+})(globalThis,function(geometry){
+  'use strict';
+  function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
+  function normalize(tool,doc){
+    if(tool===null)return null;
+    if(!tool||!validPoint(tool.a,doc.map))throw Error('invalid tool point');
+    const a={x:tool.a.x,y:tool.a.y};
+    if(tool.kind==='pointer')return {kind:'pointer',a};
+    if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
+    throw Error('invalid tool');
+  }
+  function paint(ctx,tool,doc,viewport,language='en'){
+    if(!tool)return;
+    const a=geometry.mapToScreen(tool.a,doc.view,viewport);
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
+      if(tool.kind==='pointer'){
+        ctx.beginPath();ctx.arc(a.x,a.y,12,0,Math.PI*2);ctx.stroke();
+        ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
+      }
+      const b=geometry.mapToScreen(tool.b,doc.view,viewport);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
+      const distance=geometry.calibratedDistance(tool.a,tool.b,doc.calibration);
+      const label=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(distance.value)+' '+distance.unit;
+      ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const x=Math.max(40,Math.min(viewport.width-40,(a.x+b.x)/2)),y=Math.max(16,Math.min(viewport.height-16,(a.y+b.y)/2-18));
+      ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({normalize,paint});
+});

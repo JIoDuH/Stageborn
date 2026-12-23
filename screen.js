@@ -443,9 +443,45 @@ let currentAudioTrackId = null;
   return Object.freeze({ordered,add,change,remove,move,paint});
 });
 (function(root,factory){
-  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'));
-  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers);
-})(globalThis,function(geometry,fog,layers){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-geometry.js'));
+  else root.stagebornBattlemapTools=factory(root.stagebornBattlemapGeometry);
+})(globalThis,function(geometry){
+  'use strict';
+  function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
+  function normalize(tool,doc){
+    if(tool===null)return null;
+    if(!tool||!validPoint(tool.a,doc.map))throw Error('invalid tool point');
+    const a={x:tool.a.x,y:tool.a.y};
+    if(tool.kind==='pointer')return {kind:'pointer',a};
+    if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
+    throw Error('invalid tool');
+  }
+  function paint(ctx,tool,doc,viewport,language='en'){
+    if(!tool)return;
+    const a=geometry.mapToScreen(tool.a,doc.view,viewport);
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
+      if(tool.kind==='pointer'){
+        ctx.beginPath();ctx.arc(a.x,a.y,12,0,Math.PI*2);ctx.stroke();
+        ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
+      }
+      const b=geometry.mapToScreen(tool.b,doc.view,viewport);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
+      const distance=geometry.calibratedDistance(tool.a,tool.b,doc.calibration);
+      const label=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(distance.value)+' '+distance.unit;
+      ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const x=Math.max(40,Math.min(viewport.width-40,(a.x+b.x)/2)),y=Math.max(16,Math.min(viewport.height-16,(a.y+b.y)/2-18));
+      ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({normalize,paint});
+});
+(function(root,factory){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
+})(globalThis,function(geometry,fog,layers,tools){
   'use strict';
   const MAX_CELLS=20000;
   // Enumerate only visible cells, with a conservative margin for hex corners.
@@ -497,6 +533,7 @@ let currentAudioTrackId = null;
       }
     }finally{ctx.restore();}
     if(doc.fog.enabled)paintFog(ctx,doc,viewport,options);
+    tools.paint(ctx,options.tool,doc,viewport,options.language);
   }
   function paintFog(ctx,doc,viewport,options){
     const target=ctx.canvas;
@@ -524,6 +561,22 @@ let currentAudioTrackId = null;
 });
 // Local-only static map presentation. Existing media and audio remain independent.
 let battlemapPresentation=null;
+let battlemapFrozen=false,battlemapFrozenFrame=null;
+function freezeBattlemap(show){
+  if(window.stagebornNetwork?.token)return;
+  if(!show){battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return;}
+  if(battlemapFrozen||!battlemapPresentation||pendingMedia)return;
+  const source=battlemapPresentation.canvas;
+  const frame=document.createElement('canvas');frame.width=source.width;frame.height=source.height;
+  const ctx=frame.getContext('2d');if(!ctx)return;
+  try{ctx.drawImage(source,0,0);}catch{return;}
+  frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9000;pointer-events:none';
+  stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;
+}
+function setBattlemapTool(id,tool){
+  const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
+  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}catch{}
+}
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   battlemapPresentation.observer.disconnect();
@@ -558,7 +611,7 @@ async function openBattlemap(file,doc,layerFiles=[]){
   if(!ctx){for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   const image=pending.el;
   const mask=document.createElement('canvas');
-  const presentation={doc:snapshot,observer:null,redraw:null,layerImages};
+  const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
   presentation.redraw=()=>{
     const width=stage.clientWidth,height=stage.clientHeight;
     if(!width||!height)return;
@@ -566,7 +619,7 @@ async function openBattlemap(file,doc,layerFiles=[]){
     canvas.width=Math.max(1,Math.round(width*dpr));
     canvas.height=Math.max(1,Math.round(height*dpr));
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
-    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages});
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,language:window.stagebornUI?.language||'en'});
   };
   try{presentation.redraw();}catch{for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
   disposeBattlemap();
@@ -582,6 +635,7 @@ function updateBattlemap(doc){
     doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
   if(doc.layers.length!==p.doc.layers.length||doc.layers.some(l=>!p.doc.layers.some(old=>old.id===l.id&&old.assetId===l.assetId)))return;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
+  p.tool=null;
   p.redraw();
 }
 
@@ -1436,7 +1490,7 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
 
   switch (data.type) {
@@ -1457,6 +1511,12 @@ channel.onmessage = event => {
       if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'BATTLEMAP_TOOL':
+      setBattlemapTool(data.mapId,data.tool);
+      break;
+    case 'BATTLEMAP_FREEZE':
+      freezeBattlemap(data.show===true);
+      break;
     case 'BATTLEMAP_RULER':
       showBattlemapRuler(data.show===true);
       break;
@@ -1467,6 +1527,7 @@ channel.onmessage = event => {
       updateBattlemap(data.document);
       break;
     case 'OPEN_FILE':
+      freezeBattlemap(false);
       showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
       break;
@@ -1497,6 +1558,7 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
+      freezeBattlemap(false);
       showBattlemapRuler(false);
       clearScreen();
       break;
@@ -1540,6 +1602,7 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  freezeBattlemap(false);
   showBattlemapRuler(false);
   disposeBattlemap();
   stopAtmosphere();
