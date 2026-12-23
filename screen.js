@@ -393,6 +393,22 @@ let currentAudioTrackId = null;
     if(![x1,x2,y1,y2].every(Number.isFinite)||x2<=x1||y2<=y1)return [];
     return [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
   }
+  function selection(shape,a,b,map,trail=[],square=false){
+    if(!a||!b||![a.x,a.y,b.x,b.y,map.width,map.height].every(Number.isFinite))return [];
+    if(square&&shape!=='lasso'){const size=Math.min(Math.abs(b.x-a.x),Math.abs(b.y-a.y));b={x:a.x+Math.sign(b.x-a.x)*size,y:a.y+Math.sign(b.y-a.y)*size};}
+    if(shape==='rectangle')return rectangle(a,b,map);
+    if(shape==='ellipse'){
+      const rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2;if(!rx||!ry)return [];
+      const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+      trail=Array.from({length:96},(_,i)=>({x:cx+rx*Math.cos(i*Math.PI/48),y:cy+ry*Math.sin(i*Math.PI/48)}));
+    }else if(shape==='lasso'){trail=[a,...trail,b];}else return [];
+    if(trail.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return [];
+    const stride=Math.max(1,Math.ceil(trail.length/1024));
+    const points=trail.filter((p,i)=>i%stride===0).map(p=>({x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))})).filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);
+    if(points.length<3)return [];
+    const first=points[0],second=points.find(p=>p.x!==first.x||p.y!==first.y);
+    return second&&points.some(p=>Math.abs((second.x-first.x)*(p.y-first.y)-(second.y-first.y)*(p.x-first.x))>1e-8)?points:[];
+  }
   function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
   function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
   // Ordered operations are composited only on a separate transparent mask.
@@ -409,7 +425,7 @@ let currentAudioTrackId = null;
       }
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,undo,reset,paintMask});
+  return Object.freeze({edit,rectangle,selection,undo,reset,paintMask});
 });
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
