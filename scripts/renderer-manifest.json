@@ -8,6 +8,7 @@
     "src/battlemap/map-assets.js",
     "src/battlemap/map-video.js",
     "src/battlemap/map-persistence.js",
+    "src/battlemap/map-catalog.js",
     "src/battlemap/map-command.js",
     "src/battlemap/map-painter.js",
     "src/ui/controller-bootstrap.js",

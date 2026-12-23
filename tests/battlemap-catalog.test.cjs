@@ -1,0 +1,19 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const model=require('../src/battlemap/map-document.js');
+const catalog=require('../src/battlemap/map-catalog.js');
+const entry=id=>({id,name:id,map:{version:1,doc:model.createMapDocument(),base:1,kind:'image',layers:[]}});
+test('catalog persists independent map records and copies without changing originals',()=>{
+ let raw=null;const storage={getItem:()=>raw,setItem:(key,value)=>{raw=value;}};
+ const a=catalog.open(storage);a.save(entry('a'));a.save(entry('b'));const b=catalog.open(storage);
+ assert.equal(b.list().length,2);const copy=b.get('a');copy.map.doc.view.zoom=2;assert.equal(b.get('a').map.doc.view.zoom,1);
+ b.remove('a');assert.deepEqual(catalog.open(storage).list().map(e=>e.id),['b']);
+});
+test('quota failure leaves previous catalog intact',()=>{
+ let raw=JSON.stringify([entry('a')]);const a=catalog.open({getItem:()=>raw,setItem(){throw Error('quota');}});
+ assert.throws(()=>a.save(entry('b')),/quota/);assert.equal(a.list().length,1);
+});
+test('malformed storage is not silently overwritten',()=>{
+ const a=catalog.open({getItem:()=>'{',setItem(){throw Error('unexpected write');}});
+ assert.ok(a.error);assert.throws(()=>a.save(entry('a')));
+});

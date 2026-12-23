@@ -2,6 +2,20 @@
 (function(root){
   'use strict';
   const english = {
+  "Подготовленные карты": "Prepared maps",
+  "Открыть подготовленную карту": "Open prepared map",
+  "Удалить запись карты": "Delete map entry",
+  "Каталог карт": "Map catalog",
+  "Название карты": "Map name",
+  "Сохранить карту": "Save map",
+  "Сохранить копию карты": "Save map copy",
+  "Выбери подготовленную карту": "Select prepared map",
+  "Подготовка карты без экрана": "Preparing map without display",
+  "Не удалось восстановить карту: проверь оригиналы в медиатеке.": "Could not restore map: check original files in the library.",
+  "Удалить подготовленную карту?": "Delete prepared map?",
+  "Запись карты удалена. Оригиналы сохранены.": "Map entry deleted. Original files retained.",
+  "Не удалось сохранить каталог карт.": "Could not save map catalog.",
+  "Карта сохранена в каталоге.": "Map saved to catalog.",
   "Ожидание подтверждения экрана…": "Waiting for display confirmation…",
   "Карта подтверждена экраном.": "Map confirmed by display.",
   "Экран не подтвердил карту. Повтори применение.": "Display did not confirm the map. Apply again.",
