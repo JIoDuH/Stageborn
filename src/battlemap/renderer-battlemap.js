@@ -19,14 +19,16 @@ function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}catch{}
 }
+function releaseBattlemapLayers(images){
+  for(const bitmap of images.values()){try{bitmap.close();}catch(error){console.error('Battlemap bitmap cleanup failed',error);}}
+  images.clear();
+}
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   const p=battlemapPresentation;battlemapPresentation=null;
   p.observer?.disconnect();
   if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);
-  p.stopVideo?.();
-  for(const bitmap of p.layerImages.values())bitmap.close();
-  p.layerImages.clear();
+  try{p.stopVideo?.();}finally{releaseBattlemapLayers(p.layerImages);}
 }
 function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
@@ -54,15 +56,15 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
       try{globalThis.stagebornBattlemapAssets.checkBudget(layerImages.values(),bitmap);}catch(error){bitmap.close();throw error;}
       layerImages.set(id,bitmap);
     }
-  }catch{for(const bitmap of layerImages.values())bitmap.close();
+  }catch{releaseBattlemapLayers(layerImages);
     if(token===visualGeneration)cancelTransition();
     return;
   }
-  if(token!==visualGeneration){for(const bitmap of layerImages.values())bitmap.close();return;}
+  if(token!==visualGeneration){releaseBattlemapLayers(layerImages);return;}
   const canvas=document.createElement('canvas');
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   const ctx=canvas.getContext('2d');
-  if(!ctx){for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
+  if(!ctx){releaseBattlemapLayers(layerImages);cancelTransition();return;}
   const image=pending.el;
   const mask=document.createElement('canvas');
   const transitionMask=document.createElement('canvas');
@@ -79,7 +81,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
   };
-  try{presentation.redraw();}catch{for(const bitmap of layerImages.values())bitmap.close();cancelTransition();return;}
+  try{presentation.redraw();}catch{releaseBattlemapLayers(layerImages);cancelTransition();return;}
   disposeBattlemap();
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);

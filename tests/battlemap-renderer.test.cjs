@@ -145,3 +145,12 @@ test('late layer decode cannot replace a newer map and releases its bitmap',asyn
   assert.equal(calls.commit,1);assert.equal(closed,1);
   context.disposeBattlemap();
 });
+
+test('layer disposal continues when one bitmap fails to close',async()=>{
+ const {context}=harness(),doc=model.createMapDocument(),file=new Blob(['image']);
+ doc.layers=['a','b'].map((id,order)=>({id,name:id,visible:true,locked:false,opacity:1,order,assetId:id}));
+ let decoded=0,closed=0;context.console={error(){}};
+ context.createImageBitmap=async()=>{const first=++decoded===1;return {width:10,height:10,close(){closed++;if(first)throw Error('close');}};};
+ await context.openBattlemap(file,doc,[{id:'a',file},{id:'b',file}]);
+ context.disposeBattlemap();context.disposeBattlemap();assert.equal(closed,2);
+});
