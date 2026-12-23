@@ -34,7 +34,7 @@
     const height = positive(viewport && viewport.height, 'viewport.height');
     const x = finite(point && point.x, 'point.x') - t.centerX;
     const y = finite(point && point.y, 'point.y') - t.centerY;
-    const angle = t.rotation * Math.PI / 180;
+    const angle = (t.rotation % 360) * Math.PI / 180;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     return {
@@ -49,7 +49,7 @@
     const height = positive(viewport && viewport.height, 'viewport.height');
     const x = (finite(point && point.x, 'point.x') - width / 2) / t.zoom;
     const y = (finite(point && point.y, 'point.y') - height / 2) / t.zoom;
-    const angle = -t.rotation * Math.PI / 180;
+    const angle = -(t.rotation % 360) * Math.PI / 180;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     return {
@@ -178,7 +178,7 @@
     return [[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]].map(([x,y])=>screenToMap({x,y},view,viewport));
   }
   function fitMapView(map,viewport,rotation=0){
-    const angle=finite(rotation,'rotation')*Math.PI/180,w=positive(map.width,'map.width'),h=positive(map.height,'map.height');
+    const angle=(finite(rotation,'rotation')%360)*Math.PI/180,w=positive(map.width,'map.width'),h=positive(map.height,'map.height');
     const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
     return {centerX:w/2,centerY:h/2,rotation,zoom:Math.min(positive(viewport.width,'width')/(w*c+h*s),positive(viewport.height,'height')/(w*s+h*c))};
   }

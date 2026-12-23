@@ -67,3 +67,13 @@ test('map distances and physical display calibration are independent', () => {
   assert.throws(()=>geometry.physicalZoom(0,25.4,4),/mapLength/);
   assert.throws(()=>geometry.hexCellAt({x:0,y:0},{cellSize:10,originX:NaN}),/originX/);
 });
+
+test('large accumulated rotations retain equivalent camera geometry',()=>{
+ const viewport={width:800,height:600},map={width:1000,height:700},point={x:123,y:456};
+ for(const rotation of [360*1e12+37,-360*1e12-37,Number.MAX_VALUE]){
+  const view={centerX:500,centerY:350,zoom:2,rotation},normal={...view,rotation:rotation%360};
+  assert.deepEqual(geometry.mapToScreen(point,view,viewport),geometry.mapToScreen(point,normal,viewport));
+  assert.deepEqual(geometry.screenToMap(point,view,viewport),geometry.screenToMap(point,normal,viewport));
+  assert.equal(geometry.fitMapView(map,viewport,rotation).zoom,geometry.fitMapView(map,viewport,normal.rotation).zoom);
+ }
+});
