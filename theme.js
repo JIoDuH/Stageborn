@@ -70,6 +70,8 @@
   "Скрыть всю карту": "Hide entire map",
   "Показать всю карту": "Reveal entire map",
   "Свернуть редактор": "Minimize editor",
+  "Источник боевой сцены": "Battle scene source",
+  "Локальная карта": "Local map",
   "Сначала заверши работу с текущим редактором карты.": "Finish working with the current map editor first.",
   "Открыть каталог карт": "Open map catalog",
   "Выделяй область перетаскиванием. Затем примени настройки.": "Drag to select an area, then apply settings.",

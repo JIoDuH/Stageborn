@@ -187,3 +187,7 @@ Use one camera and actual target viewport dimensions, with proportional preview 
 Interaction baseline: selected tool + primary mouse button; Ctrl+drag temporarily pans; wheel zooms; Shift+wheel rotates; Alt+primary temporarily points; Ctrl+Z undoes fog edit; Escape cancels gesture. Capture the gesture mode at pointer-down, handle pointer cancellation, and avoid intercepting shortcuts in text inputs. Provide accessible named toolbar controls and translated hints. These shortcut assignments are implementation defaults, subject to real-world acceptance and OS modifier conflicts.
 
 Implement viewport synchronization and workspace redesign before repeating acceptance. No release, merge or packaging without owner approval.
+
+## Owner feedback — 2026-12-24
+
+The local editor can be minimized independently of the player scene. Minimize retains draft fields, layers, fog, tools and freeze; explicit World/Battle switching restores ordinary media using configured transitions. Local map and Web Source are alternative battle sources; select the source in World mode. Only one retained editor is supported for now. A session saved in World mode retains ordinary media, not the inactive transient map; save the map to the prepared catalog for reuse. Active battle sessions must not fall back to an unmasked source. Manual acceptance remains required on physical displays.

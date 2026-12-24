@@ -39,11 +39,11 @@
     const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const trackKeys=playlist=>playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;});
-    const saveMap=screen=>{if(!screen.battlemap)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
+    const saveMap=screen=>{if(!screen.battlemap||screen.battlemapWorld)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
     const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
-      visual:screen.visualFile ? key(screen.visualFile) : null,
+      visual:screen.battlemap&&!screen.battlemapWorld?null:screen.visualFile ? key(screen.visualFile) : null,
       battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;

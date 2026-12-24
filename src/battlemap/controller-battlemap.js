@@ -301,7 +301,7 @@
       releaseLayerBitmaps();
       if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
-      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};if(screen)screen.battlemapWorld=false;
+      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};if(screen){screen.battlemapWorld=false;screen.battleSource='local';}
       if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
@@ -412,13 +412,13 @@
     if(battlemapDialog.open)battlemapDialog.close();
   }
   function minimizeBattlemap(){
-    if(!battlemapEdit)return;
+    if(!battlemapEdit||battlemapEdit.minimized)return;
     battlemapEdit.minimized=true;battlemapDrag=null;hideBattlemapRuler();battlemapDialog.close();
   }
   function switchLocalBattlemapWorld(id,screen){
     if(battlemapLocalTarget(id)!==screen)return;
     if(screen.battlemapWorld){
-      screen.battlemapWorld=false;
+      screen.battleSource='local';screen.battlemapWorld=false;
       if(battlemapEdit?.id===id){battlemapEdit.liveFailed=false;flushBattlemapLive(battlemapEdit);}
       else if(screen.battlemap)submitBattlemap(id,screen,screen.battlemap,()=>{},true);
       renderScreens();return;
@@ -433,7 +433,7 @@
   document.querySelector('#battlemapCancel').onclick=requestBattlemapClose;
   document.querySelector('#battlemapMinimize')?.addEventListener('click',minimizeBattlemap);
   battlemapDialog.addEventListener('cancel',event=>{event.preventDefault();minimizeBattlemap();});
-  battlemapDialog.addEventListener('close',()=>{if(battlemapEdit?.minimized){battlemapEdit.minimized=false;return;}if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
+  battlemapDialog.addEventListener('close',()=>{if(battlemapDialog.open||battlemapEdit?.minimized){battlemapEdit.minimized=false;return;}if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;

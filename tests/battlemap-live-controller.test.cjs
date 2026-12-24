@@ -47,3 +47,7 @@ test('world mode suppresses live map updates',()=>{
  const h=harness();h.screen.battlemapWorld=true;h.edit.doc={...h.edit.doc,view:{zoom:2}};
  h.ctx.flushBattlemapLive(h.edit);assert.deepEqual(h.calls,[]);
 });
+
+test('repeated minimize requests do not close the editor twice',()=>{
+ const h=harness();h.ctx.hideBattlemapRuler=()=>{};h.ctx.minimizeBattlemap();h.ctx.minimizeBattlemap();assert.deepEqual(h.calls,['close']);
+});
