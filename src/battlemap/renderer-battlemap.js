@@ -140,7 +140,8 @@ function updateBattlemap(doc){
   const previous=p.doc,tool=p.tool;
   const previousTransition=p.fogTransition;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
-  p.tool=null;stopBattlemapToolAnimation(p);
+  // Tool coordinates belong to the map, not its camera or fog state.
+  // Keep the current tool and animation when updating the same map.
   const fog=globalThis.stagebornBattlemapFog;
   const kind=fog?fog.transitionKind(previous.fog,p.doc.fog):'replace';
   try{
