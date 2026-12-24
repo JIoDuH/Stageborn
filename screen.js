@@ -423,10 +423,10 @@ let currentAudioTrackId = null;
     const first=points[0],second=points.find(p=>p.x!==first.x||p.y!==first.y);
     return second&&points.some(p=>Math.abs((second.x-first.x)*(p.y-first.y)-(second.y-first.y)*(p.x-first.x))>1e-8)?points:[];
   }
-  function revealAll(doc,id){return edit(reset(doc),'reveal',rectangle({x:0,y:0},doc.map,doc.map),id);}
+  function revealAll(doc,id){return edit(reset(doc),'reveal',rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map),id);}
   function enable(doc,id){return doc.fog.enabled?doc:revealAll(doc,id);}
   function coverage(doc){
-    const full=rectangle({x:0,y:0},doc.map,doc.map);let state='hidden';
+    const full=rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map);let state='hidden';
     if(!doc.fog.enabled)return 'revealed';
     for(const region of doc.fog.regions){const whole=JSON.stringify(region.points)===JSON.stringify(full);if(whole)state=region.operation==='hide'?'hidden':'revealed';else if((state==='hidden'&&region.operation==='reveal')||(state==='revealed'&&region.operation==='hide'))state='partial';}
     return state;

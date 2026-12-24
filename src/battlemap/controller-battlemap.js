@@ -139,8 +139,8 @@
   }
   function redrawBattlemapPreview(){
     scheduleBattlemapLive();
-    if(battlemapEdit){try{const state=globalThis.stagebornBattlemapFog.coverage(readBattlemapFields(battlemapEdit.doc));document.querySelector('#battlemapFogReset')?.setAttribute('aria-pressed',String(state==='hidden'));document.querySelector('#battlemapFogRevealAll')?.setAttribute('aria-pressed',String(state==='revealed'));}catch{}}
     paintBattlemapPreview();
+    if(battlemapEdit){try{const state=globalThis.stagebornBattlemapFog.coverage(readBattlemapFields(battlemapEdit.doc));document.querySelector('#battlemapFogReset')?.setAttribute('aria-pressed',String(state==='hidden'));document.querySelector('#battlemapFogRevealAll')?.setAttribute('aria-pressed',String(state==='revealed'));}catch{}}
   }
   function paintBattlemapPreview(){
     if(!battlemapDialog.open||!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;

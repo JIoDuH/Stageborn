@@ -375,10 +375,10 @@
     const first=points[0],second=points.find(p=>p.x!==first.x||p.y!==first.y);
     return second&&points.some(p=>Math.abs((second.x-first.x)*(p.y-first.y)-(second.y-first.y)*(p.x-first.x))>1e-8)?points:[];
   }
-  function revealAll(doc,id){return edit(reset(doc),'reveal',rectangle({x:0,y:0},doc.map,doc.map),id);}
+  function revealAll(doc,id){return edit(reset(doc),'reveal',rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map),id);}
   function enable(doc,id){return doc.fog.enabled?doc:revealAll(doc,id);}
   function coverage(doc){
-    const full=rectangle({x:0,y:0},doc.map,doc.map);let state='hidden';
+    const full=rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map);let state='hidden';
     if(!doc.fog.enabled)return 'revealed';
     for(const region of doc.fog.regions){const whole=JSON.stringify(region.points)===JSON.stringify(full);if(whole)state=region.operation==='hide'?'hidden':'revealed';else if((state==='hidden'&&region.operation==='reveal')||(state==='revealed'&&region.operation==='hide'))state='partial';}
     return state;
@@ -1266,17 +1266,17 @@
     const config=iconButton(t('Источник боевой сцены'),'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
     const localMap=!!screen.battlemap||battlemapEdit?.id===id;
     const battle=screen.webMode==='battle'||(localMap&&!screen.battlemapWorld);
-    const source=document.createElement('select');source.setAttribute('aria-label',t('Источник боевой сцены'));source.style.gridColumn='1/-1';
-    source.add(new Option(t('Локальная карта'),'local'));if(window.stagebornWebSource)source.add(new Option('Web Source','web'));
-    source.value=screen.battleSource||(localMap?'local':window.stagebornWebSource?'web':'local');
-    source.disabled=battle||!!screen.webBusy;
-    const selectedSource=source.value;
+    const selectedSource=screen.battleSource||(localMap||!window.stagebornWebSource?'local':'web');
 
     const toggle=iconButton(battle?t('Бой → Мир'):t('Мир → Бой'),!battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
     toggle.disabled=!screen.ready||!!screen.webBusy||(!battle&&selectedSource==='web'&&!screen.webURL);
     config.disabled=!!screen.webBusy;
     config.onclick=()=>{
-      source.value=screen.battleSource||selectedSource;
+      const source=document.createElement('fieldset');source.className='battleSourceChoices';source.setAttribute('aria-label',t('Источник боевой сцены'));
+      const choices=[];
+      for(const [value,label] of [['local',t('Локальная карта')],...(window.stagebornWebSource?[['web','Web Source']]:[])]){const option=document.createElement('label');const radio=document.createElement('input');radio.type='radio';radio.name='battleSource';radio.value=value;radio.checked=value===selectedSource;option.append(radio,document.createTextNode(label));source.append(option);choices.push(radio);}
+      source.disabled=battle||!!screen.webBusy;
+      const sourceValue=()=>choices.find(r=>r.checked)?.value||'local';
       const dialog=document.createElement('dialog');dialog.className='battleSourceDialog';
       const heading=document.createElement('h2');heading.textContent=t('Источник боевой сцены');
       const address=document.createElement('input');address.type='url';address.value=screen.webURL||'';address.placeholder='https://…';address.disabled=battle;
@@ -1288,12 +1288,12 @@
       const save=document.createElement('button');save.textContent=t('Сохранить');
       const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>dialog.close();
       function validate(){
-        if(source.value!=='web')return true;
+        if(sourceValue()!=='web')return true;
         try{const u=new URL(address.value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port==='8765')throw Error();address.value=u.href;return true;}
         catch{status.textContent=t('Недопустимый адрес Web Source');return false;}
       }
-      function sync(){row.hidden=source.value!=='web';retry.disabled=!!screen.webBusy||!screen.ready||!address.value.trim()||(battle&&screen.webMode!=='battle');}
-      function apply(){if(screens.get(id)!==screen||!validate())return false;screen.battleSource=source.value;if(source.value==='web')screen.webURL=address.value;return true;}
+      function sync(){row.hidden=sourceValue()!=='web';retry.disabled=!!screen.webBusy||!screen.ready||!address.value.trim()||(battle&&screen.webMode!=='battle');}
+      function apply(){if(screens.get(id)!==screen||!validate())return false;screen.battleSource=sourceValue();if(sourceValue()==='web')screen.webURL=address.value;return true;}
       source.onchange=sync;address.oninput=sync;
       save.onclick=()=>{if(!apply())return;dialog.close();renderScreens();};
       retry.onclick=async()=>{
@@ -3123,8 +3123,8 @@
   }
   function redrawBattlemapPreview(){
     scheduleBattlemapLive();
-    if(battlemapEdit){try{const state=globalThis.stagebornBattlemapFog.coverage(readBattlemapFields(battlemapEdit.doc));document.querySelector('#battlemapFogReset')?.setAttribute('aria-pressed',String(state==='hidden'));document.querySelector('#battlemapFogRevealAll')?.setAttribute('aria-pressed',String(state==='revealed'));}catch{}}
     paintBattlemapPreview();
+    if(battlemapEdit){try{const state=globalThis.stagebornBattlemapFog.coverage(readBattlemapFields(battlemapEdit.doc));document.querySelector('#battlemapFogReset')?.setAttribute('aria-pressed',String(state==='hidden'));document.querySelector('#battlemapFogRevealAll')?.setAttribute('aria-pressed',String(state==='revealed'));}catch{}}
   }
   function paintBattlemapPreview(){
     if(!battlemapDialog.open||!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
