@@ -17,6 +17,23 @@
     return true;
   }
   const battlemapDialog=document.querySelector('#battlemapDialog');
+  const battlemapDrawer=document.querySelector('#battlemapDrawer');
+  function showBattlemapEditor(){
+    battlemapDialog.show();battlemapDialog.classList.remove('mapExpanded');
+    document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
+    battlemapDrawer.setAttribute('aria-expanded','true');
+    battlemapDialog.focus({preventScroll:true});
+  }
+  battlemapDrawer.addEventListener('click',()=>{
+    if(battlemapDialog.open){minimizeBattlemap();return;}
+    if(battlemapEdit){battlemapEdit.minimized=false;showBattlemapEditor();refreshBattlemapEditor();return;}
+    editBattlemap();
+  });
+  battlemapDialog.addEventListener('close',()=>{
+    battlemapDrawer.setAttribute('aria-expanded','false');
+    battlemapDialog.classList.remove('mapExpanded');
+    document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
+  });
   const battlemapForm=document.querySelector('#battlemapForm');
   let battlemapEdit=null,battlemapOpening=false;
   const battlemapPreview=document.querySelector('#battlemapPreview');
@@ -213,6 +230,15 @@
     for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
     const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle'),miniHeader=miniWindow?.querySelector('span'),miniArea=miniDock?.parentElement;
     let miniDockSide='left',miniWindowDrag=null;
+    function miniCollapseOffset(side,left,width,areaWidth,handleWidth){
+      return side==='left'?handleWidth-width-left:areaWidth-handleWidth-left;
+    }
+    function syncMiniCollapseOffset(){
+      if(!miniDock||!miniArea||!miniToggle)return;
+      const left=parseFloat(miniDock.style.left)||0;
+      const offset=miniCollapseOffset(miniDockSide,left,miniDock.offsetWidth,miniArea.clientWidth,miniToggle.offsetWidth);
+      miniDock.style.setProperty('--mini-collapse-x',offset+'px');
+    }
     function updateMiniDockSide(){
       if(!miniDock||!miniWindow||!miniArea)return;
       if(!miniDock.classList.contains('miniCollapsed')){
@@ -224,7 +250,7 @@
       miniToggle.textContent=closed?(miniDockSide==='left'?'›':'‹'):(miniDockSide==='left'?'‹':'›');
       miniToggle.setAttribute('aria-expanded',String(!closed));
       miniToggle.setAttribute('aria-label',closed?'Развернуть мини-карту':'Свернуть мини-карту');
-      miniToggle.title=miniToggle.getAttribute('aria-label');
+      miniToggle.title=miniToggle.getAttribute('aria-label');syncMiniCollapseOffset();
     }
     function setMiniDockPosition(left,top){
       if(!miniDock||!miniWindow||!miniArea||miniDock.classList.contains('miniCollapsed'))return;
@@ -235,11 +261,11 @@
     }
     if(miniDock){miniDock.style.left='8px';miniDock.style.top='8px';}
     if(miniWindow)new ResizeObserver(()=>{setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0);paintBattlemapPreview();}).observe(miniWindow);
-    if(miniArea)new ResizeObserver(()=>setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0)).observe(miniArea);
+    if(miniArea)new ResizeObserver(()=>{setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0);syncMiniCollapseOffset();}).observe(miniArea);
     miniToggle?.addEventListener('click',()=>{
       const closed=miniDock.classList.contains('miniCollapsed');
       if(!closed)updateMiniDockSide();
-      miniDock.classList.toggle('miniCollapsed',!closed);miniWindow.inert=!closed;updateMiniDockSide();
+      miniDock.classList.toggle('miniCollapsed',!closed);miniWindow.inert=!closed;if(closed)setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0);updateMiniDockSide();
     });
     miniHeader?.addEventListener('pointerdown',e=>{
       if(e.button!==0||e.target.closest('button')||miniDock.classList.contains('miniCollapsed'))return;
@@ -304,6 +330,7 @@
     }
     battlemapDialog.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&(battlemapDrag||battlemapTool)){e.preventDefault();cancelMapAction();return;}
+      if(e.key==='Escape'&&!editingTarget(e)){e.preventDefault();minimizeBattlemap();return;}
       if(editingTarget(e)||e.target===mini||e.altKey||e.metaKey)return;
       const key=e.key.toLowerCase();
       if(e.ctrlKey){if(key==='z'||key==='s'){e.preventDefault();document.querySelector(key==='z'?'#battlemapFogUndo':'#battlemapCatalogSave')?.click();}return;}
@@ -393,7 +420,7 @@
   async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null,enterBattle=false){
     if(battlemapOpening||battlemapDialog.open)return;
     if(battlemapEdit){
-      if(!prepared&&battlemapEdit.id===targetId){battlemapEdit.minimized=false;battlemapDialog.showModal();refreshBattlemapEditor();return;}
+      if(!prepared&&battlemapEdit.id===targetId){battlemapEdit.minimized=false;showBattlemapEditor();refreshBattlemapEditor();return;}
       say(t('Сначала заверши работу с текущим редактором карты.'));return;
     }
     const ids=targetId?[targetId]:visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
@@ -426,7 +453,7 @@
       refreshBattlemapEditor();
       if(catalogSelect){renderMapCatalog(catalogId||'');document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;}
       battlemapEdit.savedSignature=catalogId?battlemapSignature(battlemapEdit):null;
-      battlemapError('');battlemapDialog.showModal();renderBattlemapLayers();refreshBattlemapEditor();
+      battlemapError('');showBattlemapEditor();renderBattlemapLayers();refreshBattlemapEditor();
       if(kind==='video'){battlemapVideoStop=globalThis.stagebornBattlemapVideo.watch(battlemapBitmap,paintBattlemapPreview);battlemapBitmap.play().catch(()=>{});}
     }catch{releaseLayerBitmaps();releaseBattlemapSource();battlemapEdit=null;say('Не удалось загрузить карту.');}
     finally{battlemapOpening=false;closeBattlemapResource(()=>source?.close());}
@@ -502,7 +529,7 @@
   document.querySelector('#mapExpand')?.addEventListener('click',event=>{
     const expanded=battlemapDialog.classList.toggle('mapExpanded');
     event.currentTarget.setAttribute('aria-pressed',String(expanded));
-    redrawBattlemapPreview();
+    paintBattlemapPreview();
   });
   document.querySelector('#mapGridShortcut')?.addEventListener('click',()=>{
     if(!battlemapEdit)return;
