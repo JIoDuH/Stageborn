@@ -33,7 +33,8 @@
       save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==entry.id),copy(entry)]);},
       saveMany(batch){if(!Array.isArray(batch)||!batch.length||!batch.every(valid)||new Set(batch.map(e=>e.id)).size!==batch.length)throw Error('invalid map batch');const ids=new Set(batch.map(e=>e.id));commit(old=>[...old.filter(e=>!ids.has(e.id)),...copy(batch)]);},
       updateMap(id,name,map){const previous=entries.find(e=>e.id===id);const entry={...previous,id,name,map};if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==id),copy(entry)]);},
-      remove(id){commit(old=>old.filter(e=>e.id!==id));}};
+      remove(id){commit(old=>old.filter(e=>e.id!==id));},
+      removeMany(ids){if(!Array.isArray(ids)||!ids.every(id=>typeof id==='string'))throw Error('invalid map ids');const wanted=new Set(ids);commit(old=>old.filter(e=>!wanted.has(e.id)));}};
   }
   return Object.freeze({KEY,open});
 });

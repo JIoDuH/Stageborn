@@ -1,4 +1,4 @@
-  let mediaCategory='all',selectedMapId=null;
+  let mediaCategory='all',selectedMapId=null;const selectedMapIds=new Set();let mapAnchor=null;
   const collectionStorage='stageborn-collections-v1';
   let catalog={folders:[],meta:{},collapsed:false};
   let catalogRevision=0;
@@ -38,8 +38,9 @@
   }
 
   function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
-  function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();}
+  function switchCollection(id){collectionId=id;selection.clear();selectedMapIds.clear();selectedMapId=null;mapAnchor=null;selected=-1;anchor=null;renderTree();filterMedia();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
+  function assignMaps(ids,id){if(!catalog.folders.some(f=>f.id===id))return;const wanted=new Set(ids),batch=mapCatalog.list().filter(item=>wanted.has(item.id)).map(item=>({...item,folders:[...new Set([...(item.folders||[]),id])]}));if(!batch.length)return;mapCatalog.saveMany(batch);render();}
   function createMediaCatalogIndex(files,isAudio,isImage,isVideo,metaFor,naturalOrder){
     const columns={audio:[],image:[],video:[]};
     for(let index=0;index<files.length;index++){
@@ -125,9 +126,9 @@
       const b=document.createElement('button');b.className='collectionName';b.textContent=name;b.title=name;b.setAttribute('aria-pressed',String(collectionId===id));b.onclick=()=>switchCollection(id);row.append(b);
       if(folder){const del=document.createElement('button');del.className='collectionDelete';del.title=t('Удалить коллекцию');del.setAttribute('aria-label',t('Удалить коллекцию ') + name);del.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';del.onclick=()=>deleteCollection(id);row.append(del);
         b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-folder',id);e.dataTransfer.effectAllowed='move';};
-        row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
+        row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-map-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
         row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.style.outline='';};
-        row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.style.outline='';mediaPanel.classList.remove('drag-over');if(e.dataTransfer.types.includes('Files'))return importDrop(e,id);const moving=e.dataTransfer.getData('application/x-stageborn-folder');if(moving){const f=catalog.folders.find(x=>x.id===moving);if(!f||collectionDeletion(moving,'tree').ids.has(id))return say('Нельзя переместить коллекцию внутрь себя.');f.parent=id;saveCatalog();renderTree();return;}try{const keys=JSON.parse(e.dataTransfer.getData('application/x-stageborn-items'));assignFiles(selectFilesByKeys(files,keys,keyFor),id);}catch(err){console.warn(err);}};
+        row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.style.outline='';mediaPanel.classList.remove('drag-over');if(e.dataTransfer.types.includes('Files'))return importDrop(e,id);const moving=e.dataTransfer.getData('application/x-stageborn-folder');if(moving){const f=catalog.folders.find(x=>x.id===moving);if(!f||collectionDeletion(moving,'tree').ids.has(id))return say('Нельзя переместить коллекцию внутрь себя.');f.parent=id;saveCatalog();renderTree();return;}try{const mapData=e.dataTransfer.getData('application/x-stageborn-map-items');if(mapData){assignMaps(JSON.parse(mapData),id);return;}const keys=JSON.parse(e.dataTransfer.getData('application/x-stageborn-items'));assignFiles(selectFilesByKeys(files,keys,keyFor),id);}catch(err){console.warn(err);}};
         b.oncontextmenu=async e=>{e.preventDefault();const name=await askDialog('Переименовать коллекцию',folder.name,'Сохранить');if(name?.trim()){folder.name=name.trim();saveCatalog();renderTree();}};
       }root.append(row);
     };
@@ -163,30 +164,72 @@
     }catch(error){console.warn(error);say('Не удалось преобразовать изображения в карты.');}finally{convertingMaps=false;}
   }
   function mapMaterialMenu(item,event){
-    const base=files.find(f=>fileKeys.get(f)===item.map.base);
+    if(!selectedMapIds.has(item.id)){
+      selection.clear();selected=-1;anchor=null;selectedMapIds.clear();selectedMapIds.add(item.id);mapAnchor=item.id;selectedMapId=item.id;syncSelection();updateButtons();
+    }
+    const items=mapCatalog.list().filter(entry=>selectedMapIds.has(entry.id));
+    if(!items.length)return;
+    const single=items.length===1?items[0]:null,base=single?files.find(f=>fileKeys.get(f)===single.map.base):null;
     const refresh=()=>{renderMapCatalog();filterMedia();};
-    const update=patch=>{const current=mapCatalog.get(item.id);if(current)save({...current,...patch});};
-    const save=next=>{try{mapCatalog.save(next);refresh();}catch{say('Не удалось сохранить каталог карт.');}};
+    const updateMany=patch=>{try{mapCatalog.saveMany(items.map(entry=>({...entry,...patch(entry)})));refresh();}catch(error){console.warn(error);say('Не удалось сохранить каталог карт.');}};
     const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;
-    popupMenu(event,[[['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,item.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)],['edit','Редактировать карту',()=>loadPreparedBattlemap(item.id,id)],['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing],['edit','Сохранить копию карты',()=>save({...item,id:crypto.randomUUID(),converted:false,name:(item.name+' — '+t('Копия')).slice(0,120)})],['edit','Переименовать',async()=>{const name=await askDialog('Название',item.name,'Сохранить');if(name?.trim())update({name:name.trim().slice(0,120)});}]], [['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>update({favorite:!item.favorite})],['tag','Управление тегами',async()=>{const tags=await askDialog('Теги через запятую',(item.tags||[]).join(', '),'Сохранить');if(tags!==null)update({tags:[...new Set(tags.split(',').map(normalizeTag).filter(Boolean))]});}],['folder','Добавить в коллекции',()=>{const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const checks=[],path=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(item.folders||[]).includes(folder.id);checks.push([input,folder.id]);label.append(input,document.createTextNode(path(folder.id)));form.append(label);}for(const [value,label] of [['save','Сохранить'],['cancel','Отмена']]){const button=document.createElement('button');button.value=value;button.textContent=t(label);form.append(button);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save')update({folders:checks.filter(([input])=>input.checked).map(([,id])=>id)});d.remove();};d.showModal();}]], [['trash','Удалить запись карты',async()=>{if(!await askDialog('Удалить подготовленную карту?',null,'Удалить'))return;try{mapCatalog.remove(item.id);refresh();say('Запись карты удалена. Оригиналы сохранены.');}catch{say('Не удалось сохранить каталог карт.');}}]]]);
+    const primary=[];
+    if(single){
+      primary.push(['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,single.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)]);
+      primary.push(['edit','Редактировать карту',()=>loadPreparedBattlemap(single.id,id)]);
+      primary.push(['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing]);
+      primary.push(['edit','Сохранить копию карты',()=>{try{mapCatalog.save({...single,id:crypto.randomUUID(),converted:false,name:(single.name+' — '+t('Копия')).slice(0,120)});refresh();}catch{say('Не удалось сохранить копию карты.');}}]);
+      primary.push(['edit','Переименовать',async()=>{const name=await askDialog('Название',single.name,'Сохранить');if(name?.trim())updateMany(entry=>entry.id===single.id?{name:name.trim().slice(0,120)}:{});}]);
+    }else{
+      primary.push(['edit','Сохранить копии карт',()=>{try{mapCatalog.saveMany(items.map(entry=>({...entry,id:crypto.randomUUID(),converted:false,name:(entry.name+' — '+t('Копия')).slice(0,120)})));refresh();}catch{say('Не удалось сохранить копии карт.');}}]);
+    }
+    const allFavorite=items.every(entry=>entry.favorite);
+    const tagsAction=async()=>{
+      if(single){const value=await askDialog('Теги через запятую',(single.tags||[]).join(', '),'Сохранить');if(value!==null)updateMany(()=>({tags:[...new Set(value.split(',').map(normalizeTag).filter(Boolean))]}));}
+      else{const value=await askDialog('Добавить теги через запятую','','Добавить');if(value!==null){const additions=value.split(',').map(normalizeTag).filter(Boolean);updateMany(entry=>({tags:[...new Set([...(entry.tags||[]),...additions])]}));}}
+    };
+    const foldersAction=()=>{
+      const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';
+      const checks=[],path=createFolderPathResolver(catalog.folders);
+      for(const folder of catalog.folders){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=items.some(entry=>(entry.folders||[]).includes(folder.id));checks.push([input,folder.id]);label.append(input,document.createTextNode(path(folder.id)));form.append(label);}
+      for(const [value,label] of [['save','Сохранить'],['cancel','Отмена']]){const button=document.createElement('button');button.value=value;button.textContent=t(label);form.append(button);}
+      d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save')updateMany(()=>({folders:checks.filter(([input])=>input.checked).map(([,folderId])=>folderId)}));d.remove();};d.showModal();
+    };
+    const removeAction=async()=>{
+      if(!await askDialog('Удалить подготовленные карты: '+items.length+'?',null,'Удалить'))return;
+      try{mapCatalog.removeMany(items.map(entry=>entry.id));selectedMapIds.clear();selectedMapId=null;mapAnchor=null;refresh();say('Записи карт удалены. Оригиналы сохранены.');}
+      catch{say('Не удалось удалить записи карт.');}
+    };
+    popupMenu(event,[primary,[['star',allFavorite?'Убрать из избранного':'Добавить в избранное',()=>updateMany(()=>({favorite:!allFavorite}))],['tag','Управление тегами',tagsAction],['folder','Добавить в коллекции',foldersAction]],[['trash','Удалить записи карт',removeAction]]]);
   }
   function renderPreparedMaps(terms){
     const list=document.querySelector('#filesMaps');if(!list)return;
     list.parentElement.hidden=!['all','map'].includes(mediaCategory);list.replaceChildren();
-    if(!['all','map'].includes(mediaCategory)){selectedMapId=null;return;}
+    if(!['all','map'].includes(mediaCategory)){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;return;}
     const all=mapCatalog.list(),recent=new Set(all.slice(-30).map(item=>item.id));
     const items=all.filter(item=>(collectionId==='all'||collectionId==='favorite'&&item.favorite||collectionId==='recent'&&recent.has(item.id)||(item.folders||[]).includes(collectionId))&&matchesMediaSearch({name:item.name},{alias:item.name,tags:item.tags||[]},terms)).sort((a,b)=>naturalOrder.compare(a.name,b.name));
-    if(!items.some(item=>item.id===selectedMapId))selectedMapId=null;
+    globalThis.stagebornMediaSelection.prune(selectedMapIds,items.map(item=>item.id));
+    if(!selectedMapIds.size)mapAnchor=null;
+    selectedMapId=[...selectedMapIds].at(-1)??null;
     for(const item of items){
-      const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapId===item.id));row.classList.toggle('selected',selectedMapId===item.id);
+      const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));row.classList.toggle('selected',selectedMapIds.has(item.id));
       const base=files.find(f=>fileKeys.get(f)===item.map.base);
       const thumb=document.createElement(base&&isImage(base)?'img':'div');thumb.className='thumb';
       if(base&&isImage(base)){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
       else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
-      row.onclick=()=>{selection.clear();selected=-1;anchor=null;selectedMapId=item.id;syncSelection();for(const node of list.children){const active=node.dataset.mapId===selectedMapId;node.classList.toggle('selected',active);node.setAttribute('aria-pressed',String(active));}updateButtons();renderScreens();};
+      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);
+      if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
+      row.onclick=event=>{
+        selection.clear();selected=-1;anchor=null;
+        mapAnchor=globalThis.stagebornMediaSelection.applyGesture(selectedMapIds,items.map(entry=>entry.id),item.id,event,mapAnchor).anchor;
+        selectedMapId=selectedMapIds.has(item.id)?item.id:[...selectedMapIds].at(-1)??null;
+        syncSelection();updateButtons();renderScreens();
+      };
       row.ondblclick=()=>{const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;if(screen)launchPreparedBattlemap(id,screen,item.id);else loadPreparedBattlemap(item.id);};
-      row.oncontextmenu=e=>{e.preventDefault();row.click();mapMaterialMenu(item,e);};row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();row.click();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
+      row.oncontextmenu=e=>{e.preventDefault();mapMaterialMenu(item,e);};
+      row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
+      row.draggable=true;
+      row.ondragstart=e=>{const ids=selectedMapIds.has(item.id)?[...selectedMapIds]:[item.id];e.dataTransfer.setData('application/x-stageborn-map-items',JSON.stringify(ids));e.dataTransfer.effectAllowed='copy';};
       list.append(row);
     }
     if(!items.length){const empty=document.createElement('div');empty.className='library-empty';empty.textContent=t('Подготовленных карт пока нет.');list.append(empty);}
@@ -245,12 +288,12 @@
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
   function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent=t('Оформление: ')+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,labelText] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t(labelText),v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append(t('Рамка'),select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [labelText,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t(labelText);b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
   function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [labelText,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t(labelText);b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(selectedMapId){selectedMapId=null;for(const row of document.querySelectorAll('#filesMaps [data-map-id]')){row.classList.remove('selected');row.setAttribute('aria-pressed','false');}}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>isImage(f)&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertImagesToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function materialMenu(file,event){if(selectedMapIds.size){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;syncSelection();}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>isImage(f)&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertImagesToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
   document.querySelector('#mediaSearch').addEventListener('input',filterMedia);
-  document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;selectedMapId=null;selection.clear();selected=-1;anchor=null;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
+  document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;selectedMapId=null;selectedMapIds.clear();mapAnchor=null;selection.clear();selected=-1;anchor=null;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
   const thumbQueue=[];
   let thumbBusy=false;
   const thumbObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){thumbObserver.unobserve(e.target);thumbQueue.push(e.target);}}runThumbQueue();},{root:document.querySelector('.library-columns'),rootMargin:'150px'});
@@ -329,10 +372,8 @@
         if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
 
         const choose = (event={}) => {
-          if(selectedMapId){selectedMapId=null;for(const row of document.querySelectorAll('#filesMaps [data-map-id]')){row.classList.remove('selected');row.setAttribute('aria-pressed','false');}}
-          if(event.shiftKey&&anchor!==null){const visible=visibleIndices(),a=visible.indexOf(anchor),b=visible.indexOf(index);if(!event.ctrlKey)selection.clear();for(const i of a<0?[index]:visible.slice(Math.min(a,b),Math.max(a,b)+1))selection.add(files[i]);}
-          else if(event.ctrlKey){if(selection.has(file))selection.delete(file);else selection.add(file);anchor=index;}
-          else {selection.clear();selection.add(file);anchor=index;}
+          selectedMapIds.clear();selectedMapId=null;mapAnchor=null;
+          anchor=globalThis.stagebornMediaSelection.applyGesture(selection,visibleIndices(),file,event,anchor).anchor;
           selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();
         };
         row.addEventListener('click', choose);
