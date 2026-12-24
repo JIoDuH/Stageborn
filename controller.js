@@ -2401,7 +2401,15 @@
   }
 
 
-const mediaStateVersions=new WeakMap();
+  // Постоянная медиатека: ссылки на оригиналы и устаревшие Blob-записи в IndexedDB.
+  let libraryDB;
+  let libraryReady = false;
+  let pendingWrites = 0;
+  const fileKeys = new WeakMap();
+  function syncMediaWatch(){
+    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{for(const path of failed)reportMediaBatch('watch',path);}).catch(console.warn);
+  }
+  const mediaStateVersions=new WeakMap();
   async function applyMediaState(state,report=reportMediaState){
     if(state.watchUnavailable){if(files.some(file=>file.path===state.path))report('watch',state.path);return;}
     const file=files.find(file=>file.path===state.path);
