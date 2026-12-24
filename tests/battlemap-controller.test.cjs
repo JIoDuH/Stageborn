@@ -22,7 +22,7 @@ test('controller fields preserve model identity and reject invalid zoom',()=>{
   const fields=new Map(),elements=new Map();
   const form={elements:{namedItem:name=>fields.get(name)},addEventListener(){}};
   elements.set('#battlemapForm',form);
-  for(const name of ['#battlemapDialog','#battlemapOpen','#battlemapCancel','#battlemapCalibrate'])elements.set(name,{addEventListener(){}});
+  for(const name of ['#battlemapDialog','#battlemapDrawer','#battlemapOpen','#battlemapCancel','#battlemapCalibrate'])elements.set(name,{addEventListener(){}});
   const context=vm.createContext({document:{querySelector:id=>elements.get(id)},stagebornBattlemapDocument:model,stagebornBattlemapGeometry:geometry});
   vm.runInContext(read('src/battlemap/controller-battlemap.js'),context);
   const doc=model.createMapDocument();
@@ -33,14 +33,14 @@ test('controller fields preserve model identity and reject invalid zoom',()=>{
   fields.get('zoom').valueAsNumber=0;assert.throws(()=>context.readBattlemapFields(doc),/view/);
 });
 test('battlemap dialog static labels have English translations',()=>{
-  const html=read('index.html');const start=html.indexOf('<dialog id="battlemapDialog"'),end=html.indexOf('</dialog>',start);
+  const html=read('index.html');const start=html.search(/<dialog\b[^>]*\bid="battlemapDialog"/),end=html.indexOf('</dialog>',start);
   assert.ok(start>=0&&end>start);
   const {translate}=require('../src/ui/theme.js');
   for(const match of html.slice(start,end).matchAll(/data-i18n="([^"]+)"/g))assert.notEqual(translate(match[1],'en'),match[1],match[1]);
 });
 
 test('catalog is located in the battlemap editor and all its labels are translated',()=>{
-  const html=read('index.html'),start=html.indexOf('class="battlemapCatalogControls"'),library=html.indexOf('<dialog id="battlemapDialog"'),toolbar=html.indexOf('</dialog>',library);
+  const html=read('index.html'),start=html.indexOf('class="battlemapCatalogControls"'),library=html.search(/<dialog\b[^>]*\bid="battlemapDialog"/),toolbar=html.indexOf('</dialog>',library);
   assert.ok(library<start&&start<toolbar);
   const {translate}=require('../src/ui/theme.js');
   for(const m of html.slice(start,toolbar).matchAll(/data-i18n="([^"]+)"/g))assert.notEqual(translate(m[1],'en'),m[1],m[1]);

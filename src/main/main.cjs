@@ -25,7 +25,19 @@ function guard(win,isController=false){
     return {action:'deny'};
   });
 }
-if(!app.requestSingleInstanceLock())app.quit();
+const receiver=require('./receiver.cjs');
+let receiverTarget=null,receiverError=null;
+try{receiverTarget=receiver.receiverURL(process.argv);}catch(error){receiverError=error;}
+if(receiverTarget||receiverError){
+ app.whenReady().then(async()=>{
+   if(receiverError)throw receiverError;
+   const {win,ready}=receiver.openReceiver({BrowserWindow,url:receiverTarget});
+   win.on('closed',()=>app.quit());
+   await ready;
+ }).catch(error=>{dialog.showErrorBox('Stageborn Receiver',error.message);app.quit();});
+ app.on('window-all-closed',()=>app.quit());
+}
+else if(!app.requestSingleInstanceLock())app.quit();
 else {
  app.on('second-instance',()=>{if(controller&&!controller.isDestroyed()){if(controller.isMinimized())controller.restore();controller.focus();}});
  app.whenReady().then(async()=>{
