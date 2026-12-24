@@ -283,6 +283,7 @@
     }
     const ids=targetId?[targetId]:visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
     // Draft preparation does not require a player display.
+    if(!prepared&&typeof selectedMapId!=='undefined'&&selectedMapId){loadPreparedBattlemap(selectedMapId,targetId,enterBattle);return;}
     const chosen=chosenFiles();
     const existing=prepared||screen?.battlemap;
     const file=prepared?prepared.file:chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
@@ -332,6 +333,17 @@
     for(const item of mapCatalog.list())catalogSelect.add(new Option(item.name,item.id));
     catalogSelect.value=selectedId;
   }
+  function launchPreparedBattlemap(id,screen,catalogId){
+    if(battlemapLocalTarget(id)!==screen||screen.webMode==='battle'||battlemapCommands.has(id)||!libraryReady||pendingWrites)return false;
+    try{
+      const item=mapCatalog.get(catalogId);if(!item)throw Error('missing map');
+      const assignment=globalThis.stagebornBattlemapPersistence.resolve(item.map,new Map(files.map(f=>[fileKeys.get(f),f])),mediaKind);
+      screen.battleSource='local';screen.battlemapWorld=false;
+      const started=submitBattlemap(id,screen,assignment,(ok,reason)=>{if(!ok&&reason!=='superseded'){screen.battlemapWorld=true;renderScreens();say('Экран не подтвердил карту. Повтори синхронизацию.');}},true);
+      if(!started)screen.battlemapWorld=true;
+      return started;
+    }catch{say('Не удалось восстановить карту: проверь оригиналы в медиатеке.');return false;}
+  }
   function loadPreparedBattlemap(id,targetId,enterBattle=false){
     if(!libraryReady||pendingWrites)return say('Дождись готовности медиатеки.');
     const item=mapCatalog.get(id);if(!item)return;
@@ -346,7 +358,7 @@
     document.querySelector('#battlemapCatalogLoad').onclick=()=>loadPreparedBattlemap(catalogSelect.value);
     document.querySelector('#battlemapCatalogDelete').onclick=async()=>{
       const item=mapCatalog.get(catalogSelect.value);if(!item||!await askDialog(t('Удалить подготовленную карту?'),null,'Удалить'))return;
-      try{mapCatalog.remove(item.id);renderMapCatalog();say('Запись карты удалена. Оригиналы сохранены.');}
+      try{mapCatalog.remove(item.id);renderMapCatalog();filterMedia();say('Запись карты удалена. Оригиналы сохранены.');}
       catch{say('Не удалось сохранить каталог карт.');}
     };
     document.querySelector('#battlemapCatalogSave').onclick=()=>{
@@ -358,7 +370,7 @@
         const assignment={file:edit.file,doc,kind:edit.kind,layerFiles:doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}))};
         const id=edit.catalogId||crypto.randomUUID();
         const map=globalThis.stagebornBattlemapPersistence.serialize(assignment,f=>files.includes(f)?fileKeys.get(f):null);
-        mapCatalog.save({id,name,map});edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);renderMapCatalog(id);battlemapError('Карта сохранена в каталоге.');
+        mapCatalog.save({id,name,map});edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);renderMapCatalog(id);filterMedia();battlemapError('Карта сохранена в каталоге.');
       }catch{battlemapError('Не удалось сохранить каталог карт.');}
     };
     document.querySelector('#battlemapCatalogCopy').onclick=()=>{if(battlemapEdit){const edit=battlemapEdit,previous=edit.catalogId;edit.catalogId=null;document.querySelector('#battlemapCatalogSave').click();if(!edit.catalogId)edit.catalogId=previous;}};

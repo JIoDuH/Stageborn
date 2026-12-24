@@ -1,4 +1,4 @@
-  let mediaCategory='all';
+  let mediaCategory='all',selectedMapId=null;
   const collectionStorage='stageborn-collections-v1';
   let catalog={folders:[],meta:{},collapsed:false};
   let catalogRevision=0;
@@ -144,6 +144,21 @@
       : alias.includes(term) || name.includes(term));
   }
 
+  function renderPreparedMaps(terms){
+    const list=document.querySelector('#filesMaps');if(!list)return;
+    list.parentElement.hidden=mediaCategory!=='map';list.replaceChildren();
+    if(mediaCategory!=='map'){selectedMapId=null;return;}
+    const items=mapCatalog.list().filter(item=>terms.every(term=>item.name.toLocaleLowerCase().includes(term))).sort((a,b)=>naturalOrder.compare(a.name,b.name));
+    if(!items.some(item=>item.id===selectedMapId))selectedMapId=null;
+    for(const item of items){
+      const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapId===item.id));row.classList.toggle('selected',selectedMapId===item.id);
+      const thumb=document.createElement('div');thumb.className='thumb';thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';
+      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);
+      row.onclick=()=>{selection.clear();selected=-1;anchor=null;selectedMapId=item.id;syncSelection();for(const node of list.children){const active=node.dataset.mapId===selectedMapId;node.classList.toggle('selected',active);node.setAttribute('aria-pressed',String(active));}updateButtons();};
+      list.append(row);
+    }
+    if(!items.length){const empty=document.createElement('div');empty.className='library-empty';empty.textContent=t('Подготовленных карт пока нет.');list.append(empty);}
+  }
   function filterMedia() {
     const query = document.querySelector('#mediaSearch').value.trim().toLocaleLowerCase();
     const terms = query.split(/\s+/).filter(Boolean);
@@ -162,6 +177,8 @@
         if (item.hidden) selection.delete(file);
       }
     }
+    renderPreparedMaps(terms);
+    if(mediaCategory==='map'){selection.clear();anchor=null;}
     selected = files.indexOf([...selection].at(-1));
     syncSelection();
     updateButtons();
@@ -200,7 +217,7 @@
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
   document.querySelector('#mediaSearch').addEventListener('input',filterMedia);
-  document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
+  document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;selectedMapId=null;selection.clear();selected=-1;anchor=null;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
   const thumbQueue=[];
   let thumbBusy=false;
   const thumbObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){thumbObserver.unobserve(e.target);thumbQueue.push(e.target);}}runThumbQueue();},{root:document.querySelector('.library-columns'),rootMargin:'150px'});

@@ -73,6 +73,8 @@
   "Показать всю карту": "Reveal entire map",
   "Свернуть редактор": "Minimize editor",
   "Источник боевой сцены": "Battle scene source",
+  "Карты": "Maps",
+  "Подготовленных карт пока нет.": "No prepared maps yet.",
   "Запустить": "Launch",
   "Несохранённые изменения": "Unsaved changes",
   "Сохранить изменения карты перед закрытием?": "Save map changes before closing?",
