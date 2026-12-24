@@ -53,7 +53,7 @@
   async function toggleWebDock(id,screen){
     if(webDock){const same=webDock.id===id;await closeWebDock();if(same)return;}
     if(battlemapDialog.open)minimizeBattlemap();
-    const panel=document.createElement('section');panel.id='webSourceDock';panel.className='webSourceDock';
+    const panel=document.createElement('section');panel.id='webSourceWorkspace';panel.className='webSourceDock';
     const bar=document.createElement('div');bar.className='webDockBar';
     const title=document.createElement('h2');title.textContent='Web Source';
     const minimize=document.createElement('button'),expand=document.createElement('button'),close=document.createElement('button');

@@ -1303,7 +1303,7 @@
   async function toggleWebDock(id,screen){
     if(webDock){const same=webDock.id===id;await closeWebDock();if(same)return;}
     if(battlemapDialog.open)minimizeBattlemap();
-    const panel=document.createElement('section');panel.id='webSourceDock';panel.className='webSourceDock';
+    const panel=document.createElement('section');panel.id='webSourceWorkspace';panel.className='webSourceDock';
     const bar=document.createElement('div');bar.className='webDockBar';
     const title=document.createElement('h2');title.textContent='Web Source';
     const minimize=document.createElement('button'),expand=document.createElement('button'),close=document.createElement('button');
@@ -2275,6 +2275,7 @@
       primary.push(['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,single.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)]);
       primary.push(['edit','Редактировать карту',()=>loadPreparedBattlemap(single.id,id)]);
       primary.push(['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing]);
+      if(base?.missing&&base.path)primary.unshift(['folder','Восстановить оригинал…',()=>chooseRecoveryFile(base)]);
       primary.push(['send',sendLabel(),sendSelected,playButton.disabled]);
       primary.push(['edit','Сохранить копию карты',()=>{try{mapCatalog.save({...single,id:crypto.randomUUID(),converted:false,name:(single.name+' — '+t('Копия')).slice(0,120)});refresh();}catch{say('Не удалось сохранить копию карты.');}}]);
       primary.push(['edit','Переименовать',async()=>{const name=await askDialog('Название',single.name,'Сохранить');if(name?.trim())updateMany(entry=>entry.id===single.id?{name:name.trim().slice(0,120)}:{});}]);
@@ -2300,12 +2301,21 @@
     };
     popupMenu(event,[primary,[['star',allFavorite?'Убрать из избранного':'Добавить в избранное',()=>updateMany(()=>({favorite:!allFavorite}))],['tag','Управление тегами',tagsAction],['folder','Добавить в коллекции',foldersAction]],[['trash','Удалить записи карт',removeAction]]]);
   }
+  let missingOnly=false;
+  function mapMissing(item){return !files.some(f=>fileKeys.get(f)===item.map.base&&!f.missing);}
+  function markUnavailable(row,thumb){
+    row.classList.add('missingMaterial');
+    const wrapper=document.createElement('div');wrapper.className='missingThumb';
+    thumb.replaceWith(wrapper);wrapper.append(thumb);
+    const icon=document.createElement('span');icon.className='missingIcon';icon.textContent='⚠';icon.setAttribute('aria-hidden','true');wrapper.append(icon);
+    const warning=document.createElement('strong');warning.className='missingWarning';warning.textContent=t('Файл недоступен');row.append(warning);
+  }
   function renderPreparedMaps(terms){
     const list=document.querySelector('#filesMaps');if(!list)return;
     list.parentElement.hidden=!['all','map'].includes(mediaCategory);list.replaceChildren();
     if(!['all','map'].includes(mediaCategory)){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;return;}
     const all=mapCatalog.list(),recent=new Set(all.slice(-30).map(item=>item.id));
-    const items=all.filter(item=>(collectionId==='all'||collectionId==='favorite'&&item.favorite||collectionId==='recent'&&recent.has(item.id)||(item.folders||[]).includes(collectionId))&&matchesMediaSearch({name:item.name},{alias:item.name,tags:item.tags||[]},terms)).sort((a,b)=>naturalOrder.compare(a.name,b.name));
+    const items=all.filter(item=>(!missingOnly||mapMissing(item))&&(collectionId==='all'||collectionId==='favorite'&&item.favorite||collectionId==='recent'&&recent.has(item.id)||(item.folders||[]).includes(collectionId))&&matchesMediaSearch({name:item.name},{alias:item.name,tags:item.tags||[]},terms)).sort((a,b)=>naturalOrder.compare(a.name,b.name));
     globalThis.stagebornMediaSelection.prune(selectedMapIds,items.map(item=>item.id));
     if(!selectedMapIds.size)mapAnchor=null;
     selectedMapId=[...selectedMapIds].at(-1)??null;
@@ -2315,7 +2325,7 @@
       const thumb=document.createElement(base&&isImage(base)?'img':'div');thumb.className='thumb';
       if(base&&isImage(base)){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
       else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);
+      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
       if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
       row.onclick=event=>{
         selection.clear();selected=-1;anchor=null;
@@ -2347,10 +2357,14 @@
           collectionId === 'favorite' && meta.favorite ||
           collectionId === 'recent' && recent.has(file) ||
           meta.folders.includes(collectionId);
-        item.hidden = converted.has(fileKeys.get(file)) || !inCollection || !matchesMediaSearch(file, meta, terms);
+        item.hidden = (missingOnly&&!file.missing) || converted.has(fileKeys.get(file)) || !inCollection || !matchesMediaSearch(file, meta, terms);
         if (item.hidden) selection.delete(file);
       }
     }
+    const missingCount=files.filter(f=>f.missing&&!converted.has(fileKeys.get(f))).length+mapCatalog.list().filter(mapMissing).length;
+    const missingFilter=document.querySelector('#missingMediaFilter');
+    missingFilter.textContent=t('Файл недоступен')+': '+missingCount;
+    missingFilter.setAttribute('aria-pressed',String(missingOnly));missingFilter.hidden=!missingCount&&!missingOnly;
     renderPreparedMaps(terms);
     if(mediaCategory==='map'){selection.clear();anchor=null;}
     selected = files.indexOf([...selection].at(-1));
@@ -2390,6 +2404,7 @@
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
+  document.querySelector('#missingMediaFilter').addEventListener('click',()=>{missingOnly=!missingOnly;filterMedia();});
   document.querySelector('#mediaSearch').addEventListener('input',filterMedia);
   document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;selectedMapId=null;selectedMapIds.clear();mapAnchor=null;selection.clear();selected=-1;anchor=null;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
   const thumbQueue=[];
@@ -2462,10 +2477,10 @@
             : 'Видео';
 
         kind.textContent =
-          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + t(' МБ') + (file.missing ? t(' · Файл недоступен') : '');
+          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + t(' МБ') ;
 
         info.append(name, kind);
-        row.append(thumb, info);
+        row.append(thumb, info);if(file.missing)markUnavailable(row,thumb);
         const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
         if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
 
@@ -3632,14 +3647,13 @@
     const existing=prepared||screen?.battlemap;
     const file=prepared?prepared.file:chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
     if(!prepared&&existing?.file===file&&screen?.battlemapCatalogId)catalogId=screen.battlemapCatalogId;
-    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!(isImage(file)||isVideo(file))){openBattlemapCatalog(targetId,enterBattle);return;}
+    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!isImage(file)){openBattlemapCatalog(targetId,enterBattle);return;}
     let doc=existing?.file===file?existing.doc:null;
     battlemapOpening=true;
-    const kind=isVideo(file)?'video':'image';
+    const kind='image';
     let source;
     try{
-      if(kind==='video')source=await globalThis.stagebornBattlemapVideo.preview(file);
-      else {const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};}
+      const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};
       if(!doc){
           doc=defaultBattlemapDocument(file,source.width,source.height,screen?.battlemapViewport);
       }

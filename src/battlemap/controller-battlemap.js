@@ -431,14 +431,13 @@
     const existing=prepared||screen?.battlemap;
     const file=prepared?prepared.file:chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
     if(!prepared&&existing?.file===file&&screen?.battlemapCatalogId)catalogId=screen.battlemapCatalogId;
-    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!(isImage(file)||isVideo(file))){openBattlemapCatalog(targetId,enterBattle);return;}
+    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!isImage(file)){openBattlemapCatalog(targetId,enterBattle);return;}
     let doc=existing?.file===file?existing.doc:null;
     battlemapOpening=true;
-    const kind=isVideo(file)?'video':'image';
+    const kind='image';
     let source;
     try{
-      if(kind==='video')source=await globalThis.stagebornBattlemapVideo.preview(file);
-      else {const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};}
+      const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};
       if(!doc){
           doc=defaultBattlemapDocument(file,source.width,source.height,screen?.battlemapViewport);
       }

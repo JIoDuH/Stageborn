@@ -1214,3 +1214,21 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 @media(prefers-reduced-motion:reduce){.dashboard>#battlemapDialog[open]{animation:none}}
 
 .dashboard>.webSourceDock{position:absolute;inset:0 auto 0 0;width:calc(100% - max(250px,25%) - 12px);height:100%;z-index:24;display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--gold);border-radius:6px;background:var(--leather);box-sizing:border-box}.webDockBar{display:flex;align-items:center;gap:4px}.webDockBar h2{margin:0;flex:1}.webDockHost{flex:1;min-height:0;background:#000}.dashboard>.webSourceDock.mapExpanded{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1000}.webDockBar button{width:36px;height:34px;padding:4px;font-size:18px}
+
+/* Shared workspace geometry: the grid itself owns both drawer boundaries. */
+@media(min-width:951px) and (min-height:621px){
+.dashboard>#battlemapDialog:not(.mapExpanded),.dashboard>.webSourceDock:not(.mapExpanded){grid-column:1/3;grid-row:1;position:absolute;inset:0;width:100%;height:100%;margin:0;box-sizing:border-box;overflow:hidden;}
+.dashboard>.screensPane:not(.inspector){grid-column:1;grid-row:1}
+.dashboard>#mediaPanel{grid-column:2;grid-row:1}
+.dashboard>.inspector{grid-column:3;grid-row:1}
+}
+.dashboard>#battlemapDialog[open],.dashboard>.webSourceDock{animation:battlemapDrawerIn .18s ease-out}
+@keyframes battlemapDrawerIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.dashboard>#battlemapDialog[open],.dashboard>.webSourceDock{animation:none}}
+.library-column-files .item.missingMaterial{border:2px solid #a74036;box-shadow:inset 0 0 0 1px #a74036}
+.missingThumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#2b2018}
+.missingThumb .thumb{width:100%;height:100%;object-fit:cover;filter:brightness(.45)}
+.missingIcon{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:clamp(24px,3vw,42px);text-shadow:0 1px 4px #000}
+.missingWarning{display:block;background:#a74036;color:#fff;padding:5px 3px;border-radius:3px;font:700 12px/1.2 system-ui;text-transform:uppercase;text-align:center;overflow-wrap:anywhere}
+#missingMediaFilter{background:#a74036;color:#fff;font-weight:700;text-align:left}
+#missingMediaFilter[aria-pressed=true]{outline:2px solid var(--gold-light)}
