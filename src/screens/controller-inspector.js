@@ -77,7 +77,7 @@
         try{const u=new URL(address.value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port==='8765')throw Error();address.value=u.href;return true;}
         catch{status.textContent=t('Недопустимый адрес Web Source');return false;}
       }
-      function sync(){row.hidden=sourceValue()!=='web';retry.disabled=!!screen.webBusy||!screen.ready||!address.value.trim()||(battle&&screen.webMode!=='battle');}
+      function sync(){const web=sourceValue()==='web';address.disabled=!web||!!screen.webBusy||battle;retry.disabled=!web||!!screen.webBusy||!screen.ready||!address.value.trim()||(battle&&screen.webMode!=='battle');}
       function apply(){if(screens.get(id)!==screen||!validate())return false;screen.battleSource=sourceValue();if(sourceValue()==='web')screen.webURL=address.value;return true;}
       source.onchange=sync;address.oninput=sync;
       save.onclick=()=>{if(!apply())return;dialog.close();renderScreens();};

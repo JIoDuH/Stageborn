@@ -108,6 +108,7 @@
       const apply=()=>{if(mode==='single')for(const f of catalog.folders)if(f.parent===id)f.parent=folder.parent;
         catalog.folders=catalog.folders.filter(f=>!ids.has(f.id));catalog.closed=(catalog.closed||[]).filter(x=>!ids.has(x));
         for(const m of Object.values(catalog.meta))m.folders=m.folders.filter(x=>!ids.has(x));
+        const affected=mapCatalog.list().filter(item=>(item.folders||[]).some(x=>ids.has(x))).map(item=>({...item,folders:item.folders.filter(x=>!ids.has(x))}));if(affected.length)mapCatalog.saveMany(affected);
         for(const f of removed)delete catalog.meta[keyFor(f)];const removedSet=new Set(removed);files=files.filter(f=>!removedSet.has(f));
         if(ids.has(collectionId))collectionId='all';selection.clear();selected=-1;anchor=null;saveCatalog();};
       if(removed.length)changeLibrary(store=>{for(const f of removed)if(fileKeys.has(f))store.delete(fileKeys.get(f));},apply,'Коллекция и материалы удалены из медиатеки.');else{apply();render();}
@@ -149,11 +150,11 @@
     if(convertingMaps||!libraryReady||pendingWrites||!items.length||!items.every(f=>files.includes(f)&&isImage(f)&&!f.missing))return;
     convertingMaps=true;
     try{
-      const batch=[],viewport=getActiveScreen()?.battlemapViewport;
+      const batch=[],targets=visualTargets(),viewport=targets.length===1?battlemapLocalTarget(targets[0])?.battlemapViewport:undefined;
       for(const file of items){
         const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);
         try{const doc=defaultBattlemapDocument(file,bitmap.width,bitmap.height,viewport);
-          batch.push({id:crypto.randomUUID(),name:(metaFor(file).alias||doc.name).slice(0,120),converted:true,map:globalThis.stagebornBattlemapPersistence.serialize({file,doc,kind:'image',layerFiles:[]},f=>files.includes(f)?fileKeys.get(f):null)});
+          batch.push({id:crypto.randomUUID(),name:(metaFor(file).alias||doc.name).slice(0,120),converted:true,favorite:!!metaFor(file).favorite,tags:[...metaFor(file).tags],folders:[...metaFor(file).folders],map:globalThis.stagebornBattlemapPersistence.serialize({file,doc,kind:'image',layerFiles:[]},f=>files.includes(f)?fileKeys.get(f):null)});
         }finally{bitmap.close();}
       }
       if(items.some(f=>!files.includes(f)||f.missing)||pendingWrites)throw Error('library changed');
@@ -164,15 +165,17 @@
   function mapMaterialMenu(item,event){
     const base=files.find(f=>fileKeys.get(f)===item.map.base);
     const refresh=()=>{renderMapCatalog();filterMedia();};
+    const update=patch=>{const current=mapCatalog.get(item.id);if(current)save({...current,...patch});};
     const save=next=>{try{mapCatalog.save(next);refresh();}catch{say('Не удалось сохранить каталог карт.');}};
     const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;
-    popupMenu(event,[[['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,item.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)],['edit','Редактировать карту',()=>loadPreparedBattlemap(item.id,id)],['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing],['edit','Сохранить копию карты',()=>save({...item,id:crypto.randomUUID(),converted:false,name:(item.name+' — '+t('Копия')).slice(0,120)})],['edit','Переименовать',async()=>{const name=await askDialog('Название',item.name,'Сохранить');if(name?.trim())save({...item,name:name.trim().slice(0,120)});}]], [['trash','Удалить запись карты',async()=>{if(!await askDialog('Удалить подготовленную карту?',null,'Удалить'))return;try{mapCatalog.remove(item.id);refresh();say('Запись карты удалена. Оригиналы сохранены.');}catch{say('Не удалось сохранить каталог карт.');}}]]]);
+    popupMenu(event,[[['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,item.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)],['edit','Редактировать карту',()=>loadPreparedBattlemap(item.id,id)],['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing],['edit','Сохранить копию карты',()=>save({...item,id:crypto.randomUUID(),converted:false,name:(item.name+' — '+t('Копия')).slice(0,120)})],['edit','Переименовать',async()=>{const name=await askDialog('Название',item.name,'Сохранить');if(name?.trim())update({name:name.trim().slice(0,120)});}]], [['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>update({favorite:!item.favorite})],['tag','Управление тегами',async()=>{const tags=await askDialog('Теги через запятую',(item.tags||[]).join(', '),'Сохранить');if(tags!==null)update({tags:[...new Set(tags.split(',').map(normalizeTag).filter(Boolean))]});}],['folder','Добавить в коллекции',()=>{const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const checks=[],path=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(item.folders||[]).includes(folder.id);checks.push([input,folder.id]);label.append(input,document.createTextNode(path(folder.id)));form.append(label);}for(const [value,label] of [['save','Сохранить'],['cancel','Отмена']]){const button=document.createElement('button');button.value=value;button.textContent=t(label);form.append(button);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save')update({folders:checks.filter(([input])=>input.checked).map(([,id])=>id)});d.remove();};d.showModal();}]], [['trash','Удалить запись карты',async()=>{if(!await askDialog('Удалить подготовленную карту?',null,'Удалить'))return;try{mapCatalog.remove(item.id);refresh();say('Запись карты удалена. Оригиналы сохранены.');}catch{say('Не удалось сохранить каталог карт.');}}]]]);
   }
   function renderPreparedMaps(terms){
     const list=document.querySelector('#filesMaps');if(!list)return;
     list.parentElement.hidden=mediaCategory!=='map';list.replaceChildren();
     if(mediaCategory!=='map'){selectedMapId=null;return;}
-    const items=mapCatalog.list().filter(item=>terms.every(term=>item.name.toLocaleLowerCase().includes(term))).sort((a,b)=>naturalOrder.compare(a.name,b.name));
+    const all=mapCatalog.list(),recent=new Set(all.slice(-30).map(item=>item.id));
+    const items=all.filter(item=>(collectionId==='all'||collectionId==='favorite'&&item.favorite||collectionId==='recent'&&recent.has(item.id)||(item.folders||[]).includes(collectionId))&&matchesMediaSearch({name:item.name},{alias:item.name,tags:item.tags||[]},terms)).sort((a,b)=>naturalOrder.compare(a.name,b.name));
     if(!items.some(item=>item.id===selectedMapId))selectedMapId=null;
     for(const item of items){
       const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapId===item.id));row.classList.toggle('selected',selectedMapId===item.id);
@@ -180,8 +183,8 @@
       const thumb=document.createElement(base&&isImage(base)?'img':'div');thumb.className='thumb';
       if(base&&isImage(base)){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
       else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);
-      row.onclick=()=>{selection.clear();selected=-1;anchor=null;selectedMapId=item.id;syncSelection();for(const node of list.children){const active=node.dataset.mapId===selectedMapId;node.classList.toggle('selected',active);node.setAttribute('aria-pressed',String(active));}updateButtons();};
+      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
+      row.onclick=()=>{selection.clear();selected=-1;anchor=null;selectedMapId=item.id;syncSelection();for(const node of list.children){const active=node.dataset.mapId===selectedMapId;node.classList.toggle('selected',active);node.setAttribute('aria-pressed',String(active));}updateButtons();renderScreens();};
       row.ondblclick=()=>{const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;if(screen)launchPreparedBattlemap(id,screen,item.id);else loadPreparedBattlemap(item.id);};
       row.oncontextmenu=e=>{e.preventDefault();row.click();mapMaterialMenu(item,e);};row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();row.click();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
       list.append(row);

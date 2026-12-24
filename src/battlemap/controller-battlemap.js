@@ -350,7 +350,7 @@
       releaseLayerBitmaps();
       if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
-      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId,gmView:null};if(screen){screen.battlemapWorld=screen.battlemapWorld!==false||!screen.battlemapConfirmed;screen.battleSource='local';}
+      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId,gmView:null};if(screen){screen.battlemapWorld=!enterBattle&&(screen.battlemapWorld!==false||!screen.battlemapConfirmed);screen.battleSource='local';}
       if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode){fogMode.value='pan';battlemapForm.dispatchEvent(new Event('stageborn-map-tools-reset'));}for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
@@ -420,7 +420,7 @@
         const assignment={file:edit.file,doc,kind:edit.kind,layerFiles:doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}))};
         const id=edit.catalogId||crypto.randomUUID();
         const map=globalThis.stagebornBattlemapPersistence.serialize(assignment,f=>files.includes(f)?fileKeys.get(f):null);
-        mapCatalog.save({id,name,map});edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);renderMapCatalog(id);filterMedia();battlemapError('Карта сохранена в каталоге.');
+        mapCatalog.updateMap(id,name,map);edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);renderMapCatalog(id);filterMedia();battlemapError('Карта сохранена в каталоге.');
       }catch{battlemapError('Не удалось сохранить каталог карт.');}
     };
     document.querySelector('#battlemapCatalogCopy').onclick=()=>{if(battlemapEdit){const edit=battlemapEdit,previous=edit.catalogId;edit.catalogId=null;document.querySelector('#battlemapCatalogSave').click();if(!edit.catalogId)edit.catalogId=previous;}};

@@ -7,6 +7,9 @@
   const copy=x=>JSON.parse(JSON.stringify(x));
   function valid(entry){
     if(!entry||typeof entry.id!=='string'||!entry.id.length||entry.id.length>64||typeof entry.name!=='string'||!entry.name.trim()||entry.name.length>120)return false;
+    if(entry.converted!==undefined&&typeof entry.converted!=='boolean')return false;
+    if(entry.favorite!==undefined&&typeof entry.favorite!=='boolean')return false;
+    if(['tags','folders'].some(key=>entry[key]!==undefined&&(!Array.isArray(entry[key])||!entry[key].every(x=>typeof x==='string'))))return false;
     try{persistence.validate(entry.map);return true;}catch{return false;}
   }
   function decode(raw){
@@ -29,6 +32,7 @@
     return {list:()=>copy(entries),get:id=>copy(entries.find(e=>e.id===id)||null),get error(){return error;},
       save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==entry.id),copy(entry)]);},
       saveMany(batch){if(!Array.isArray(batch)||!batch.length||!batch.every(valid)||new Set(batch.map(e=>e.id)).size!==batch.length)throw Error('invalid map batch');const ids=new Set(batch.map(e=>e.id));commit(old=>[...old.filter(e=>!ids.has(e.id)),...copy(batch)]);},
+      updateMap(id,name,map){const previous=entries.find(e=>e.id===id);const entry={...previous,id,name,map};if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==id),copy(entry)]);},
       remove(id){commit(old=>old.filter(e=>e.id!==id));}};
   }
   return Object.freeze({KEY,open});

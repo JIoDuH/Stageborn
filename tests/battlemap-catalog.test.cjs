@@ -40,3 +40,5 @@ test('catalog rejects invalid serialized representations without writing',()=>{
 });
 
 test('batch conversion commits atomically and preserves original keys',()=>{let raw=null,writes=0;const a=catalog.open({getItem:()=>raw,setItem:(k,v)=>{raw=v;writes++;}});a.saveMany([{...entry('a'),converted:true},{...entry('b'),converted:true}]);assert.equal(writes,1);assert.equal(a.list().length,2);assert.equal(a.get('a').map.base,1);assert.equal(a.get('a').converted,true);const before=raw;assert.throws(()=>a.saveMany([entry('c'),{...entry('d'),map:null}]));assert.equal(raw,before);});
+
+test('editing a converted map preserves its catalog metadata',()=>{let raw=null;const a=catalog.open({getItem:()=>raw,setItem:(k,v)=>{raw=v;}});a.save({...entry('a'),converted:true,favorite:true,tags:['cave'],folders:['f1']});a.updateMap('a','Renamed',entry('a').map);assert.deepEqual(a.get('a'),{...entry('a'),name:'Renamed',converted:true,favorite:true,tags:['cave'],folders:['f1']});});
