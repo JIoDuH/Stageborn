@@ -49,6 +49,7 @@
     "src/battlemap/map-assets.js",
     "src/battlemap/map-video.js",
     "src/battlemap/map-painter.js",
+    "src/battlemap/pointer-sound.js",
     "src/battlemap/renderer-battlemap.js",
     "src/screens/renderer-frame.js",
     "src/audio/renderer-playback.js",
