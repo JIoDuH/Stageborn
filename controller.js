@@ -2961,7 +2961,7 @@
   const fogToggle=document.querySelector('#battlemapFogEnabled'),fogMode=document.querySelector('#battlemapFogMode');
   let fogPreviewMask=null,previewSurface=null;
   let battlemapTool=null,battlemapFreezeActive=false;
-  const battlemapFreezeCommands=globalThis.stagebornBattlemapCommand?.tracker({timeout:5000});
+  const battlemapFreezeCommands=globalThis.stagebornBattlemapCommand?.tracker({timeout:15000});
   const freezeButton=document.querySelector('#battlemapFreeze');
   function sendBattlemapTool(tool){
     if(!battlemapEdit)return;

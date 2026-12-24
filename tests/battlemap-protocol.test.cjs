@@ -5,9 +5,9 @@ const fs=require('node:fs');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../src/core/renderer-messages.js'),'utf8');
 function harness(remote=false){
  const sent=[],calls=[];
- const context=vm.createContext({screenId:'local',channel:{postMessage:m=>sent.push(m)},window:{stagebornNetwork:remote?{token:'remote'}:null,addEventListener(){}},document:{addEventListener(){}},location:{search:''},URLSearchParams,setTimeout(){},openBattlemap:async()=>{calls.push('open');return true;},updateBattlemap:()=>{calls.push('update');throw Error('failure');},freezeBattlemap:()=>{calls.push('freeze');return true;},battlemapFrozen:true,setBattlemapTool:()=>calls.push('tool'),showBattlemapRuler:()=>calls.push('ruler')});
+ const context=vm.createContext({screenId:'local',channel:{postMessage:m=>sent.push(m)},window:{stagebornNetwork:remote?{token:'remote'}:null,addEventListener(){}},document:{addEventListener(){}},location:{search:''},URLSearchParams,setTimeout(){},openBattlemap:async()=>{calls.push('open');return true;},updateBattlemap:()=>{calls.push('update');throw Error('failure');},freezeBattlemap:()=>{calls.push('freeze');return true;},thawBattlemap:()=>{calls.push('thaw');return Promise.resolve(true);},battlemapFrozen:true,setBattlemapTool:()=>calls.push('tool'),showBattlemapRuler:()=>calls.push('ruler')});
  vm.runInContext(source,context);sent.length=0;
- return {sent,calls,send:(type,extra={})=>context.channel.onmessage({data:{type,screenId:'local',requestId:'req',...extra}})};
+ return {sent,calls,context,send:(type,extra={})=>context.channel.onmessage({data:{type,screenId:'local',requestId:'req',...extra}})};
 }
 test('renderer acknowledges actual map outcome and ignores other screens',async()=>{
  const h=harness();h.send('OPEN_BATTLEMAP',{screenId:'other'});h.send('OPEN_BATTLEMAP');h.send('UPDATE_BATTLEMAP');
@@ -28,4 +28,12 @@ test('freeze acknowledgement reports actual state',()=>{
 test('invalid freeze request is rejected without changing presentation',()=>{
  const h=harness();h.send('BATTLEMAP_FREEZE',{show:'false'});
  assert.deepEqual(h.calls,[]);assert.equal(h.sent[0].ok,false);
+});
+
+test('thaw acknowledgement waits for animation and reports final state',async()=>{
+ const h=harness();let finish;h.context.thawBattlemap=()=>new Promise(resolve=>{finish=()=>{h.context.battlemapFrozen=false;resolve(true);};});
+ h.send('BATTLEMAP_FREEZE',{show:false});assert.equal(h.sent.length,0);finish();await new Promise(setImmediate);assert.equal(h.sent.length,1);assert.equal(h.sent[0].ok,true);assert.equal(h.sent[0].frozen,false);
+});
+test('untracked thaw clears immediately for scene cleanup',()=>{
+ const h=harness();h.send('BATTLEMAP_FREEZE',{show:false,requestId:undefined});assert.deepEqual(h.calls,['freeze']);assert.equal(h.sent.length,0);
 });

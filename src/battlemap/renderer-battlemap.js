@@ -18,7 +18,7 @@ function thawBattlemap(animate=false){
 function freezeBattlemap(show){
   if(window.stagebornNetwork?.token)return;
   if(!show){cancelBattlemapThaw();battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return true;}
-  if(battlemapFrozen)return true;
+  if(battlemapFrozen){cancelBattlemapThaw();return true;}
   if(!battlemapPresentation||pendingMedia)return false;
   const source=battlemapPresentation.canvas;
   if(!source.width||!source.height)return false;

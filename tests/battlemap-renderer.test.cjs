@@ -196,3 +196,9 @@ test('animated thaw retains frozen frame until fade completion',async()=>{
  await context.openBattlemap(new Blob(['image']),model.createMapDocument());assert.equal(context.freezeBattlemap(true),true);
  const thaw=context.thawBattlemap(true);assert.equal(removed,0);finish();assert.equal(await thaw,true);assert.equal(removed,1);
 });
+
+test('scene cleanup cancels thaw without acknowledging success',async()=>{
+ const {context}=harness();let reject,removed=0,cancelled=0;
+ context.stage.append=()=>{};context.document.createElement=()=>({width:0,height:0,style:{},remove(){removed++;},getContext:()=>({setTransform(){},drawImage(){}}),animate(){return {finished:new Promise((resolve,fail)=>{reject=fail;}),cancel(){cancelled++;reject(Error('cancelled'));}};}});
+ await context.openBattlemap(new Blob(['image']),model.createMapDocument());context.visualSettings={transition:'fade',duration:8};context.freezeBattlemap(true);const thaw=context.thawBattlemap(true);context.freezeBattlemap(false);assert.equal(await thaw,false);assert.equal(removed,1);assert.equal(cancelled,1);
+});
