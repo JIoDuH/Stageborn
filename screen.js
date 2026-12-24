@@ -822,6 +822,9 @@ function animateBattlemapTool(p){
   const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
   p.toolFrame=requestAnimationFrame(tick);
 }
+const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(sound=>{
+ try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});window.stagebornBattlemapPointerSound.play(m.ctx,m.channels.effects,sound);}catch(error){console.warn('Battlemap pointer sound unavailable',error);}
+});
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   const previous=p.tool;
@@ -1836,6 +1839,7 @@ channel.onmessage = event => {
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
     case 'BATTLEMAP_TOOL':
+      battlemapPointerSoundGate?.(data.pointerSound,data.pointerSoundEventId);
       setBattlemapTool(data.mapId,data.tool);
       break;
     case 'BATTLEMAP_FREEZE':

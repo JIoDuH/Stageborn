@@ -8,7 +8,7 @@
     battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
       if(screens.get(id)!==screen)return;
       if(ok&&!screen.battlemapWorld){screen.battlemap=value;screen.battlemapConfirmed=true;renderScreens();
-        if(battlemapEdit?.screen===screen&&battlemapEdit.doc.id===value.doc.id&&!battlemapFreezeActive&&battlemapTool)sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:value.doc.id,tool:battlemapTool});}
+        if(battlemapEdit?.screen===screen&&battlemapEdit.doc.id===value.doc.id&&!battlemapFreezeActive&&battlemapTool)sendToScreen(id,battlemapToolMessage(value.doc.id));}
       else if(reason!=='superseded')screen.battlemapConfirmed=false;
       if(typeof refreshBattlemapEditor==='function')refreshBattlemapEditor();
       done?.(ok,reason);
@@ -25,11 +25,18 @@
   let battlemapTool=null,battlemapFreezeActive=false;
   const battlemapFreezeCommands=globalThis.stagebornBattlemapCommand?.tracker({timeout:15000});
   const freezeButton=document.querySelector('#battlemapFreeze');
+  const pointerSoundStorageKey='stageborn.battlemap.pointerSound.v1';
+  const pointerSoundNames=['ping','magic','chime'];
+  function normalizePointerSoundSettings(value){return {enabled:value?.enabled===true,sound:pointerSoundNames.includes(value?.sound)?value.sound:'ping'};}
+  function loadPointerSoundSettings(){try{return normalizePointerSoundSettings(JSON.parse(localStorage.getItem(pointerSoundStorageKey)||'null'));}catch{return normalizePointerSoundSettings(null);}}
+  let pointerSoundSettings=loadPointerSoundSettings(),battlemapPointerSoundEventId=null;
+  function battlemapToolMessage(mapId){return {type:'BATTLEMAP_TOOL',mapId,tool:battlemapTool,pointerSound:{...pointerSoundSettings},pointerSoundEventId:battlemapPointerSoundEventId};}
   function sendBattlemapTool(tool){
     if(!battlemapEdit)return;
     battlemapTool=globalThis.stagebornBattlemapTools.normalize(tool,battlemapEdit.doc);
+    battlemapPointerSoundEventId=battlemapTool?.kind==='pointer'?(crypto.randomUUID?.()||String(Date.now())+'-'+Math.random()):null;
     const {id,screen,doc}=battlemapEdit;
-    if((!battlemapFreezeActive||tool===null)&&!screen?.battlemapWorld&&screen?.battlemap?.doc.id===doc.id)sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:battlemapTool});
+    if((!battlemapFreezeActive||tool===null)&&!screen?.battlemapWorld&&screen?.battlemap?.doc.id===doc.id)sendToScreen(id,battlemapToolMessage(doc.id));
     paintBattlemapPreview();
   }
   function releaseBattlemapTools(){
