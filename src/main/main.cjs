@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 const {app,BrowserWindow,dialog,shell,session,ipcMain,WebContentsView}=require('electron');
 const path=require('node:path');
+// Stageborn is an operator-controlled desktop playback application. Apply before Chromium starts.
+app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 const {startServer}=require('../network/desktop-server.cjs');
 const root=path.resolve(__dirname,'../..');
 const origin='http://127.0.0.1:8765';

@@ -146,6 +146,9 @@ window.addEventListener('beforeunload', () => {
   revokeCurrentURL();
 });
 
+/* Initialize local screen audio before the first playback command, without a click. */
+if(!window.stagebornNetwork?.token)unlockBattlemapAudio();
+
 /* Сообщаем панели о готовности */
 setTimeout(()=>{if(initialVisual&&!pendingMedia&&visualGeneration===0)transitionPlaceholder();},2000);
 
