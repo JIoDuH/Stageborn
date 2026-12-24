@@ -144,6 +144,7 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   async function command(win,action,value,settings){
     if(action==='status')return {mode:states.get(win)?.visible?'battle':'world',control:!!states.get(win)?.control};
     if(!['world','battle','reset','control','prepare','control-close','control-bounds'].includes(action))throw Error('Invalid source action');
+    if(action==='control-bounds'){const s=states.get(win);if(s?.docked)s.updateDock(settings?.bounds);return;}
     if(switching.has(win))throw Error('Source switch in progress');
     switching.add(win);
     try{return await change(win,action,value,settings);}finally{switching.delete(win);}

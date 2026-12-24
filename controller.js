@@ -1077,6 +1077,7 @@
   /* Освобождение состояния экрана принадлежит профильным модулям. */
 
   function releaseScreenState(screenId) {
+    if(typeof releaseWebDock==='function')releaseWebDock(screenId);
     if(typeof discardBattlemapEditor==='function')discardBattlemapEditor(screenId);
     if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
       if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
@@ -1292,8 +1293,12 @@
   }
   async function closeWebDock(){
     const dock=webDock;if(!dock)return;
-    await window.stagebornWebSource.command(dock.id,'control-close');
-    dock.observer.disconnect();dock.mutations.disconnect();window.removeEventListener('resize',dock.resize);dock.panel.remove();webDock=null;renderScreens();
+    if(screens.has(dock.id)&&!screens.get(dock.id).window?.closed)await window.stagebornWebSource.command(dock.id,'control-close');
+    releaseWebDock(dock.id);renderScreens();
+  }
+  function releaseWebDock(id){
+    const dock=webDock;if(!dock||dock.id!==id)return;
+    webDock=null;dock.observer.disconnect();dock.mutations.disconnect();window.removeEventListener('resize',dock.resize);dock.panel.remove();
   }
   async function toggleWebDock(id,screen){
     if(webDock){const same=webDock.id===id;await closeWebDock();if(same)return;}
@@ -1305,7 +1310,7 @@
     for(const [button,label,symbol] of [[minimize,'Свернуть','−'],[expand,'Развернуть','⛶'],[close,'Закрыть','×']]){button.type='button';button.title=t(label);button.setAttribute('aria-label',t(label));button.textContent=symbol;}
     const host=document.createElement('div');host.className='webDockHost';bar.append(title,minimize,expand,close);panel.append(bar,host);document.querySelector('.dashboard').append(panel);
     let active=false;
-    const resize=()=>{if(active)window.stagebornWebSource.command(id,'control-bounds',null,{bounds:webDockBounds(host)}).catch(console.warn);};
+    const resize=()=>{if(active&&webDock?.panel===panel)window.stagebornWebSource.command(id,'control-bounds',null,{bounds:webDockBounds(host)}).catch(console.warn);};
     const observer=new ResizeObserver(resize),mutations=new MutationObserver(resize);
     webDock={id,panel,observer,mutations,resize};
     const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
@@ -1358,11 +1363,11 @@
       function sync(){const web=sourceValue()==='web';address.disabled=!web||!!screen.webBusy||battle;retry.disabled=!web||!!screen.webBusy||!screen.ready||!address.value.trim()||(battle&&screen.webMode!=='battle');}
       function apply(){if(screens.get(id)!==screen||!validate())return false;screen.battleSource=sourceValue();if(sourceValue()==='web')screen.webURL=address.value;return true;}
       source.onchange=sync;address.oninput=sync;
-      save.onclick=()=>{if(!apply())return;dialog.close();renderScreens();};
+      save.onclick=async()=>{if(!validate())return;try{if(webDock?.id===id)await closeWebDock();if(!apply())return;dialog.close();renderScreens();}catch(e){status.textContent='Web Source: '+e.message;}};
       retry.onclick=async()=>{
         if(screen.webBusy||!apply())return;
         const mode=screen.webMode==='battle'?'battle':'prepare';screen.webBusy=true;source.disabled=true;address.disabled=true;save.disabled=true;close.disabled=true;sync();
-        try{await window.stagebornWebSource.command(id,'reset');await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode==='battle'?'battle':'world';status.textContent=t('Web Source подключён');}
+        try{if(webDock?.id===id)await closeWebDock();await window.stagebornWebSource.command(id,'reset');await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode==='battle'?'battle':'world';status.textContent=t('Web Source подключён');}
         catch(e){screen.webMode='world';status.textContent='Web Source: '+e.message;}
         finally{screen.webBusy=false;source.disabled=screen.webMode==='battle'||(localMap&&!screen.battlemapWorld);address.disabled=source.disabled;save.disabled=false;close.disabled=false;sync();renderScreens();}
       };
@@ -1375,7 +1380,7 @@
       if(screen.webMode!=='battle'&&(battle||selectedSource==='local')){if(battle||battlemapEdit?.id===id)switchLocalBattlemapWorld(id,screen);else if(selectedMapId)launchPreparedBattlemap(id,screen,selectedMapId);else if(localMap)switchLocalBattlemapWorld(id,screen);else editBattlemap(null,null,null,id,true);return;}
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
-      try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
+      try{if(webDock?.id===id)await closeWebDock();await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
       catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
