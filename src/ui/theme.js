@@ -6,6 +6,8 @@
     'Нет подключения к экрану':'Display disconnected',
     'Настройки слоя':'Layer settings',
     'Развернуть редактор':'Expand editor',
+    'Развернуть':'Expand',
+    'Свернуть':'Minimize',
     'Экран не подтвердил карту. Повтори синхронизацию.':'Display did not confirm the map. Retry synchronization.',
     'Показать или скрыть сетку':'Toggle grid',
     'Повторить синхронизацию':'Retry synchronization',

@@ -1183,3 +1183,5 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 #battlemapConnection::before{content:'●';margin-inline-end:.4em}
 
 #battlemapDialog .battlemapCatalogControls{display:grid;grid-template-columns:1fr;gap:4px;margin:0 0 8px}#battlemapDialog .mapTools button{width:100%;box-sizing:border-box}#battlemapDialog .mapZoomBar button svg{width:20px;height:20px;vertical-align:middle}.webSourceToolbar .localBattlemapEntry{grid-column:1/-1;height:38px;gap:6px}.webSourceToolbar .localBattlemapEntry svg{width:20px;height:20px}
+
+#battlemapDialog .mapWindowActions{display:flex;align-items:center;gap:4px;flex-shrink:0}#battlemapDialog .mapWindowActions button{width:36px;height:34px;padding:4px;font-size:18px}#battlemapDialog #mapGridShortcut{margin-inline-end:12px}

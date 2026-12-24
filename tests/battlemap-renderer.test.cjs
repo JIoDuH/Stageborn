@@ -188,3 +188,11 @@ test('entering battle uses configured transition and acknowledges only after com
  context.animateVisual=(mode,token,canvas,commit,frame,duration)=>{assert.equal(mode,'fade');assert.equal(frame,'none');assert.equal(duration,2);finish=commit;started();};
  const opening=context.openBattlemap(new Blob(['image']),model.createMapDocument());await ready;assert.equal(calls.commit,0);finish();assert.equal(await opening,true);assert.equal(calls.commit,1);
 });
+
+test('animated thaw retains frozen frame until fade completion',async()=>{
+ const {context}=harness();let finish,removed=0;
+ context.visualSettings={transition:'fade',duration:2};context.stage.append=()=>{};
+ context.document.createElement=()=>({width:0,height:0,style:{},remove(){removed++;},getContext:()=>({setTransform(){},drawImage(){}}),animate(frames,options){assert.equal(options.duration,2000);return {finished:new Promise(resolve=>{finish=resolve;}),cancel(){}};}});
+ await context.openBattlemap(new Blob(['image']),model.createMapDocument());assert.equal(context.freezeBattlemap(true),true);
+ const thaw=context.thawBattlemap(true);assert.equal(removed,0);finish();assert.equal(await thaw,true);assert.equal(removed,1);
+});

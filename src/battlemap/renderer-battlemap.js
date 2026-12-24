@@ -1,9 +1,23 @@
 // Local-only static and animated map presentation. Existing media and audio remain independent.
 let battlemapPresentation=null;
-let battlemapFrozen=false,battlemapFrozenFrame=null;
+let battlemapFrozen=false,battlemapFrozenFrame=null,battlemapThawAnimation=null;
+function cancelBattlemapThaw(){
+  const animation=battlemapThawAnimation;battlemapThawAnimation=null;
+  animation?.cancel();
+}
+function thawBattlemap(animate=false){
+  const frame=battlemapFrozenFrame;
+  if(!frame)return true;
+  if(!animate||typeof frame.animate!=='function'||!battlemapPresentation||visualSettings.transition==='none'){freezeBattlemap(false);return true;}
+  cancelBattlemapThaw();
+  const duration=Math.max(500,Math.min(8000,(Number(visualSettings.duration)||3)*1000));
+  const animation=frame.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
+  battlemapThawAnimation=animation;
+  return animation.finished.then(()=>{if(battlemapThawAnimation!==animation)return false;battlemapThawAnimation=null;freezeBattlemap(false);return true;},()=>false);
+}
 function freezeBattlemap(show){
   if(window.stagebornNetwork?.token)return;
-  if(!show){battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return true;}
+  if(!show){cancelBattlemapThaw();battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return true;}
   if(battlemapFrozen)return true;
   if(!battlemapPresentation||pendingMedia)return false;
   const source=battlemapPresentation.canvas;

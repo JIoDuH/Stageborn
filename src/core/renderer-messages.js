@@ -38,8 +38,8 @@ channel.onmessage = event => {
       setBattlemapTool(data.mapId,data.tool);
       break;
     case 'BATTLEMAP_FREEZE':
-      {let ok=false;try{if(typeof data.show==='boolean')ok=freezeBattlemap(data.show)===true;}catch{}
-      if(typeof data.requestId==='string'&&!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_FREEZE_ACK',screenId,requestId:data.requestId,ok,frozen:battlemapFrozen});}
+      {const acknowledge=ok=>{if(typeof data.requestId==='string'&&!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_FREEZE_ACK',screenId,requestId:data.requestId,ok:ok===true,frozen:battlemapFrozen});};
+      Promise.resolve().then(()=>typeof data.show==='boolean'?(data.show?freezeBattlemap(true):thawBattlemap(true)):false).then(acknowledge,()=>acknowledge(false));}
       break;
     case 'BATTLEMAP_RULER':
       showBattlemapRuler(data.show===true);
