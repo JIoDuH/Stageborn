@@ -375,6 +375,14 @@
     const first=points[0],second=points.find(p=>p.x!==first.x||p.y!==first.y);
     return second&&points.some(p=>Math.abs((second.x-first.x)*(p.y-first.y)-(second.y-first.y)*(p.x-first.x))>1e-8)?points:[];
   }
+  function revealAll(doc,id){return edit(reset(doc),'reveal',rectangle({x:0,y:0},doc.map,doc.map),id);}
+  function enable(doc,id){return doc.fog.enabled?doc:revealAll(doc,id);}
+  function coverage(doc){
+    const full=rectangle({x:0,y:0},doc.map,doc.map);let state='hidden';
+    if(!doc.fog.enabled)return 'revealed';
+    for(const region of doc.fog.regions){const whole=JSON.stringify(region.points)===JSON.stringify(full);if(whole)state=region.operation==='hide'?'hidden':'revealed';else if((state==='hidden'&&region.operation==='reveal')||(state==='revealed'&&region.operation==='hide'))state='partial';}
+    return state;
+  }
   function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
   function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
   // Ordered operations are composited only on a separate transparent mask.
@@ -411,7 +419,7 @@
       if(resetProgress>0){ctx.globalAlpha=resetProgress;ctx.globalCompositeOperation='source-over';ctx.fillRect(0,0,map.width,map.height);}
     }finally{ctx.restore();}
   }
-  return Object.freeze({edit,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress,blendStates});
+  return Object.freeze({edit,revealAll,enable,coverage,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress,blendStates});
 });
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
@@ -466,14 +474,15 @@
     if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
     throw Error('invalid tool');
   }
-  function paint(ctx,tool,doc,viewport,language='en'){
+  function paint(ctx,tool,doc,viewport,language='en',time=globalThis.performance?.now()||0){
     if(!tool)return;
     const a=geometry.mapToScreen(tool.a,doc.view,viewport);
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
       if(tool.kind==='pointer'){
-        ctx.beginPath();ctx.arc(a.x,a.y,12,0,Math.PI*2);ctx.stroke();
+        for(let i=0;i<3;i++){const phase=((time/1350+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        ctx.globalAlpha=1;
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
       const b=geometry.mapToScreen(tool.b,doc.view,viewport);
