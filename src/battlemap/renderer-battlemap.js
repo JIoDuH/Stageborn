@@ -85,6 +85,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
   };
   try{presentation.redraw();}catch{releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  const commit=()=>{
   disposeBattlemap();
   pendingMedia=null;
   commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
@@ -101,7 +102,14 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
     image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
-  return true;
+  };
+  if(typeof animateVisual!=='function'||typeof visualSettings==='undefined'||visualSettings.transition==='none'||battlemapFrozen){commit();return true;}
+  return new Promise(resolve=>{
+    const cancel=pending.cancelAssets;
+    pending.cancelAssets=()=>{cancel?.();releaseBattlemapLayers(layerImages);canvas.remove();resolve(false);};
+    try{animateVisual(visualSettings.transition,token,canvas,()=>{commit();resolve(true);},'none',visualSettings.duration);}
+    catch{cancelTransition();resolve(false);}
+  });
 }
 function updateBattlemap(doc){
   const p=battlemapPresentation;

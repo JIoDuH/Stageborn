@@ -181,3 +181,10 @@ test('failed transition setup rolls back the document and allows subsequent upda
  context.stagebornBattlemapFog.transitionKind=()=> 'unchanged';
  assert.equal(context.updateBattlemap(doc),true);assert.deepEqual(frames,[1,2]);
 });
+
+test('entering battle uses configured transition and acknowledges only after commit',async()=>{
+ const {context,calls}=harness();let finish,started;
+ const ready=new Promise(resolve=>{started=resolve;});context.visualSettings={transition:'fade',duration:2};
+ context.animateVisual=(mode,token,canvas,commit,frame,duration)=>{assert.equal(mode,'fade');assert.equal(frame,'none');assert.equal(duration,2);finish=commit;started();};
+ const opening=context.openBattlemap(new Blob(['image']),model.createMapDocument());await ready;assert.equal(calls.commit,0);finish();assert.equal(await opening,true);assert.equal(calls.commit,1);
+});

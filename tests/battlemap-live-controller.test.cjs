@@ -38,3 +38,12 @@ test('editor resource disposal detaches state and continues after cleanup errors
  ctx.releaseLayerBitmaps();ctx.releaseLayerBitmaps();ctx.releaseBattlemapSource();ctx.releaseBattlemapSource();
  assert.deepEqual(calls,['a','b','stop','source']);assert.equal(ctx.layerFiles.size,0);assert.equal(ctx.layerBitmaps.size,0);assert.equal(ctx.battlemapBitmap,null);
 });
+
+test('minimizing preserves editor and freeze without sending a scene command',()=>{
+ const h=harness();h.ctx.hideBattlemapRuler=()=>{};
+ h.ctx.minimizeBattlemap();assert.equal(h.edit.minimized,true);assert.equal(h.ctx.battlemapFreezeActive,true);assert.deepEqual(h.calls,['close']);
+});
+test('world mode suppresses live map updates',()=>{
+ const h=harness();h.screen.battlemapWorld=true;h.edit.doc={...h.edit.doc,view:{zoom:2}};
+ h.ctx.flushBattlemapLive(h.edit);assert.deepEqual(h.calls,[]);
+});

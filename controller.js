@@ -2938,7 +2938,7 @@
     const update=!forceOpen&&!battlemapCommands.has(id)&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
     battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
       if(screens.get(id)!==screen)return;
-      if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;renderScreens();}
+      if(ok&&!screen.battlemapWorld){screen.battlemap=value;screen.battlemapConfirmed=true;renderScreens();}
       else screen.battlemapConfirmed=false;
       if(typeof refreshBattlemapEditor==='function')refreshBattlemapEditor();
       done?.(ok,reason);
@@ -3346,14 +3346,15 @@
       else if(screen.battlemap)submitBattlemap(id,screen,screen.battlemap,()=>{},true);
       renderScreens();return;
     }
-    if(battlemapEdit?.id===id){battlemapEdit.liveFailed=false;hideBattlemapRuler();releaseBattlemapTools();}
-    const assignment=screen.battlemap;screen.battlemapWorld=true;
+    screen.battlemapWorld=true;
+    if(battlemapEdit?.id===id){battlemapEdit.liveFailed=false;battlemapEdit.thawRequested=false;battlemapEdit.closeRequested=false;hideBattlemapRuler();releaseBattlemapTools();}
+    const assignment=screen.battlemap;
     const file=screen.visualFile;
     sendToScreen(id,file&&!file.missing?{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name}:{type:'CLEAR_SCREEN'});
     screen.battlemap=assignment;screen.battlemapConfirmed=false;renderScreens();
   }
-  document.querySelector('#battlemapMinimize')?.addEventListener('click',minimizeBattlemap);
   document.querySelector('#battlemapCancel').onclick=requestBattlemapClose;
+  document.querySelector('#battlemapMinimize')?.addEventListener('click',minimizeBattlemap);
   battlemapDialog.addEventListener('cancel',event=>{event.preventDefault();minimizeBattlemap();});
   battlemapDialog.addEventListener('close',()=>{if(battlemapEdit?.minimized){battlemapEdit.minimized=false;return;}if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
