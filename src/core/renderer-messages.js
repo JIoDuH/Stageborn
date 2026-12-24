@@ -35,6 +35,7 @@ channel.onmessage = event => {
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
     case 'BATTLEMAP_TOOL':
+      battlemapPointerSoundGate?.(data.pointerSound,data.pointerSoundEventId);
       setBattlemapTool(data.mapId,data.tool);
       break;
     case 'BATTLEMAP_FREEZE':

@@ -533,7 +533,7 @@ let currentAudioTrackId = null;
 })(globalThis,function(geometry){
   'use strict';
   function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
-  const POINTER_DURATION=5000,FLASH_DURATION=250;
+  const POINTER_DURATION=5000,FLASH_DURATION=1250;
   function pointerAnimating(tool,time=Date.now()){return tool?.kind==='pointer'&&time-(tool.startedAt??time)<POINTER_DURATION;}
   function normalize(tool,doc){
     if(tool===null)return null;
@@ -822,18 +822,6 @@ function animateBattlemapTool(p){
   const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
   p.toolFrame=requestAnimationFrame(tick);
 }
-function unlockBattlemapAudio(){
- try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});}catch{}
-}
-document.addEventListener('pointerdown',unlockBattlemapAudio,{once:true});
-document.addEventListener('keydown',unlockBattlemapAudio,{once:true});
-const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(sound=>{
- try{
-  const m=ensureMixer();if(!routeEpoch)routeOutput();
-  const start=()=>{const ready=m.ctx.state==='running'?Promise.resolve():m.ctx.resume();Promise.resolve(ready).then(()=>window.stagebornBattlemapPointerSound.play(m.ctx,m.channels.effects,sound)).catch(error=>console.warn('Battlemap pointer sound unavailable',error));};
-  routing.then(start,start);
- }catch(error){console.warn('Battlemap pointer sound unavailable',error);}
-});
 function unlockBattlemapAudio(){
  try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});}catch{}
 }
