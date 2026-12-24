@@ -44,8 +44,11 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   function dockBounds(parent,value){
     const [width,height]=parent.getContentSize();
     const n=x=>Number.isFinite(x)?Math.round(x):0;
-    const x=Math.max(0,Math.min(width,n(value?.x))),y=Math.max(0,Math.min(height,n(value?.y)));
-    return {x,y,width:Math.max(0,Math.min(width-x,n(value?.width))),height:Math.max(0,Math.min(height-y,n(value?.height)))};
+    const left=n(value?.x),top=n(value?.y);
+    const x=Math.max(0,Math.min(width,left)),y=Math.max(0,Math.min(height,top));
+    const right=Math.max(x,Math.min(width,left+Math.max(0,n(value?.width))));
+    const bottom=Math.max(y,Math.min(height,top+Math.max(0,n(value?.height))));
+    return {x,y,width:right-x,height:bottom-y};
   }
   async function openDock(win,s,settings){
     const parent=getController(),wc=s.view.webContents;

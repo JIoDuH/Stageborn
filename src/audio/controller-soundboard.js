@@ -25,7 +25,7 @@
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
     const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h))));
     const actualCols=Math.max(cols,Math.ceil(shown.length/maxRows));list.style.gridTemplateColumns=`repeat(${actualCols},minmax(0,1fr))`;list.style.gridTemplateRows=`repeat(${Math.max(1,Math.ceil(shown.length/actualCols))},minmax(0,1fr))`;
-    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
+    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.dataset&&(b.dataset.effectId=item.id);b.draggable=connected;b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
     document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
   }
   function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<input name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>${t('Пиктограмма')}<select name="icon"></select></label><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||t('Выберите отдельный звуковой файл');fields.file.required=!item;fields.file.onchange=()=>{if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
@@ -60,10 +60,22 @@
   document.querySelector('#togglePlaylist').onclick=e=>{const panel=document.querySelector('#inspectorPlaylist');panel.hidden=!panel.hidden;e.currentTarget.setAttribute('aria-expanded',String(!panel.hidden));updateButtons();};
 
   // Internal library drags carry stable media keys, not copies of the files.
-  const libraryDragType='application/x-stageborn-items';
+  const libraryDragType='application/x-stageborn-items', mapDragType='application/x-stageborn-map-items';
+  let libraryDrag=null;
+  function beginLibraryDrag(kind,keys){libraryDrag={kind,keys:[...keys]};}
+  function clearLibraryDrag(){libraryDrag=null;for(const target of document.querySelectorAll('.audioDropTarget'))target.classList.remove('audioDropTarget');}
+  window.addEventListener('dragend',clearLibraryDrag);
+  window.addEventListener('drop',clearLibraryDrag);
+  function draggedMedia(keys){return selectFilesByKeys(files,keys,keyFor).filter(file=>!file.missing);}
+  function dragKeys(event,type){try{const keys=JSON.parse(event.dataTransfer.getData(type));return Array.isArray(keys)&&keys.every(key=>typeof key==='string')?keys:[];}catch{return [];}}
+  function readyDropScreen(id){const screen=screens.get(id);return screen?.ready&&!screen.window?.closed?screen:null;}
+  function screenDropKind(id,drag){const screen=readyDropScreen(id);if(!screen||!drag||drag.keys.length!==1)return null;
+    if(drag.kind==='map')return !screen.remote&&screen.webMode!=='battle'&&mapCatalog.get(drag.keys[0])?'map':null;
+    const media=draggedMedia(drag.keys);return media.length===1&&(isImage(media[0])||isVideo(media[0]))?'media':null;
+  }
   function bindLibraryAudioDrop(target,accept,apply){
     target.addEventListener('dragover',event=>{
-      if(!event.dataTransfer.types.includes(libraryDragType)||!accept())return;
+      if(!event.dataTransfer.types.includes(libraryDragType)||!accept()||libraryDrag?.kind!=='media'||!draggedMedia(libraryDrag.keys).some(isAudio))return;
       event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';target.classList.add('audioDropTarget');
     });
     target.addEventListener('dragleave',event=>{if(!target.contains(event.relatedTarget))target.classList.remove('audioDropTarget');});
@@ -71,9 +83,7 @@
       target.classList.remove('audioDropTarget');
       if(!event.dataTransfer.types.includes(libraryDragType)||!accept())return;
       event.preventDefault();event.stopPropagation();
-      let keys;try{keys=JSON.parse(event.dataTransfer.getData(libraryDragType));}catch{return;}
-      if(!Array.isArray(keys))return;
-      const audio=selectFilesByKeys(files,keys,keyFor).filter(file=>isAudio(file)&&!file.missing);
+      const audio=draggedMedia(dragKeys(event,libraryDragType)).filter(isAudio);
       if(audio.length)apply(audio);
     });
     window.addEventListener('dragend',()=>target.classList.remove('audioDropTarget'));
@@ -83,10 +93,57 @@
     document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');
     updateButtons();
   }
-  bindLibraryAudioDrop(document.querySelector('#miniPlayer'),getConnectedMusicScreen,audio=>{addFilesToPlaylist(audio);showPlaylistDrawer();});
-  bindLibraryAudioDrop(document.querySelector('#inspectorPlaylist'),getConnectedMusicScreen,addFilesToPlaylist);
-  bindLibraryAudioDrop(document.querySelector('#soundboard'),getConnectedActiveScreen,audio=>{
+  bindLibraryAudioDrop(document.querySelector('#miniPlayer'),()=>!!readyDropScreen(musicId),audio=>{addFilesToPlaylist(audio);showPlaylistDrawer();});
+  bindLibraryAudioDrop(document.querySelector('#inspectorPlaylist'),()=>!!readyDropScreen(musicId),addFilesToPlaylist);
+  bindLibraryAudioDrop(document.querySelector('#soundboard'),()=>!!readyDropScreen(activeScreenId),audio=>{
     const id=activeScreenId;
     const items=audio.map(file=>({id:'effect-'+(++effectSerial),name:file.name.replace(/\.[^.]+$/,''),file,icon:effectIcons[0],volume:80,loop:false}));
     effects.set(id,[...(effects.get(id)||[]),...items]);renderEffects();say(t('Добавлено: ')+items.length);
+  });
+
+  // Delegate to the screen list: cards are replaced by renderScreens().
+  screenSelector.addEventListener('dragover',event=>{
+    const card=event.target.closest('[data-drop-screen]');
+    if(!card||!screenDropKind(card.dataset.dropScreen,libraryDrag))return;
+    event.preventDefault();event.dataTransfer.dropEffect='copy';card.classList.add('audioDropTarget');
+  });
+  screenSelector.addEventListener('dragleave',event=>{
+    const card=event.target.closest('[data-drop-screen]');
+    if(card&&!card.contains(event.relatedTarget))card.classList.remove('audioDropTarget');
+  });
+  screenSelector.addEventListener('drop',event=>{
+    const card=event.target.closest('[data-drop-screen]');if(!card)return;
+    card.classList.remove('audioDropTarget');
+    const id=card.dataset.dropScreen,screen=readyDropScreen(id);
+    const kind=event.dataTransfer.types.includes(mapDragType)?'map':'media';
+    const keys=dragKeys(event,kind==='map'?mapDragType:libraryDragType);
+    if(!screenDropKind(id,{kind,keys}))return;
+    event.preventDefault();event.stopPropagation();clearLibraryDrag();
+    if(kind==='map')launchPreparedBattlemap(id,screen,keys[0]).catch(console.warn);
+    else sendVisualFile(draggedMedia(keys)[0],[id]).catch(console.warn);
+  });
+  // Reordering is local to the soundboard and never starts or stops playback.
+  function reorderEffects(items,fromId,toId){
+    const from=items.findIndex(item=>item.id===fromId),to=items.findIndex(item=>item.id===toId);
+    if(from<0||to<0||from===to)return false;
+    items.splice(to,0,items.splice(from,1)[0]);return true;
+  }
+  const effectDragType='application/x-stageborn-effect';
+  const effectListDrop=document.querySelector('#effectList');
+  effectListDrop.addEventListener('dragstart',event=>{
+    const pad=event.target.closest('[data-effect-id]');if(!pad||pad.disabled)return;
+    event.dataTransfer.setData(effectDragType,JSON.stringify([activeScreenId,pad.dataset.effectId]));event.dataTransfer.effectAllowed='move';
+  });
+  effectListDrop.addEventListener('dragover',event=>{
+    const pad=event.target.closest('[data-effect-id]');if(!pad||pad.disabled||!event.dataTransfer.types.includes(effectDragType))return;
+    event.preventDefault();event.dataTransfer.dropEffect='move';pad.classList.add('audioDropTarget');
+  });
+  effectListDrop.addEventListener('dragleave',event=>{
+    const pad=event.target.closest('[data-effect-id]');if(pad&&!pad.contains(event.relatedTarget))pad.classList.remove('audioDropTarget');
+  });
+  effectListDrop.addEventListener('drop',event=>{
+    const pad=event.target.closest('[data-effect-id]');if(!pad||pad.disabled||!event.dataTransfer.types.includes(effectDragType))return;
+    event.preventDefault();event.stopPropagation();pad.classList.remove('audioDropTarget');
+    const [id,from]=dragKeys(event,effectDragType);if(id!==activeScreenId)return;
+    const items=effects.get(id)||[];if(reorderEffects(items,from,pad.dataset.effectId))renderEffects();
   });

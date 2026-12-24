@@ -240,7 +240,7 @@
       row.oncontextmenu=e=>{e.preventDefault();mapMaterialMenu(item,e);};
       row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
       row.draggable=true;
-      row.ondragstart=e=>{const ids=selectedMapIds.has(item.id)?[...selectedMapIds]:[item.id];e.dataTransfer.setData('application/x-stageborn-map-items',JSON.stringify(ids));e.dataTransfer.effectAllowed='copy';};
+      row.ondragstart=e=>{const ids=selectedMapIds.has(item.id)?[...selectedMapIds]:[item.id];beginLibraryDrag('map',ids);e.dataTransfer.setData('application/x-stageborn-map-items',JSON.stringify(ids));e.dataTransfer.effectAllowed='copy';};
       list.append(row);
     }
     if(!items.length){const empty=document.createElement('div');empty.className='library-empty';empty.textContent=t('Подготовленных карт пока нет.');list.append(empty);}
@@ -385,7 +385,7 @@
         info.append(name, kind);
         row.append(thumb, info);if(file.missing)markUnavailable(row,thumb);
         const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
-        if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
+        if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{const keys=(selection.has(file)?chosenFiles():[file]).map(keyFor);beginLibraryDrag('media',keys);e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify(keys));e.dataTransfer.effectAllowed='copy';};
 
         const choose = (event={}) => {
           selectedMapIds.clear();selectedMapId=null;mapAnchor=null;

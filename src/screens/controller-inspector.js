@@ -207,6 +207,7 @@
       }
       const card = document.createElement('div');
       card.className = 'screenCard';
+      card.dataset.dropScreen=screenId;
 
       const active = screenId === activeScreenId;
       card.classList.toggle('active', active);

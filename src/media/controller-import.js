@@ -1,11 +1,12 @@
   /* Отправка изображения или видео */
 
-  async function sendSelected() {
+  async function sendSelected() { return sendVisualFile(selectedVisualFile(),visualTargets()); }
+
+  async function sendVisualFile(file,targets) {
     pruneClosedScreens();
-    const targets=visualTargets(),ready=readyVisualTargets();
+    const ready=targets.filter(id=>id!=='controller'&&screens.get(id)?.ready&&!screens.get(id).window?.closed);
     if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
-    const file=selectedVisualFile();
     if(!file)return;
     if(file.missing)return say(t('Оригинальный файл недоступен: ')+file.name);
 
