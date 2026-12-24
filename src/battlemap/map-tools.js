@@ -4,7 +4,7 @@
 })(globalThis,function(geometry){
   'use strict';
   function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
-  const POINTER_DURATION=5000,FLASH_DURATION=1250;
+  const POINTER_DURATION=5000,ECHO_DURATION=1350,FLASH_DURATION=ECHO_DURATION;
   function pointerAnimating(tool,time=Date.now()){return tool?.kind==='pointer'&&time-(tool.startedAt??time)<POINTER_DURATION;}
   function normalize(tool,doc){
     if(tool===null)return null;
@@ -23,10 +23,13 @@
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
       if(tool.kind==='pointer'){
         const elapsed=Math.max(0,time-(tool.startedAt??0));
-        if(elapsed<FLASH_DURATION){ctx.globalAlpha=.45*(1-elapsed/FLASH_DURATION);ctx.beginPath();ctx.arc(a.x,a.y,12+elapsed*.08,0,Math.PI*2);ctx.fill();}
-        if(elapsed<POINTER_DURATION)for(let i=0;i<3;i++){const phase=((elapsed/1350+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        if(elapsed<FLASH_DURATION){
+          const phase=Math.max(0,Math.min(1,elapsed/FLASH_DURATION)),radius=8+phase*36,intensity=Math.sin(Math.PI*phase);
+          ctx.globalAlpha=.2+.72*intensity;ctx.beginPath();ctx.arc(a.x,a.y,radius,0,Math.PI*2);ctx.fill();
+        }
+        if(elapsed<POINTER_DURATION)for(let i=0;i<3;i++){const phase=((elapsed/ECHO_DURATION+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
         else{ctx.globalAlpha=1;ctx.beginPath();ctx.arc(a.x,a.y,9,0,Math.PI*2);ctx.stroke();}
-        ctx.globalAlpha=1;
+        ctx.globalAlpha=1;ctx.fillStyle='#fff2b8';
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
       const b=geometry.mapToScreen(distance.b,doc.view,viewport);

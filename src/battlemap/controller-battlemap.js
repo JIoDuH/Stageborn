@@ -30,6 +30,12 @@
   function normalizePointerSoundSettings(value){return {enabled:value?.enabled===true,sound:pointerSoundNames.includes(value?.sound)?value.sound:'ping'};}
   function loadPointerSoundSettings(){try{return normalizePointerSoundSettings(JSON.parse(localStorage.getItem(pointerSoundStorageKey)||'null'));}catch{return normalizePointerSoundSettings(null);}}
   let pointerSoundSettings=loadPointerSoundSettings(),battlemapPointerSoundEventId=null;
+  const pointerSoundEnabled=document.querySelector('#battlemapPointerSoundEnabled'),pointerSoundSelect=document.querySelector('#battlemapPointerSound');
+  if(pointerSoundEnabled&&pointerSoundSelect){
+    pointerSoundEnabled.checked=pointerSoundSettings.enabled;pointerSoundSelect.value=pointerSoundSettings.sound;
+    const persistPointerSound=()=>{pointerSoundSettings=normalizePointerSoundSettings({enabled:pointerSoundEnabled.checked,sound:pointerSoundSelect.value});try{localStorage.setItem(pointerSoundStorageKey,JSON.stringify(pointerSoundSettings));}catch(error){console.warn('Pointer sound settings could not be saved',error);}};
+    pointerSoundEnabled.addEventListener('change',persistPointerSound);pointerSoundSelect.addEventListener('change',persistPointerSound);
+  }
   function battlemapToolMessage(mapId){return {type:'BATTLEMAP_TOOL',mapId,tool:battlemapTool,pointerSound:{...pointerSoundSettings},pointerSoundEventId:battlemapPointerSoundEventId};}
   function sendBattlemapTool(tool){
     if(!battlemapEdit)return;
@@ -205,32 +211,50 @@
       }catch{battlemapError('Недопустимые настройки карты.');}
     }
     for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
-    const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle'),miniHeader=miniWindow?.querySelector('span'),miniArea=miniWindow?.parentElement;
+    const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle'),miniHeader=miniWindow?.querySelector('span'),miniArea=miniDock?.parentElement;
+    let miniDockSide='left',miniWindowDrag=null;
     function updateMiniDockSide(){
       if(!miniDock||!miniWindow||!miniArea)return;
-      const area=miniArea.getBoundingClientRect(),windowRect=miniWindow.getBoundingClientRect();
-      const side=windowRect.left+windowRect.width/2<area.left+area.width/2?'left':'right';
-      miniDock.classList.toggle('miniDockLeft',side==='left');miniDock.classList.toggle('miniDockRight',side==='right');
+      if(!miniDock.classList.contains('miniCollapsed')){
+        const area=miniArea.getBoundingClientRect(),windowRect=miniWindow.getBoundingClientRect();
+        miniDockSide=windowRect.left+windowRect.width/2<area.left+area.width/2?'left':'right';
+      }
+      miniDock.classList.toggle('miniDockLeft',miniDockSide==='left');miniDock.classList.toggle('miniDockRight',miniDockSide==='right');
       const closed=miniDock.classList.contains('miniCollapsed');
-      miniToggle.textContent=closed?(side==='left'?'›':'‹'):(side==='left'?'‹':'›');
+      miniToggle.textContent=closed?(miniDockSide==='left'?'›':'‹'):(miniDockSide==='left'?'‹':'›');
+      miniToggle.setAttribute('aria-expanded',String(!closed));
       miniToggle.setAttribute('aria-label',closed?'Развернуть мини-карту':'Свернуть мини-карту');
       miniToggle.title=miniToggle.getAttribute('aria-label');
     }
     function setMiniDockPosition(left,top){
-      if(!miniDock||!miniWindow||!miniArea)return;
-      const bounds=miniArea.getBoundingClientRect(),dock=miniDock.getBoundingClientRect();
-      const maxLeft=Math.max(0,bounds.width-dock.width),maxTop=Math.max(0,bounds.height-dock.height);
+      if(!miniDock||!miniWindow||!miniArea||miniDock.classList.contains('miniCollapsed'))return;
+      const bounds=miniArea.getBoundingClientRect(),width=miniDock.offsetWidth,height=miniDock.offsetHeight;
+      const maxLeft=Math.max(0,bounds.width-width),maxTop=Math.max(0,bounds.height-height);
       miniDock.style.left=Math.max(0,Math.min(maxLeft,left))+'px';miniDock.style.top=Math.max(0,Math.min(maxTop,top))+'px';
       miniDock.style.right='auto';miniDock.style.bottom='auto';updateMiniDockSide();
     }
     if(miniDock){miniDock.style.left='8px';miniDock.style.top='8px';}
     if(miniWindow)new ResizeObserver(()=>{setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0);paintBattlemapPreview();}).observe(miniWindow);
     if(miniArea)new ResizeObserver(()=>setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0)).observe(miniArea);
-    miniToggle?.addEventListener('click',()=>{const closed=miniDock.classList.toggle('miniCollapsed');miniWindow.inert=closed;updateMiniDockSide();});
-    let miniWindowDrag=null;
-    miniHeader?.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;e.preventDefault();miniHeader.setPointerCapture(e.pointerId);const dockRect=miniDock.getBoundingClientRect(),areaRect=miniArea.getBoundingClientRect();miniWindowDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:dockRect.left-areaRect.left,top:dockRect.top-areaRect.top};miniHeader.style.cursor='grabbing';});
-    miniHeader?.addEventListener('pointermove',e=>{if(miniWindowDrag?.id!==e.pointerId)return;setMiniDockPosition(miniWindowDrag.left+e.clientX-miniWindowDrag.x,miniWindowDrag.top+e.clientY-miniWindowDrag.y);});
-    for(const event of ['pointerup','pointercancel','lostpointercapture'])miniHeader?.addEventListener(event,e=>{if(miniWindowDrag?.id!==e.pointerId)return;miniWindowDrag=null;miniHeader.style.cursor='grab';});
+    miniToggle?.addEventListener('click',()=>{
+      const closed=miniDock.classList.contains('miniCollapsed');
+      if(!closed)updateMiniDockSide();
+      miniDock.classList.toggle('miniCollapsed',!closed);miniWindow.inert=!closed;updateMiniDockSide();
+    });
+    miniHeader?.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.target.closest('button')||miniDock.classList.contains('miniCollapsed'))return;
+      e.preventDefault();miniDock.setPointerCapture(e.pointerId);
+      const dockRect=miniDock.getBoundingClientRect(),areaRect=miniArea.getBoundingClientRect();
+      miniWindowDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:dockRect.left-areaRect.left,top:dockRect.top-areaRect.top};
+      miniHeader.style.cursor='grabbing';
+    });
+    miniDock?.addEventListener('pointermove',e=>{
+      if(miniWindowDrag?.id!==e.pointerId)return;
+      setMiniDockPosition(miniWindowDrag.left+e.clientX-miniWindowDrag.x,miniWindowDrag.top+e.clientY-miniWindowDrag.y);
+    });
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])miniDock?.addEventListener(event,e=>{
+      if(miniWindowDrag?.id!==e.pointerId)return;miniWindowDrag=null;miniHeader.style.cursor='grab';
+    });
     updateMiniDockSide();
     function playerCamera(change){
       if(!battlemapEdit)return;
@@ -240,7 +264,7 @@
       }catch(error){console.warn('Player camera:',error);battlemapError('Недопустимые настройки карты.');}
     }
     function playerAction(action){
-      playerCamera((doc,geo,target)=>action==='fit'?geo.fitMapView(doc.map,target,doc.view.rotation):action==='rotate'?{...doc.view,rotation:(doc.view.rotation+15)%360}:{...doc.view,zoom:doc.view.zoom*(action==='in'?1.15:1/1.15)});
+      playerCamera((doc,geo,target)=>{const turn=action==='rotate-left'?-15:action==='rotate-right'||action==='rotate'?15:0;return action==='fit'?geo.fitMapView(doc.map,target,doc.view.rotation):turn?{...doc.view,rotation:(doc.view.rotation+turn+360)%360}:{...doc.view,zoom:doc.view.zoom*(action==='in'?1.15:1/1.15)};});
     }
     for(const button of miniWindow?.querySelectorAll('[data-player-camera]')||[])button.addEventListener('click',()=>playerAction(button.dataset.playerCamera));
     function miniPoint(e,doc,geo){

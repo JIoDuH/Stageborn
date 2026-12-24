@@ -36,13 +36,36 @@ function animateBattlemapTool(p){
   const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
   p.toolFrame=requestAnimationFrame(tick);
 }
-const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(sound=>{
- try{
-  const m=ensureMixer();if(!routeEpoch)routeOutput();
-  const start=()=>{const ready=m.ctx.state==='running'?Promise.resolve():m.ctx.resume();Promise.resolve(ready).then(()=>window.stagebornBattlemapPointerSound.play(m.ctx,m.channels.effects,sound)).catch(error=>console.warn('Battlemap pointer sound unavailable',error));};
-  routing.then(start,start);
- }catch(error){console.warn('Battlemap pointer sound unavailable',error);}
-});
+let battlemapPendingPointerSound=null,battlemapAudioUnlockButton=null;
+function requestBattlemapAudioUnlock(sound){
+  battlemapPendingPointerSound=sound;
+  if(battlemapAudioUnlockButton?.isConnected)return;
+  const button=document.createElement('button');button.id='battlemapAudioUnlock';button.type='button';
+  button.textContent=window.stagebornUI?.t?.('Включить звук указателя')||'Включить звук указателя';
+  button.setAttribute('aria-label',button.textContent);
+  button.addEventListener('click',async()=>{
+    const m=ensureMixer();if(!routeEpoch)routeOutput();
+    try{await routing;if(m.ctx.state!=='running')await m.ctx.resume();}catch(error){console.warn('Battlemap audio unlock failed',error);}
+    if(m.ctx.state!=='running')return;
+    const pending=battlemapPendingPointerSound;battlemapPendingPointerSound=null;button.remove();battlemapAudioUnlockButton=null;
+    if(pending)window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,pending);
+  });
+  document.body.append(button);battlemapAudioUnlockButton=button;
+}
+function playBattlemapPointerSound(sound){
+  try{
+    const m=ensureMixer();if(!routeEpoch)routeOutput();
+    const start=async()=>{
+      try{
+        if(m.ctx.state!=='running')await m.ctx.resume();
+        if(m.ctx.state!=='running'){requestBattlemapAudioUnlock(sound);return false;}
+        return window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,sound)===true;
+      }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);return false;}
+    };
+    routing.then(start,start);
+  }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);}
+}
+const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(playBattlemapPointerSound);
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   const previous=p.tool;
