@@ -51,7 +51,7 @@
     const config=iconButton(t('Источник боевой сцены'),'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
     const localMap=!!screen.battlemap||battlemapEdit?.id===id;
     const battle=screen.webMode==='battle'||(localMap&&screen.battlemapWorld===false);
-    const selectedSource=screen.webMode!=='battle'&&selectedMapId?'local':screen.battleSource||(localMap||!screen.webURL||!window.stagebornWebSource?'local':'web');
+    const selectedSource=screen.battleSource||(localMap||!screen.webURL||!window.stagebornWebSource?'local':'web');
 
     const toggle=iconButton(battle?t('Бой → Мир'):t('Мир → Бой'),!battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
     toggle.disabled=!screen.ready||!!screen.webBusy||!!battlemapCommands?.has(id)||(!battle&&selectedSource==='web'&&!screen.webURL);
@@ -102,10 +102,11 @@
       finally{screen.webBusy=false;renderScreens();}
     };
     const control=iconButton(t(selectedSource==='local'?'Карта боя':'Управление Web Source'),'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
+    if(selectedSource==='local'){control.dataset.battlemapControl=id;control.setAttribute('aria-controls','battlemapDialog');control.setAttribute('aria-expanded',String(battlemapDialog.open&&battlemapEdit?.id===id));}
     control.disabled=!screen.ready||!!screen.webBusy||(selectedSource==='web'&&!screen.webURL)||(selectedSource==='local'&&screen.webMode==='battle');
     control.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
-      if(selectedSource==='local'){editBattlemap(null,null,null,id);return;}
+      if(selectedSource==='local'){toggleLocalBattlemapEditor(id);return;}
       screen.webBusy=true;renderScreens();
       try{await window.stagebornWebSource.command(id,'control',screen.webURL);}
       catch(e){say('Web Source: '+e.message);}

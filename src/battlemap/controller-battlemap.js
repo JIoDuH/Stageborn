@@ -17,20 +17,21 @@
     return true;
   }
   const battlemapDialog=document.querySelector('#battlemapDialog');
-  const battlemapDrawer=document.querySelector('#battlemapDrawer');
   function showBattlemapEditor(){
     battlemapDialog.show();battlemapDialog.classList.remove('mapExpanded');
     document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
-    battlemapDrawer.setAttribute('aria-expanded','true');
+    syncBattlemapControlState();
     battlemapDialog.focus({preventScroll:true});
   }
-  battlemapDrawer.addEventListener('click',()=>{
-    if(battlemapDialog.open){minimizeBattlemap();return;}
-    if(battlemapEdit){battlemapEdit.minimized=false;showBattlemapEditor();refreshBattlemapEditor();return;}
-    editBattlemap();
-  });
+  function syncBattlemapControlState(){
+    for(const button of document.querySelectorAll('[data-battlemap-control]'))button.setAttribute('aria-expanded',String(battlemapDialog.open&&battlemapEdit?.id===button.dataset.battlemapControl));
+  }
+  function toggleLocalBattlemapEditor(id){
+    if(battlemapDialog.open&&battlemapEdit?.id===id){minimizeBattlemap();return;}
+    return editBattlemap(null,null,null,id);
+  }
   battlemapDialog.addEventListener('close',()=>{
-    battlemapDrawer.setAttribute('aria-expanded','false');
+    syncBattlemapControlState();
     battlemapDialog.classList.remove('mapExpanded');
     document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
   });

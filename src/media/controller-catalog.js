@@ -159,7 +159,7 @@
         }finally{bitmap.close();}
       }
       if(items.some(f=>!files.includes(f)||f.missing)||pendingWrites)throw Error('library changed');
-      mapCatalog.saveMany(batch);selection.clear();selected=-1;anchor=null;mediaCategory='map';selectedMapId=batch[0].id;collectionId='all';
+      mapCatalog.saveMany(batch);selection.clear();selected=-1;anchor=null;mediaCategory='map';selectedMapIds.clear();for(const entry of batch)selectedMapIds.add(entry.id);mapAnchor=batch[0].id;selectedMapId=batch[0].id;collectionId='all';
       document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.category==='map')));render();renderMapCatalog();say(t('Карты созданы: ')+batch.length);
     }catch(error){console.warn(error);say('Не удалось преобразовать изображения в карты.');}finally{convertingMaps=false;}
   }
@@ -178,6 +178,7 @@
       primary.push(['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,single.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)]);
       primary.push(['edit','Редактировать карту',()=>loadPreparedBattlemap(single.id,id)]);
       primary.push(['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing]);
+      primary.push(['send',sendLabel(),sendSelected,playButton.disabled]);
       primary.push(['edit','Сохранить копию карты',()=>{try{mapCatalog.save({...single,id:crypto.randomUUID(),converted:false,name:(single.name+' — '+t('Копия')).slice(0,120)});refresh();}catch{say('Не удалось сохранить копию карты.');}}]);
       primary.push(['edit','Переименовать',async()=>{const name=await askDialog('Название',single.name,'Сохранить');if(name?.trim())updateMany(entry=>entry.id===single.id?{name:name.trim().slice(0,120)}:{});}]);
     }else{
@@ -278,7 +279,7 @@
     if(isImage(file)){media.alt=file.name;media.onload=()=>details(media.naturalWidth+' × '+media.naturalHeight);media.onclick=()=>media.classList.toggle('zoomed');}
     else{media.controls=true;media.preload='metadata';media.volume=0.5;media.onloadedmetadata=()=>{const t=Number.isFinite(media.duration)?Math.floor(media.duration):null;details(...(isVideo(file)?[media.videoWidth+' × '+media.videoHeight]:[]),...(t===null?[]:[Math.floor(t/60)+':'+String(t%60).padStart(2,'0')]));};}
     media.onerror=()=>{details('Не удалось открыть материал: формат или кодек не поддерживается, либо файл недоступен');};
-    if(!isAudio(file)){const send=document.createElement('button');send.textContent=t(sendLabel());send.disabled=!readyVisualTargets().length;send.onclick=()=>{selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();d.close();sendSelected();};tools.append(send);}
+    if(!isAudio(file)){const send=document.createElement('button');send.textContent=t(sendLabel());send.disabled=!readyVisualTargets().length;send.onclick=()=>{selectedMapIds.clear();selectedMapId=null;mapAnchor=null;selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();d.close();sendSelected();};tools.append(send);}
     tools.append(close);stage.append(media);d.append(h,stage,info,tools);document.body.append(d);
     d.addEventListener('close',()=>{if(media instanceof HTMLMediaElement){media.pause();media.removeAttribute('src');media.load();}else media.removeAttribute('src');if(owned)URL.revokeObjectURL(url);d.remove();},{once:true});
     d.showModal();media.src=url;
@@ -373,7 +374,7 @@
 
         const choose = (event={}) => {
           selectedMapIds.clear();selectedMapId=null;mapAnchor=null;
-          anchor=globalThis.stagebornMediaSelection.applyGesture(selection,visibleIndices(),file,event,anchor).anchor;
+          anchor=globalThis.stagebornMediaSelection.applyGesture(selection,visibleIndices().map(i=>files[i]),file,event,anchor).anchor;
           selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();
         };
         row.addEventListener('click', choose);

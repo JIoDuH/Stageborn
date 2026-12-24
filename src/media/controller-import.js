@@ -5,9 +5,8 @@
     const targets=visualTargets(),ready=readyVisualTargets();
     if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
-    if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
-
-    const file = files[selected];
+    const file=selectedVisualFile();
+    if(!file)return;
     if(file.missing)return say(t('Оригинальный файл недоступен: ')+file.name);
 
     if (isAudio(file)) {

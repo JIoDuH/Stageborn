@@ -2,7 +2,7 @@
 
   function updateButtons() {
     const chosen=chosenFiles();const has = chosen.length>0;
-    const selectedFile = files[selected];
+    const selectedFile = selectedVisualFile();
     const visual=getActiveScreen(); const visualConnected=!!visual?.ready&&activeScreenId!=='controller';
     const screen = getMusicScreen();
     const connected = !!screen && screen.ready;
@@ -11,7 +11,7 @@
 
     playButton.textContent=t(sendLabel());
     playButton.disabled =
-      chosen.length!==1 || !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
+      !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
     clearScreenButton.disabled = !visualConnected;
 

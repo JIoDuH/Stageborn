@@ -22,7 +22,7 @@ test('controller fields preserve model identity and reject invalid zoom',()=>{
   const fields=new Map(),elements=new Map();
   const form={elements:{namedItem:name=>fields.get(name)},addEventListener(){}};
   elements.set('#battlemapForm',form);
-  for(const name of ['#battlemapDialog','#battlemapDrawer','#battlemapOpen','#battlemapCancel','#battlemapCalibrate'])elements.set(name,{addEventListener(){}});
+  for(const name of ['#battlemapDialog','#battlemapOpen','#battlemapCancel','#battlemapCalibrate'])elements.set(name,{addEventListener(){}});
   const context=vm.createContext({document:{querySelector:id=>elements.get(id)},stagebornBattlemapDocument:model,stagebornBattlemapGeometry:geometry});
   vm.runInContext(read('src/battlemap/controller-battlemap.js'),context);
   const doc=model.createMapDocument();

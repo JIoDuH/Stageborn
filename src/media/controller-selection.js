@@ -1,5 +1,12 @@
   /* Медиатека */
   function chosenFiles(){return files.filter(f=>selection.has(f));}
+  function selectedVisualFile(){
+    const chosen=chosenFiles(),maps=typeof selectedMapIds==='undefined'?[]:[...selectedMapIds];
+    if(chosen.length+maps.length!==1)return null;
+    if(chosen.length)return chosen[0];
+    const entry=mapCatalog.get(maps[0]);
+    return entry?files.find(f=>fileKeys.get(f)===entry.map.base)||null:null;
+  }
   function visibleIndices(){return [...document.querySelectorAll('.library-column:not([hidden]) .item[data-index]:not([hidden])')].map(e=>Number(e.dataset.index));}
   function visibleMapIds(){return [...document.querySelectorAll('#filesMaps .preparedMapItem')].map(e=>e.dataset.mapId);}
   function syncSelection(){

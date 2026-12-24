@@ -1206,7 +1206,7 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 .dashboard>#battlemapDialog[open]{display:block;animation:battlemapDrawerIn .18s ease-out}
 @keyframes battlemapDrawerIn{from{transform:translateX(-100%);opacity:0}to{transform:translateX(0);opacity:1}}
 .dashboard>#battlemapDialog.mapExpanded{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1000;border-radius:0}
-#battlemapDrawer{width:100%;margin-bottom:6px;text-align:left}
+
 #battlemapDialog .mapWorkspace{grid-template-columns:48px minmax(0,1fr) minmax(175px,29%)}
 #battlemapDialog .mapTools button{min-width:32px;min-height:36px}
 #playerDock{z-index:25}
