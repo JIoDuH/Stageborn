@@ -32,3 +32,5 @@ test('non-finite drag coordinates cannot reveal fog',()=>{
   const fog=require('../src/battlemap/map-fog.js');
   assert.deepEqual(fog.rectangle({x:-Infinity,y:0},{x:20,y:20},{width:100,height:100}),[]);
 });
+
+test('enabling legacy fog preserves a fully revealed initial map',()=>{const model=require('../src/battlemap/map-document.js'),fog=require('../src/battlemap/map-fog.js');const doc=model.createMapDocument();const enabled=fog.enable(doc,'initial');assert.equal(enabled.fog.enabled,true);assert.equal(fog.coverage(enabled),'revealed');const partial=fog.edit(enabled,'hide',fog.rectangle({x:0,y:0},{x:10,y:10},doc.map),'hide');assert.equal(fog.coverage(partial),'partial');assert.deepEqual(fog.enable(partial,'unused'),partial);assert.equal(fog.coverage(fog.reset(partial)),'hidden');});

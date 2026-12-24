@@ -12,14 +12,15 @@
     if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
     throw Error('invalid tool');
   }
-  function paint(ctx,tool,doc,viewport,language='en'){
+  function paint(ctx,tool,doc,viewport,language='en',time=globalThis.performance?.now()||0){
     if(!tool)return;
     const a=geometry.mapToScreen(tool.a,doc.view,viewport);
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
       if(tool.kind==='pointer'){
-        ctx.beginPath();ctx.arc(a.x,a.y,12,0,Math.PI*2);ctx.stroke();
+        for(let i=0;i<3;i++){const phase=((time/1350+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        ctx.globalAlpha=1;
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
       const b=geometry.mapToScreen(tool.b,doc.view,viewport);

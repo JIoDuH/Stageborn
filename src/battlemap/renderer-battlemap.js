@@ -29,10 +29,17 @@ function freezeBattlemap(show){
   frame.style.filter=source.style.filter||'';
   stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;return true;
 }
+function stopBattlemapToolAnimation(p){if(p.toolFrame!=null){cancelAnimationFrame(p.toolFrame);p.toolFrame=null;}}
+function animateBattlemapTool(p){
+  stopBattlemapToolAnimation(p);
+  if(p.tool?.kind!=='pointer'||typeof requestAnimationFrame!=='function')return;
+  const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}p.toolFrame=requestAnimationFrame(tick);};
+  p.toolFrame=requestAnimationFrame(tick);
+}
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   const previous=p.tool;
-  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();}
+  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();animateBattlemapTool(p);}
   catch{p.tool=previous;try{p.redraw();}catch{}}
 }
 function cleanupBattlemap(...actions){
@@ -45,7 +52,7 @@ function releaseBattlemapLayers(images){
 function disposeBattlemap(){
   if(!battlemapPresentation)return;
   const p=battlemapPresentation;battlemapPresentation=null;
-  cleanupBattlemap(()=>p.observer?.disconnect(),()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);},()=>p.stopVideo?.(),()=>releaseBattlemapLayers(p.layerImages));
+  cleanupBattlemap(()=>p.observer?.disconnect(),()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);},()=>stopBattlemapToolAnimation(p),()=>p.stopVideo?.(),()=>releaseBattlemapLayers(p.layerImages));
 }
 function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
@@ -133,7 +140,7 @@ function updateBattlemap(doc){
   const previous=p.doc,tool=p.tool;
   const previousTransition=p.fogTransition;
   p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
-  p.tool=null;
+  p.tool=null;stopBattlemapToolAnimation(p);
   const fog=globalThis.stagebornBattlemapFog;
   const kind=fog?fog.transitionKind(previous.fog,p.doc.fog):'replace';
   try{
@@ -155,7 +162,7 @@ function updateBattlemap(doc){
     }
   }
   p.redraw();return true;
-  }catch{cleanupBattlemap(()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);});p.fogFrame=null;p.fogTransition=null;p.doc=previous;p.tool=tool;try{p.redraw();}catch{}return false;}
+  }catch{cleanupBattlemap(()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);});p.fogFrame=null;p.fogTransition=null;p.doc=previous;p.tool=tool;try{p.redraw();animateBattlemapTool(p);}catch{}return false;}
 }
 
 let battlemapRuler=null;

@@ -28,7 +28,7 @@
     if(!battlemapEdit)return;
     battlemapTool=globalThis.stagebornBattlemapTools.normalize(tool,battlemapEdit.doc);
     const {id,screen,doc}=battlemapEdit;
-    if(!battlemapFreezeActive&&!screen?.battlemapWorld&&screen?.battlemap?.doc.id===doc.id)sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:battlemapTool});
+    if((!battlemapFreezeActive||tool===null)&&!screen?.battlemapWorld&&screen?.battlemap?.doc.id===doc.id)sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:battlemapTool});
     redrawBattlemapPreview();
   }
   function releaseBattlemapTools(){
@@ -39,7 +39,7 @@
     if(!battlemapEdit?.screen||battlemapEdit.screen.battlemapWorld||!battlemapLocalTarget(battlemapEdit.id))return;
     const edit=battlemapEdit,id=edit.id;
     if(!battlemapFreezeCommands||battlemapFreezeCommands.has(id)||(!battlemapFreezeActive&&(battlemapCommands?.has(id)||!edit.screen.battlemapConfirmed)))return;
-    hideBattlemapRuler();
+    hideBattlemapRuler();sendBattlemapTool(null);
     if(battlemapFreezeActive){edit.liveFailed=false;edit.thawRequested=true;freezeButton.disabled=true;flushBattlemapLive(edit);return;}
     sendBattlemapFreeze(edit,true);
   };
@@ -139,6 +139,7 @@
   }
   function redrawBattlemapPreview(){
     scheduleBattlemapLive();
+    if(battlemapEdit){try{const state=globalThis.stagebornBattlemapFog.coverage(readBattlemapFields(battlemapEdit.doc));document.querySelector('#battlemapFogReset')?.setAttribute('aria-pressed',String(state==='hidden'));document.querySelector('#battlemapFogRevealAll')?.setAttribute('aria-pressed',String(state==='revealed'));}catch{}}
     paintBattlemapPreview();
   }
   function paintBattlemapPreview(){
@@ -163,6 +164,7 @@
         ctx.strokeStyle='#e0c17e';ctx.lineWidth=2;ctx.strokeRect(v.x+1,v.y+1,Math.max(0,v.width-2),Math.max(0,v.height-2));
         drawBattlemapMinimap(doc,v);
       }catch{}
+      if(battlemapTool?.kind==='pointer')paintBattlemapPreview();
     });
   }
   function navigatePreview(event,mode){
@@ -208,14 +210,18 @@
       }catch{battlemapError('Недопустимые настройки карты.');}
     });
     let fogShape='rectangle';
+    function syncFogShapes(){const active=['hide','reveal'].includes(fogMode.value);for(const item of shapeButtons){item.disabled=!active;item.setAttribute('aria-pressed',String(active&&item.dataset.fogShape===fogShape));}}
     const shapeButtons=[...document.querySelectorAll('[data-fog-shape]')];
-    for(const button of shapeButtons)button.addEventListener('click',()=>{fogShape=button.dataset.fogShape;for(const item of shapeButtons)item.setAttribute('aria-pressed',String(item===button));});
+    for(const button of shapeButtons)button.addEventListener('click',()=>{fogShape=button.dataset.fogShape;syncFogShapes();});
     battlemapDialog.addEventListener('keydown',e=>{
       if(e.key==='Escape'&&battlemapDrag){e.preventDefault();const id=battlemapDrag.id;battlemapDrag=null;if(battlemapPreview.hasPointerCapture(id))battlemapPreview.releasePointerCapture(id);redrawBattlemapPreview();return;}
+      if(e.key==='Escape'&&battlemapTool){e.preventDefault();sendBattlemapTool(null);return;}
       if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();document.querySelector('#battlemapFogUndo')?.click();}
     });
     const toolButtons=[...document.querySelectorAll('[data-map-tool]')];
-    for(const button of toolButtons)button.addEventListener('click',()=>{fogMode.value=button.dataset.mapTool;for(const item of toolButtons)item.setAttribute('aria-pressed',String(item===button));});
+    for(const button of toolButtons)button.addEventListener('click',()=>{const mode=button.dataset.mapTool;fogMode.value=mode===fogMode.value&&['pointer','measure'].includes(mode)?'pan':mode;sendBattlemapTool(null);hideBattlemapRuler();for(const item of toolButtons)item.setAttribute('aria-pressed',String(item.dataset.mapTool===fogMode.value));syncFogShapes();});
+    battlemapForm.addEventListener('stageborn-map-tools-reset',()=>{fogShape='rectangle';syncFogShapes();});
+    syncFogShapes();
     document.querySelector('#mapUndoShortcut')?.addEventListener('click',()=>document.querySelector('#battlemapFogUndo')?.click());
     battlemapPreview.addEventListener('wheel',e=>{e.preventDefault();navigatePreview(e,e.shiftKey?'rotate':'zoom');},{passive:false});
     battlemapPreview.addEventListener('pointerdown',e=>{if(e.button!==0||!battlemapEdit||battlemapDrag)return;const v=previewViewport(),p=previewPoint(e.clientX,e.clientY,v);if(p.x<0||p.y<0||p.x>v.width||p.y>v.height)return;battlemapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,shape:fogShape,trail:[],square:e.shiftKey,mode:e.ctrlKey?'pan':e.altKey?'pointer':fogMode?.value||'pan'};battlemapPreview.setPointerCapture(e.pointerId);});
@@ -246,7 +252,7 @@
     const grid=battlemapField('grid').value;
     const distance=battlemapField('gameMapDistance'),real=battlemapField('gameRealDistance'),unit=battlemapField('gameUnit');
     const calibration=distance&&real&&unit?{mapDistance:distance.valueAsNumber,realDistance:real.valueAsNumber,unit:unit.value}:doc.calibration;
-    const next={...doc,calibration,fog:{...doc.fog,enabled:fogToggle?fogToggle.checked:doc.fog.enabled},view:{centerX:n('centerX'),centerY:n('centerY'),zoom:n('zoom')/100,rotation:n('rotation')},
+    const next={...doc,calibration,fog:{...doc.fog,enabled:true},view:{centerX:n('centerX'),centerY:n('centerY'),zoom:n('zoom')/100,rotation:n('rotation')},
       grid:{...doc.grid,type:grid==='none'?'none':grid==='square'?'square':'hex',visible:grid!=='none',
         orientation:grid==='flat'?'flat':'pointy',cellSize:n('cellSize'),originX:n('originX'),originY:n('originY'),
         color:battlemapField('color').value,opacity:n('opacity')/100}};
@@ -301,6 +307,7 @@
           const view=globalThis.stagebornBattlemapGeometry.fitMapView(doc.map,screen?.battlemapViewport||doc.map,0);
           doc.view={...view,zoom:Math.max(.01,Math.min(32,view.zoom))};
       }
+      doc=globalThis.stagebornBattlemapFog.enable(doc,crypto.randomUUID());
       if(screen&&battlemapLocalTarget(id)!==screen)return;
       releaseLayerBitmaps();
       if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
@@ -308,7 +315,7 @@
       battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};if(screen){screen.battlemapWorld=!enterBattle&&(screen.battlemapWorld!==false||!screen.battlemapConfirmed);screen.battleSource='local';}
       if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
-      fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
+      fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode){fogMode.value='pan';battlemapForm.dispatchEvent(new Event('stageborn-map-tools-reset'));}for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       refreshBattlemapEditor();
       if(catalogSelect){renderMapCatalog(catalogId||'');document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;}
       battlemapEdit.savedSignature=catalogId?battlemapSignature(battlemapEdit):null;
@@ -457,7 +464,7 @@
   }
   function minimizeBattlemap(){
     if(!battlemapEdit||battlemapEdit.minimized)return;
-    battlemapEdit.minimized=true;battlemapDrag=null;hideBattlemapRuler();battlemapDialog.close();
+    battlemapEdit.minimized=true;battlemapDrag=null;hideBattlemapRuler();if(battlemapTool)sendBattlemapTool(null);battlemapDialog.close();
   }
   function switchLocalBattlemapWorld(id,screen){
     if(battlemapLocalTarget(id)!==screen)return;
@@ -500,7 +507,7 @@
       edit.liveFailed=false;
       hideBattlemapRuler();
       const doc=readBattlemapFields(edit.doc);
-      battlemapTool=null;redrawBattlemapPreview();
+      sendBattlemapTool(null);redrawBattlemapPreview();
       const assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
       if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
       const assignment={file:edit.file,doc,layerFiles:assets,kind:edit.kind};

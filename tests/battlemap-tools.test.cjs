@@ -29,3 +29,5 @@ test('measurement label stays inside a tiny preview viewport',()=>{
  tools.paint(ctx,tool,doc,{width:20,height:10});
  assert.deepEqual(positions,[[10,5]]);
 });
+
+test('pointer sonar expands rings over time',()=>{const doc=model.createMapDocument(),radii=[];const ctx={save(){},restore(){},beginPath(){},arc(x,y,r){radii.push(r);},stroke(){},fill(){}};const tool={kind:'pointer',a:{x:50,y:50}};tools.paint(ctx,tool,doc,{width:800,height:600},'en',0);const first=radii.splice(0);tools.paint(ctx,tool,doc,{width:800,height:600},'en',200);assert.equal(first.length,4);assert.notDeepEqual(first,radii);});
