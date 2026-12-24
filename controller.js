@@ -1252,9 +1252,10 @@
       if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
     }).catch(()=>{});
     const config=iconButton(t('Web Source: адрес'),'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
-    const battle=screen.webMode==='battle';
+    const localMap=!!screen.battlemap||battlemapEdit?.id===id;
+    const battle=screen.webMode==='battle'||(localMap&&!screen.battlemapWorld);
     const toggle=iconButton(battle?t('Бой → Мир'):t('Мир → Бой'),battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
-    toggle.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    toggle.disabled=(!localMap&&!screen.webURL)||!screen.ready||!!screen.webBusy;
     config.disabled=!!screen.webBusy||screen.webMode==='battle';
     config.onclick=async()=>{
       const value=await askDialog('Адрес веб-клиента (HTTP/HTTPS):',screen.webURL||'','Сохранить');
@@ -1263,6 +1264,7 @@
     };
     toggle.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
+      if(localMap&&screen.webMode!=='battle'){switchLocalBattlemapWorld(id,screen);return;}
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
       try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
@@ -1270,7 +1272,7 @@
       finally{screen.webBusy=false;renderScreens();}
     };
     const retry=iconButton(t('Переподключить Web Source'),'<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
-    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy||(localMap&&!screen.battlemapWorld);
     retry.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();
@@ -1287,8 +1289,8 @@
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    if(window.stagebornWebSource)panel.append(toggle,config,retry,control);
-    const local=iconButton(t('Карта боя'),'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z M9 3v15 M15 6v15"/>');local.classList.add('localBattlemapEntry');local.append(document.createTextNode(t('Карта боя')));local.disabled=!screen.ready||!!screen.webBusy||battle;local.onclick=()=>editBattlemap(null,null,null,id);panel.append(local);return panel;
+    panel.append(toggle);if(window.stagebornWebSource)panel.append(config,retry,control);
+    const local=iconButton(t('Карта боя'),'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z M9 3v15 M15 6v15"/>');local.classList.add('localBattlemapEntry');local.append(document.createTextNode(t('Карта боя')));local.disabled=!screen.ready||!!screen.webBusy||screen.webMode==='battle';local.onclick=()=>editBattlemap(null,null,null,id);panel.append(local);return panel;
   }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
@@ -2936,7 +2938,7 @@
     const update=!forceOpen&&!battlemapCommands.has(id)&&screen.battlemapConfirmed&&api.canUpdate(screen.battlemap,assignment);
     battlemapCommands.start(id,requestId,assignment,(ok,reason,value)=>{
       if(screens.get(id)!==screen)return;
-      if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;screen.visualFile=null;renderScreens();}
+      if(ok){screen.battlemap=value;screen.battlemapConfirmed=true;renderScreens();}
       else screen.battlemapConfirmed=false;
       if(typeof refreshBattlemapEditor==='function')refreshBattlemapEditor();
       done?.(ok,reason);
@@ -3044,11 +3046,11 @@
   let liveTimer=null;
   function scheduleBattlemapLive(){
     const edit=battlemapEdit;
-    if(!edit?.screen||liveTimer!==null||edit.liveFailed||battlemapLocalTarget(edit.id)!==edit.screen)return;
+    if(!edit?.screen||edit.screen.battlemapWorld||liveTimer!==null||edit.liveFailed||battlemapLocalTarget(edit.id)!==edit.screen)return;
     liveTimer=setTimeout(()=>{liveTimer=null;if(battlemapEdit===edit)flushBattlemapLive(edit);},50);
   }
   function flushBattlemapLive(edit){
-    if(battlemapEdit!==edit||battlemapLocalTarget(edit.id)!==edit.screen||battlemapCommands.has(edit.id)||battlemapFreezeCommands.has(edit.id)||edit.liveFailed)return;
+    if(battlemapEdit!==edit||edit.screen?.battlemapWorld||battlemapLocalTarget(edit.id)!==edit.screen||battlemapCommands.has(edit.id)||battlemapFreezeCommands.has(edit.id)||edit.liveFailed)return;
     try{
       const doc=readBattlemapFields(edit.doc),assets=doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}));
       if(assets.some(a=>!globalThis.stagebornBattlemapAssets.available(a.file)))throw Error('missing layer');
@@ -3071,9 +3073,9 @@
     paintBattlemapPreview();
   }
   function paintBattlemapPreview(){
-    if(!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
+    if(!battlemapDialog.open||!battlemapPreview||!battlemapBitmap||!battlemapEdit||battlemapPreviewFrame)return;
     battlemapPreviewFrame=requestAnimationFrame(()=>{
-      battlemapPreviewFrame=0;if(!battlemapBitmap||!battlemapEdit)return;
+      battlemapPreviewFrame=0;if(!battlemapDialog.open||!battlemapBitmap||!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),v=previewViewport();if(!v.width||!v.height)return;
         const d=Math.min(window.devicePixelRatio||1,2);const w=Math.round(battlemapPreview.clientWidth*d),h=Math.round(battlemapPreview.clientHeight*d);if(battlemapPreview.width!==w)battlemapPreview.width=w;if(battlemapPreview.height!==h)battlemapPreview.height=h;
         const ctx=battlemapPreview.getContext('2d');if(!ctx)return;ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#302219';ctx.fillRect(0,0,battlemapPreview.clientWidth,battlemapPreview.clientHeight);ctx.strokeStyle='#806035';ctx.lineWidth=1;ctx.beginPath();for(let x=-battlemapPreview.clientHeight;x<battlemapPreview.clientWidth;x+=12){ctx.moveTo(x,0);ctx.lineTo(x+battlemapPreview.clientHeight,battlemapPreview.clientHeight);}ctx.stroke();ctx.save();ctx.translate(v.x,v.y);ctx.beginPath();ctx.rect(0,0,v.width,v.height);ctx.clip();
@@ -3205,6 +3207,10 @@
   if(battlemapPreview)window.stagebornUI.onLanguageChange(()=>{refreshBattlemapEditor();renderBattlemapLayers();});
   async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null){
     if(battlemapOpening||battlemapDialog.open)return;
+    if(battlemapEdit){
+      if(!prepared&&battlemapEdit.id===targetId){battlemapDialog.showModal();refreshBattlemapEditor();return;}
+      say(t('Сначала заверши работу с текущим редактором карты.'));return;
+    }
     const ids=targetId?[targetId]:visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
     // Draft preparation does not require a player display.
     const chosen=chosenFiles();
@@ -3226,7 +3232,7 @@
       releaseLayerBitmaps();
       if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
-      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};
+      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};if(screen)screen.battlemapWorld=false;
       if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
@@ -3323,14 +3329,33 @@
   };
   function requestBattlemapClose(){
     const edit=battlemapEdit;
-    if(!edit?.screen||battlemapLocalTarget(edit.id)!==edit.screen){battlemapDialog.close();return;}
+    if(!edit?.screen||edit.screen.battlemapWorld||battlemapLocalTarget(edit.id)!==edit.screen){battlemapDialog.close();return;}
     edit.closeRequested=true;edit.liveFailed=false;
     if(battlemapFreezeActive)edit.thawRequested=true;
     flushBattlemapLive(edit);
   }
+  function minimizeBattlemap(){
+    if(!battlemapEdit)return;
+    battlemapEdit.minimized=true;battlemapDrag=null;hideBattlemapRuler();battlemapDialog.close();
+  }
+  function switchLocalBattlemapWorld(id,screen){
+    if(battlemapLocalTarget(id)!==screen)return;
+    if(screen.battlemapWorld){
+      screen.battlemapWorld=false;
+      if(battlemapEdit?.id===id){battlemapEdit.liveFailed=false;flushBattlemapLive(battlemapEdit);}
+      else if(screen.battlemap)submitBattlemap(id,screen,screen.battlemap,()=>{},true);
+      renderScreens();return;
+    }
+    if(battlemapEdit?.id===id){battlemapEdit.liveFailed=false;hideBattlemapRuler();releaseBattlemapTools();}
+    const assignment=screen.battlemap;screen.battlemapWorld=true;
+    const file=screen.visualFile;
+    sendToScreen(id,file&&!file.missing?{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name}:{type:'CLEAR_SCREEN'});
+    screen.battlemap=assignment;screen.battlemapConfirmed=false;renderScreens();
+  }
+  document.querySelector('#battlemapMinimize')?.addEventListener('click',minimizeBattlemap);
   document.querySelector('#battlemapCancel').onclick=requestBattlemapClose;
-  battlemapDialog.addEventListener('cancel',event=>{event.preventDefault();requestBattlemapClose();});
-  battlemapDialog.addEventListener('close',()=>{if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
+  battlemapDialog.addEventListener('cancel',event=>{event.preventDefault();minimizeBattlemap();});
+  battlemapDialog.addEventListener('close',()=>{if(battlemapEdit?.minimized){battlemapEdit.minimized=false;return;}if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;

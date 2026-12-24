@@ -69,6 +69,8 @@
   "Отменить действие тумана": "Undo fog edit",
   "Скрыть всю карту": "Hide entire map",
   "Показать всю карту": "Reveal entire map",
+  "Свернуть редактор": "Minimize editor",
+  "Сначала заверши работу с текущим редактором карты.": "Finish working with the current map editor first.",
   "Открыть каталог карт": "Open map catalog",
   "Выделяй область перетаскиванием. Затем примени настройки.": "Drag to select an area, then apply settings.",
   "Показать эталон на экране": "Show reference on display",
