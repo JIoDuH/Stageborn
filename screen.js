@@ -533,7 +533,7 @@ let currentAudioTrackId = null;
 })(globalThis,function(geometry){
   'use strict';
   function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
-  const POINTER_DURATION=5000,FLASH_DURATION=1250;
+  const POINTER_DURATION=5000,ECHO_DURATION=1350,FLASH_DURATION=ECHO_DURATION;
   function pointerAnimating(tool,time=Date.now()){return tool?.kind==='pointer'&&time-(tool.startedAt??time)<POINTER_DURATION;}
   function normalize(tool,doc){
     if(tool===null)return null;
@@ -552,10 +552,13 @@ let currentAudioTrackId = null;
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
       if(tool.kind==='pointer'){
         const elapsed=Math.max(0,time-(tool.startedAt??0));
-        if(elapsed<FLASH_DURATION){ctx.globalAlpha=.45*(1-elapsed/FLASH_DURATION);ctx.beginPath();ctx.arc(a.x,a.y,12+elapsed*.08,0,Math.PI*2);ctx.fill();}
-        if(elapsed<POINTER_DURATION)for(let i=0;i<3;i++){const phase=((elapsed/1350+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        if(elapsed<FLASH_DURATION){
+          const phase=Math.max(0,Math.min(1,elapsed/FLASH_DURATION)),radius=8+phase*36,intensity=Math.sin(Math.PI*phase);
+          ctx.globalAlpha=.2+.72*intensity;ctx.beginPath();ctx.arc(a.x,a.y,radius,0,Math.PI*2);ctx.fill();
+        }
+        if(elapsed<POINTER_DURATION)for(let i=0;i<3;i++){const phase=((elapsed/ECHO_DURATION+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
         else{ctx.globalAlpha=1;ctx.beginPath();ctx.arc(a.x,a.y,9,0,Math.PI*2);ctx.stroke();}
-        ctx.globalAlpha=1;
+        ctx.globalAlpha=1;ctx.fillStyle='#fff2b8';
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
       const b=geometry.mapToScreen(distance.b,doc.view,viewport);
@@ -822,13 +825,36 @@ function animateBattlemapTool(p){
   const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
   p.toolFrame=requestAnimationFrame(tick);
 }
-const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(sound=>{
- try{
-  const m=ensureMixer();if(!routeEpoch)routeOutput();
-  const start=()=>{const ready=m.ctx.state==='running'?Promise.resolve():m.ctx.resume();Promise.resolve(ready).then(()=>window.stagebornBattlemapPointerSound.play(m.ctx,m.channels.effects,sound)).catch(error=>console.warn('Battlemap pointer sound unavailable',error));};
-  routing.then(start,start);
- }catch(error){console.warn('Battlemap pointer sound unavailable',error);}
-});
+let battlemapPendingPointerSound=null,battlemapAudioUnlockButton=null;
+function requestBattlemapAudioUnlock(sound){
+  battlemapPendingPointerSound=sound;
+  if(battlemapAudioUnlockButton?.isConnected)return;
+  const button=document.createElement('button');button.id='battlemapAudioUnlock';button.type='button';
+  button.textContent=window.stagebornUI?.t?.('Включить звук указателя')||'Включить звук указателя';
+  button.setAttribute('aria-label',button.textContent);
+  button.addEventListener('click',async()=>{
+    const m=ensureMixer();if(!routeEpoch)routeOutput();
+    try{await routing;if(m.ctx.state!=='running')await m.ctx.resume();}catch(error){console.warn('Battlemap audio unlock failed',error);}
+    if(m.ctx.state!=='running')return;
+    const pending=battlemapPendingPointerSound;battlemapPendingPointerSound=null;button.remove();battlemapAudioUnlockButton=null;
+    if(pending)window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,pending);
+  });
+  document.body.append(button);battlemapAudioUnlockButton=button;
+}
+function playBattlemapPointerSound(sound){
+  try{
+    const m=ensureMixer();if(!routeEpoch)routeOutput();
+    const start=async()=>{
+      try{
+        if(m.ctx.state!=='running')await m.ctx.resume();
+        if(m.ctx.state!=='running'){requestBattlemapAudioUnlock(sound);return false;}
+        return window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,sound)===true;
+      }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);return false;}
+    };
+    routing.then(start,start);
+  }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);}
+}
+const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(playBattlemapPointerSound);
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   const previous=p.tool;

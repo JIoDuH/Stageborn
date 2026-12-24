@@ -1157,7 +1157,7 @@
       !playlist[selectedPlaylistIndex];
 
     clearPlaylistButton.disabled = !connected || !hasPlaylist;
-    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+chosen.length;
+    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+ (chosen.length+(typeof selectedMapIds!=='undefined'?selectedMapIds.size:0));
     document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||t('Музыка не играет'));
     for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).disabled=document.getElementById(b).disabled;
     document.querySelector('#miniPlay').disabled=screen?.playing||screen?.paused?pausePlaylistButton.disabled:startPlaylistButton.disabled;
@@ -1946,57 +1946,67 @@
     say(getScreenName(activeScreenId) + t(' очищен. Музыка продолжает играть.'));
   }
 
-  /* Медиатека */
+(function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory();
+  else root.stagebornMediaSelection=factory();
+})(globalThis,function(){
+  'use strict';
+  function applyGesture(selection,visibleKeys,key,event={},anchorKey=null){
+    const visible=Array.isArray(visibleKeys)?visibleKeys:[],additive=!!(event.ctrlKey||event.metaKey);
+    let nextAnchor=anchorKey;
+    if(event.shiftKey&&anchorKey!==null){
+      const from=visible.indexOf(anchorKey),to=visible.indexOf(key);
+      if(from>=0&&to>=0){
+        if(!additive)selection.clear();
+        for(const item of visible.slice(Math.min(from,to),Math.max(from,to)+1))selection.add(item);
+      }else{if(!additive)selection.clear();selection.add(key);nextAnchor=key;}
+    }else if(additive){
+      if(selection.has(key))selection.delete(key);else selection.add(key);
+      nextAnchor=key;
+    }else{selection.clear();selection.add(key);nextAnchor=key;}
+    return {anchor:nextAnchor,active:key,selected:new Set(selection)};
+  }
+  function prune(selection,visibleKeys){const visible=new Set(visibleKeys);for(const key of selection)if(!visible.has(key))selection.delete(key);return selection;}
+  return Object.freeze({applyGesture,prune});
+});
 
+  /* Медиатека */
   function chosenFiles(){return files.filter(f=>selection.has(f));}
   function visibleIndices(){return [...document.querySelectorAll('.library-column:not([hidden]) .item[data-index]:not([hidden])')].map(e=>Number(e.dataset.index));}
-  function syncSelection(){for(const e of document.querySelectorAll('.library-column .item[data-index]')){const active=selection.has(files[Number(e.dataset.index)]);if(e.classList.contains('selected')!==active)e.classList.toggle('selected',active);const pressed=String(active);if(e.getAttribute('aria-pressed')!==pressed)e.setAttribute('aria-pressed',pressed);}}
-  document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;if(e.ctrlKey&&e.key.toLowerCase()==='a'&&mediaPanel.contains(document.activeElement)){e.preventDefault();selection.clear();for(const i of visibleIndices())selection.add(files[i]);}else if(e.key==='Escape'){selection.clear();anchor=null;if(typeof selectedMapId!=='undefined'&&selectedMapId){selectedMapId=null;filterMedia();}}else return;selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();});
-  let effectSerial=0;const effectPages=new Map(), activeEffects=new Map();
-  let renderedEffectsScreen=null;
-  function forgetScreenEffects(screenId) {
-    effects.delete(screenId);
-    activeEffects.delete(screenId);
-    effectPages.delete(screenId);
-    if (renderedEffectsScreen?.id === screenId) renderedEffectsScreen = null;
+  function visibleMapIds(){return [...document.querySelectorAll('#filesMaps .preparedMapItem')].map(e=>e.dataset.mapId);}
+  function syncSelection(){
+    for(const e of document.querySelectorAll('.library-column .item[data-index]')){
+      const active=selection.has(files[Number(e.dataset.index)]);
+      if(e.classList.contains('selected')!==active)e.classList.toggle('selected',active);
+      const pressed=String(active);if(e.getAttribute('aria-pressed')!==pressed)e.setAttribute('aria-pressed',pressed);
+    }
+    if(typeof selectedMapIds!=='undefined')for(const e of document.querySelectorAll('#filesMaps .preparedMapItem')){
+      const active=selectedMapIds.has(e.dataset.mapId);
+      if(e.classList.contains('selected')!==active)e.classList.toggle('selected',active);
+      const pressed=String(active);if(e.getAttribute('aria-pressed')!==pressed)e.setAttribute('aria-pressed',pressed);
+    }
   }
-
-  function renderEffectsForScreen(screenId){
-    const screen=screens.get(screenId);
-    const ready=!!screen?.ready;
-    const closed=!!screen?.window?.closed;
-    if(renderedEffectsScreen?.id===screenId&&renderedEffectsScreen.ready===ready&&renderedEffectsScreen.closed===closed)return false;
-    renderEffects();
-    renderedEffectsScreen={id:screenId,ready,closed};
-    return true;
-  }
-  const effectIcons=['♫','ϟ','✦','♬','☄','♟','☁','⚔'];
-  function renderEffects(){
-    const list=document.querySelector('#effectList'), items=effects.get(activeScreenId)||[], running=activeEffects.get(activeScreenId)||new Set();
-    const screen=screens.get(activeScreenId);
-    const connected=!!screen?.ready&&!screen.window?.closed;
-    const w=list.clientWidth||220,h=list.clientHeight||180;const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
-    const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
-    const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h))));
-    const actualCols=Math.max(cols,Math.ceil(shown.length/maxRows));list.style.gridTemplateColumns=`repeat(${actualCols},minmax(0,1fr))`;list.style.gridTemplateRows=`repeat(${Math.max(1,Math.ceil(shown.length/actualCols))},minmax(0,1fr))`;
-    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
-    document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
-  }
-  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<input name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>${t('Пиктограмма')}<select name="icon"></select></label><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||t('Выберите отдельный звуковой файл');fields.file.required=!item;fields.file.onchange=()=>{if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
-  document.querySelector('#addEffect').onclick=()=>editEffect(null);
-  document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
-  for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
-  new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
-  function syncMiniVolume(){const screen=getMusicScreen(),v=document.querySelector('#miniVolume');v.disabled=!screen?.ready;if(screen){v.value=audioSettings(musicId,screen).channels.music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}}
-  document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
-  for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
-  document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();document.querySelector('#inspectorPlaylist').hidden=false;document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');updateButtons();};
-  function updateMusicTime(){const screen=getMusicScreen(),t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
-  document.querySelector('#musicSeek').onchange=e=>{const screen=getMusicScreen();if(screen?.musicTime)sendToScreen(musicId,{type:'SEEK_AUDIO',trackId:screen.currentTrackId,position:Number(e.target.value)/1000*screen.musicTime.duration});};
-  for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).onclick=()=>document.getElementById(b).click();
-  document.querySelector('#miniPlay').onclick=()=> (getMusicScreen()?.playing||getMusicScreen()?.paused?pausePlaylistButton:startPlaylistButton).click();
-  document.querySelector('#togglePlaylist').onclick=e=>{const panel=document.querySelector('#inspectorPlaylist');panel.hidden=!panel.hidden;e.currentTarget.setAttribute('aria-expanded',String(!panel.hidden));updateButtons();};
-  let mediaCategory='all',selectedMapId=null;
+  document.addEventListener('keydown',e=>{
+    if(e.target.closest('input,textarea,select,[contenteditable]'))return;
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'&&mediaPanel.contains(document.activeElement)){
+      e.preventDefault();selection.clear();
+      if(mediaCategory==='map'){
+        selectedMapIds.clear();for(const id of visibleMapIds())selectedMapIds.add(id);
+        mapAnchor=visibleMapIds()[0]??null;selectedMapId=visibleMapIds().at(-1)??null;
+      }else{
+        for(const i of visibleIndices())selection.add(files[i]);
+        if(mediaCategory==='all'){selectedMapIds.clear();for(const id of visibleMapIds())selectedMapIds.add(id);mapAnchor=visibleMapIds()[0]??null;selectedMapId=visibleMapIds().at(-1)??null;}
+        else{selectedMapIds.clear();mapAnchor=null;selectedMapId=null;}
+      }
+    }else if(e.key==='Escape'){
+      selection.clear();anchor=null;
+      if(typeof selectedMapIds!=='undefined')selectedMapIds.clear();
+      if(typeof mapAnchor!=='undefined')mapAnchor=null;
+      if(typeof selectedMapId!=='undefined')selectedMapId=null;
+    }else return;
+    selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();
+  });
+  let mediaCategory='all',selectedMapId=null;const selectedMapIds=new Set();let mapAnchor=null;
   const collectionStorage='stageborn-collections-v1';
   let catalog={folders:[],meta:{},collapsed:false};
   let catalogRevision=0;
@@ -2036,8 +2046,9 @@
   }
 
   function ensureFolder(name,parent=null){let f=catalog.folders.find(x=>x.name===name&&x.parent===parent);if(!f){f={id:crypto.randomUUID(),name,parent};catalog.folders.push(f);}return f.id;}
-  function switchCollection(id){collectionId=id;selection.clear();selected=-1;anchor=null;renderTree();filterMedia();}
+  function switchCollection(id){collectionId=id;selection.clear();selectedMapIds.clear();selectedMapId=null;mapAnchor=null;selected=-1;anchor=null;renderTree();filterMedia();}
   function assignFiles(items,id){if(!catalog.folders.some(f=>f.id===id))return;for(const f of items){const m=metaFor(f);m.folders=[...new Set([...m.folders,id])];catalog.meta[keyFor(f)]=m;}saveCatalog();render();}
+  function assignMaps(ids,id){if(!catalog.folders.some(f=>f.id===id))return;const wanted=new Set(ids),batch=mapCatalog.list().filter(item=>wanted.has(item.id)).map(item=>({...item,folders:[...new Set([...(item.folders||[]),id])]}));if(!batch.length)return;mapCatalog.saveMany(batch);render();}
   function createMediaCatalogIndex(files,isAudio,isImage,isVideo,metaFor,naturalOrder){
     const columns={audio:[],image:[],video:[]};
     for(let index=0;index<files.length;index++){
@@ -2123,9 +2134,9 @@
       const b=document.createElement('button');b.className='collectionName';b.textContent=name;b.title=name;b.setAttribute('aria-pressed',String(collectionId===id));b.onclick=()=>switchCollection(id);row.append(b);
       if(folder){const del=document.createElement('button');del.className='collectionDelete';del.title=t('Удалить коллекцию');del.setAttribute('aria-label',t('Удалить коллекцию ') + name);del.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';del.onclick=()=>deleteCollection(id);row.append(del);
         b.draggable=true;b.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-folder',id);e.dataTransfer.effectAllowed='move';};
-        row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
+        row.ondragover=e=>{if(['Files','application/x-stageborn-items','application/x-stageborn-map-items','application/x-stageborn-folder'].some(t=>e.dataTransfer.types.includes(t))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=e.dataTransfer.types.includes('application/x-stageborn-folder')?'move':'copy';row.style.outline='2px solid var(--gold)';}};
         row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.style.outline='';};
-        row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.style.outline='';mediaPanel.classList.remove('drag-over');if(e.dataTransfer.types.includes('Files'))return importDrop(e,id);const moving=e.dataTransfer.getData('application/x-stageborn-folder');if(moving){const f=catalog.folders.find(x=>x.id===moving);if(!f||collectionDeletion(moving,'tree').ids.has(id))return say('Нельзя переместить коллекцию внутрь себя.');f.parent=id;saveCatalog();renderTree();return;}try{const keys=JSON.parse(e.dataTransfer.getData('application/x-stageborn-items'));assignFiles(selectFilesByKeys(files,keys,keyFor),id);}catch(err){console.warn(err);}};
+        row.ondrop=e=>{e.preventDefault();e.stopPropagation();row.style.outline='';mediaPanel.classList.remove('drag-over');if(e.dataTransfer.types.includes('Files'))return importDrop(e,id);const moving=e.dataTransfer.getData('application/x-stageborn-folder');if(moving){const f=catalog.folders.find(x=>x.id===moving);if(!f||collectionDeletion(moving,'tree').ids.has(id))return say('Нельзя переместить коллекцию внутрь себя.');f.parent=id;saveCatalog();renderTree();return;}try{const mapData=e.dataTransfer.getData('application/x-stageborn-map-items');if(mapData){assignMaps(JSON.parse(mapData),id);return;}const keys=JSON.parse(e.dataTransfer.getData('application/x-stageborn-items'));assignFiles(selectFilesByKeys(files,keys,keyFor),id);}catch(err){console.warn(err);}};
         b.oncontextmenu=async e=>{e.preventDefault();const name=await askDialog('Переименовать коллекцию',folder.name,'Сохранить');if(name?.trim()){folder.name=name.trim();saveCatalog();renderTree();}};
       }root.append(row);
     };
@@ -2161,30 +2172,72 @@
     }catch(error){console.warn(error);say('Не удалось преобразовать изображения в карты.');}finally{convertingMaps=false;}
   }
   function mapMaterialMenu(item,event){
-    const base=files.find(f=>fileKeys.get(f)===item.map.base);
+    if(!selectedMapIds.has(item.id)){
+      selection.clear();selected=-1;anchor=null;selectedMapIds.clear();selectedMapIds.add(item.id);mapAnchor=item.id;selectedMapId=item.id;syncSelection();updateButtons();
+    }
+    const items=mapCatalog.list().filter(entry=>selectedMapIds.has(entry.id));
+    if(!items.length)return;
+    const single=items.length===1?items[0]:null,base=single?files.find(f=>fileKeys.get(f)===single.map.base):null;
     const refresh=()=>{renderMapCatalog();filterMedia();};
-    const update=patch=>{const current=mapCatalog.get(item.id);if(current)save({...current,...patch});};
-    const save=next=>{try{mapCatalog.save(next);refresh();}catch{say('Не удалось сохранить каталог карт.');}};
+    const updateMany=patch=>{try{mapCatalog.saveMany(items.map(entry=>({...entry,...patch(entry)})));refresh();}catch(error){console.warn(error);say('Не удалось сохранить каталог карт.');}};
     const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;
-    popupMenu(event,[[['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,item.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)],['edit','Редактировать карту',()=>loadPreparedBattlemap(item.id,id)],['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing],['edit','Сохранить копию карты',()=>save({...item,id:crypto.randomUUID(),converted:false,name:(item.name+' — '+t('Копия')).slice(0,120)})],['edit','Переименовать',async()=>{const name=await askDialog('Название',item.name,'Сохранить');if(name?.trim())update({name:name.trim().slice(0,120)});}]], [['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>update({favorite:!item.favorite})],['tag','Управление тегами',async()=>{const tags=await askDialog('Теги через запятую',(item.tags||[]).join(', '),'Сохранить');if(tags!==null)update({tags:[...new Set(tags.split(',').map(normalizeTag).filter(Boolean))]});}],['folder','Добавить в коллекции',()=>{const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const checks=[],path=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(item.folders||[]).includes(folder.id);checks.push([input,folder.id]);label.append(input,document.createTextNode(path(folder.id)));form.append(label);}for(const [value,label] of [['save','Сохранить'],['cancel','Отмена']]){const button=document.createElement('button');button.value=value;button.textContent=t(label);form.append(button);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save')update({folders:checks.filter(([input])=>input.checked).map(([,id])=>id)});d.remove();};d.showModal();}]], [['trash','Удалить запись карты',async()=>{if(!await askDialog('Удалить подготовленную карту?',null,'Удалить'))return;try{mapCatalog.remove(item.id);refresh();say('Запись карты удалена. Оригиналы сохранены.');}catch{say('Не удалось сохранить каталог карт.');}}]]]);
+    const primary=[];
+    if(single){
+      primary.push(['send','Запустить боевую карту',()=>launchPreparedBattlemap(id,screen,single.id),!screen||screen.webMode==='battle'||!!(battlemapEdit&&battlemapEdit.screen!==screen)]);
+      primary.push(['edit','Редактировать карту',()=>loadPreparedBattlemap(single.id,id)]);
+      primary.push(['preview','Предпросмотр',()=>previewMaterial(base),!base||base.missing]);
+      primary.push(['edit','Сохранить копию карты',()=>{try{mapCatalog.save({...single,id:crypto.randomUUID(),converted:false,name:(single.name+' — '+t('Копия')).slice(0,120)});refresh();}catch{say('Не удалось сохранить копию карты.');}}]);
+      primary.push(['edit','Переименовать',async()=>{const name=await askDialog('Название',single.name,'Сохранить');if(name?.trim())updateMany(entry=>entry.id===single.id?{name:name.trim().slice(0,120)}:{});}]);
+    }else{
+      primary.push(['edit','Сохранить копии карт',()=>{try{mapCatalog.saveMany(items.map(entry=>({...entry,id:crypto.randomUUID(),converted:false,name:(entry.name+' — '+t('Копия')).slice(0,120)})));refresh();}catch{say('Не удалось сохранить копии карт.');}}]);
+    }
+    const allFavorite=items.every(entry=>entry.favorite);
+    const tagsAction=async()=>{
+      if(single){const value=await askDialog('Теги через запятую',(single.tags||[]).join(', '),'Сохранить');if(value!==null)updateMany(()=>({tags:[...new Set(value.split(',').map(normalizeTag).filter(Boolean))]}));}
+      else{const value=await askDialog('Добавить теги через запятую','','Добавить');if(value!==null){const additions=value.split(',').map(normalizeTag).filter(Boolean);updateMany(entry=>({tags:[...new Set([...(entry.tags||[]),...additions])]}));}}
+    };
+    const foldersAction=()=>{
+      const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';
+      const checks=[],path=createFolderPathResolver(catalog.folders);
+      for(const folder of catalog.folders){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=items.some(entry=>(entry.folders||[]).includes(folder.id));checks.push([input,folder.id]);label.append(input,document.createTextNode(path(folder.id)));form.append(label);}
+      for(const [value,label] of [['save','Сохранить'],['cancel','Отмена']]){const button=document.createElement('button');button.value=value;button.textContent=t(label);form.append(button);}
+      d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save')updateMany(()=>({folders:checks.filter(([input])=>input.checked).map(([,folderId])=>folderId)}));d.remove();};d.showModal();
+    };
+    const removeAction=async()=>{
+      if(!await askDialog('Удалить подготовленные карты: '+items.length+'?',null,'Удалить'))return;
+      try{mapCatalog.removeMany(items.map(entry=>entry.id));selectedMapIds.clear();selectedMapId=null;mapAnchor=null;refresh();say('Записи карт удалены. Оригиналы сохранены.');}
+      catch{say('Не удалось удалить записи карт.');}
+    };
+    popupMenu(event,[primary,[['star',allFavorite?'Убрать из избранного':'Добавить в избранное',()=>updateMany(()=>({favorite:!allFavorite}))],['tag','Управление тегами',tagsAction],['folder','Добавить в коллекции',foldersAction]],[['trash','Удалить записи карт',removeAction]]]);
   }
   function renderPreparedMaps(terms){
     const list=document.querySelector('#filesMaps');if(!list)return;
     list.parentElement.hidden=!['all','map'].includes(mediaCategory);list.replaceChildren();
-    if(!['all','map'].includes(mediaCategory)){selectedMapId=null;return;}
+    if(!['all','map'].includes(mediaCategory)){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;return;}
     const all=mapCatalog.list(),recent=new Set(all.slice(-30).map(item=>item.id));
     const items=all.filter(item=>(collectionId==='all'||collectionId==='favorite'&&item.favorite||collectionId==='recent'&&recent.has(item.id)||(item.folders||[]).includes(collectionId))&&matchesMediaSearch({name:item.name},{alias:item.name,tags:item.tags||[]},terms)).sort((a,b)=>naturalOrder.compare(a.name,b.name));
-    if(!items.some(item=>item.id===selectedMapId))selectedMapId=null;
+    globalThis.stagebornMediaSelection.prune(selectedMapIds,items.map(item=>item.id));
+    if(!selectedMapIds.size)mapAnchor=null;
+    selectedMapId=[...selectedMapIds].at(-1)??null;
     for(const item of items){
-      const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapId===item.id));row.classList.toggle('selected',selectedMapId===item.id);
+      const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));row.classList.toggle('selected',selectedMapIds.has(item.id));
       const base=files.find(f=>fileKeys.get(f)===item.map.base);
       const thumb=document.createElement(base&&isImage(base)?'img':'div');thumb.className='thumb';
       if(base&&isImage(base)){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
       else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
-      row.onclick=()=>{selection.clear();selected=-1;anchor=null;selectedMapId=item.id;syncSelection();for(const node of list.children){const active=node.dataset.mapId===selectedMapId;node.classList.toggle('selected',active);node.setAttribute('aria-pressed',String(active));}updateButtons();renderScreens();};
+      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);
+      if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
+      row.onclick=event=>{
+        selection.clear();selected=-1;anchor=null;
+        mapAnchor=globalThis.stagebornMediaSelection.applyGesture(selectedMapIds,items.map(entry=>entry.id),item.id,event,mapAnchor).anchor;
+        selectedMapId=selectedMapIds.has(item.id)?item.id:[...selectedMapIds].at(-1)??null;
+        syncSelection();updateButtons();renderScreens();
+      };
       row.ondblclick=()=>{const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;if(screen)launchPreparedBattlemap(id,screen,item.id);else loadPreparedBattlemap(item.id);};
-      row.oncontextmenu=e=>{e.preventDefault();row.click();mapMaterialMenu(item,e);};row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();row.click();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
+      row.oncontextmenu=e=>{e.preventDefault();mapMaterialMenu(item,e);};
+      row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
+      row.draggable=true;
+      row.ondragstart=e=>{const ids=selectedMapIds.has(item.id)?[...selectedMapIds]:[item.id];e.dataTransfer.setData('application/x-stageborn-map-items',JSON.stringify(ids));e.dataTransfer.effectAllowed='copy';};
       list.append(row);
     }
     if(!items.length){const empty=document.createElement('div');empty.className='library-empty';empty.textContent=t('Подготовленных карт пока нет.');list.append(empty);}
@@ -2243,12 +2296,12 @@
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
   function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent=t('Оформление: ')+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,labelText] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t(labelText),v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append(t('Рамка'),select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [labelText,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t(labelText);b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
   function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [labelText,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t(labelText);b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(selectedMapId){selectedMapId=null;for(const row of document.querySelectorAll('#filesMaps [data-map-id]')){row.classList.remove('selected');row.setAttribute('aria-pressed','false');}}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>isImage(f)&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertImagesToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function materialMenu(file,event){if(selectedMapIds.size){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;syncSelection();}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>isImage(f)&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertImagesToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
   document.querySelector('#mediaSearch').addEventListener('input',filterMedia);
-  document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;selectedMapId=null;selection.clear();selected=-1;anchor=null;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
+  document.querySelector('#mediaTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-category]');if(!b)return;mediaCategory=b.dataset.category;selectedMapId=null;selectedMapIds.clear();mapAnchor=null;selection.clear();selected=-1;anchor=null;document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));filterMedia();});
   const thumbQueue=[];
   let thumbBusy=false;
   const thumbObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){thumbObserver.unobserve(e.target);thumbQueue.push(e.target);}}runThumbQueue();},{root:document.querySelector('.library-columns'),rootMargin:'150px'});
@@ -2327,10 +2380,8 @@
         if(m.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}row.oncontextmenu=e=>{e.preventDefault();materialMenu(file,e);};row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-items',JSON.stringify((selection.has(file)?chosenFiles():[file]).map(keyFor)));e.dataTransfer.effectAllowed='copy';};
 
         const choose = (event={}) => {
-          if(selectedMapId){selectedMapId=null;for(const row of document.querySelectorAll('#filesMaps [data-map-id]')){row.classList.remove('selected');row.setAttribute('aria-pressed','false');}}
-          if(event.shiftKey&&anchor!==null){const visible=visibleIndices(),a=visible.indexOf(anchor),b=visible.indexOf(index);if(!event.ctrlKey)selection.clear();for(const i of a<0?[index]:visible.slice(Math.min(a,b),Math.max(a,b)+1))selection.add(files[i]);}
-          else if(event.ctrlKey){if(selection.has(file))selection.delete(file);else selection.add(file);anchor=index;}
-          else {selection.clear();selection.add(file);anchor=index;}
+          selectedMapIds.clear();selectedMapId=null;mapAnchor=null;
+          anchor=globalThis.stagebornMediaSelection.applyGesture(selection,visibleIndices(),file,event,anchor).anchor;
           selected=files.indexOf([...selection].at(-1));syncSelection();updateButtons();
         };
         row.addEventListener('click', choose);
@@ -2349,15 +2400,8 @@
     renderTree();filterMedia();
   }
 
-  // Постоянная медиатека: ссылки на оригиналы и устаревшие Blob-записи в IndexedDB.
-  let libraryDB;
-  let libraryReady = false;
-  let pendingWrites = 0;
-  const fileKeys = new WeakMap();
-  function syncMediaWatch(){
-    window.stagebornFiles?.watch?.([...new Set(files.map(file=>file.path).filter(Boolean))]).then(failed=>{for(const path of failed)reportMediaBatch('watch',path);}).catch(console.warn);
-  }
-  const mediaStateVersions=new WeakMap();
+
+const mediaStateVersions=new WeakMap();
   async function applyMediaState(state,report=reportMediaState){
     if(state.watchUnavailable){if(files.some(file=>file.path===state.path))report('watch',state.path);return;}
     const file=files.find(file=>file.path===state.path);
@@ -3078,6 +3122,12 @@
   function normalizePointerSoundSettings(value){return {enabled:value?.enabled===true,sound:pointerSoundNames.includes(value?.sound)?value.sound:'ping'};}
   function loadPointerSoundSettings(){try{return normalizePointerSoundSettings(JSON.parse(localStorage.getItem(pointerSoundStorageKey)||'null'));}catch{return normalizePointerSoundSettings(null);}}
   let pointerSoundSettings=loadPointerSoundSettings(),battlemapPointerSoundEventId=null;
+  const pointerSoundEnabled=document.querySelector('#battlemapPointerSoundEnabled'),pointerSoundSelect=document.querySelector('#battlemapPointerSound');
+  if(pointerSoundEnabled&&pointerSoundSelect){
+    pointerSoundEnabled.checked=pointerSoundSettings.enabled;pointerSoundSelect.value=pointerSoundSettings.sound;
+    const persistPointerSound=()=>{pointerSoundSettings=normalizePointerSoundSettings({enabled:pointerSoundEnabled.checked,sound:pointerSoundSelect.value});try{localStorage.setItem(pointerSoundStorageKey,JSON.stringify(pointerSoundSettings));}catch(error){console.warn('Pointer sound settings could not be saved',error);}};
+    pointerSoundEnabled.addEventListener('change',persistPointerSound);pointerSoundSelect.addEventListener('change',persistPointerSound);
+  }
   function battlemapToolMessage(mapId){return {type:'BATTLEMAP_TOOL',mapId,tool:battlemapTool,pointerSound:{...pointerSoundSettings},pointerSoundEventId:battlemapPointerSoundEventId};}
   function sendBattlemapTool(tool){
     if(!battlemapEdit)return;
@@ -3253,32 +3303,50 @@
       }catch{battlemapError('Недопустимые настройки карты.');}
     }
     for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
-    const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle'),miniHeader=miniWindow?.querySelector('span'),miniArea=miniWindow?.parentElement;
+    const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle'),miniHeader=miniWindow?.querySelector('span'),miniArea=miniDock?.parentElement;
+    let miniDockSide='left',miniWindowDrag=null;
     function updateMiniDockSide(){
       if(!miniDock||!miniWindow||!miniArea)return;
-      const area=miniArea.getBoundingClientRect(),windowRect=miniWindow.getBoundingClientRect();
-      const side=windowRect.left+windowRect.width/2<area.left+area.width/2?'left':'right';
-      miniDock.classList.toggle('miniDockLeft',side==='left');miniDock.classList.toggle('miniDockRight',side==='right');
+      if(!miniDock.classList.contains('miniCollapsed')){
+        const area=miniArea.getBoundingClientRect(),windowRect=miniWindow.getBoundingClientRect();
+        miniDockSide=windowRect.left+windowRect.width/2<area.left+area.width/2?'left':'right';
+      }
+      miniDock.classList.toggle('miniDockLeft',miniDockSide==='left');miniDock.classList.toggle('miniDockRight',miniDockSide==='right');
       const closed=miniDock.classList.contains('miniCollapsed');
-      miniToggle.textContent=closed?(side==='left'?'›':'‹'):(side==='left'?'‹':'›');
+      miniToggle.textContent=closed?(miniDockSide==='left'?'›':'‹'):(miniDockSide==='left'?'‹':'›');
+      miniToggle.setAttribute('aria-expanded',String(!closed));
       miniToggle.setAttribute('aria-label',closed?'Развернуть мини-карту':'Свернуть мини-карту');
       miniToggle.title=miniToggle.getAttribute('aria-label');
     }
     function setMiniDockPosition(left,top){
-      if(!miniDock||!miniWindow||!miniArea)return;
-      const bounds=miniArea.getBoundingClientRect(),dock=miniDock.getBoundingClientRect();
-      const maxLeft=Math.max(0,bounds.width-dock.width),maxTop=Math.max(0,bounds.height-dock.height);
+      if(!miniDock||!miniWindow||!miniArea||miniDock.classList.contains('miniCollapsed'))return;
+      const bounds=miniArea.getBoundingClientRect(),width=miniDock.offsetWidth,height=miniDock.offsetHeight;
+      const maxLeft=Math.max(0,bounds.width-width),maxTop=Math.max(0,bounds.height-height);
       miniDock.style.left=Math.max(0,Math.min(maxLeft,left))+'px';miniDock.style.top=Math.max(0,Math.min(maxTop,top))+'px';
       miniDock.style.right='auto';miniDock.style.bottom='auto';updateMiniDockSide();
     }
     if(miniDock){miniDock.style.left='8px';miniDock.style.top='8px';}
     if(miniWindow)new ResizeObserver(()=>{setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0);paintBattlemapPreview();}).observe(miniWindow);
     if(miniArea)new ResizeObserver(()=>setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0)).observe(miniArea);
-    miniToggle?.addEventListener('click',()=>{const closed=miniDock.classList.toggle('miniCollapsed');miniWindow.inert=closed;updateMiniDockSide();});
-    let miniWindowDrag=null;
-    miniHeader?.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;e.preventDefault();miniHeader.setPointerCapture(e.pointerId);const dockRect=miniDock.getBoundingClientRect(),areaRect=miniArea.getBoundingClientRect();miniWindowDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:dockRect.left-areaRect.left,top:dockRect.top-areaRect.top};miniHeader.style.cursor='grabbing';});
-    miniHeader?.addEventListener('pointermove',e=>{if(miniWindowDrag?.id!==e.pointerId)return;setMiniDockPosition(miniWindowDrag.left+e.clientX-miniWindowDrag.x,miniWindowDrag.top+e.clientY-miniWindowDrag.y);});
-    for(const event of ['pointerup','pointercancel','lostpointercapture'])miniHeader?.addEventListener(event,e=>{if(miniWindowDrag?.id!==e.pointerId)return;miniWindowDrag=null;miniHeader.style.cursor='grab';});
+    miniToggle?.addEventListener('click',()=>{
+      const closed=miniDock.classList.contains('miniCollapsed');
+      if(!closed)updateMiniDockSide();
+      miniDock.classList.toggle('miniCollapsed',!closed);miniWindow.inert=!closed;updateMiniDockSide();
+    });
+    miniHeader?.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.target.closest('button')||miniDock.classList.contains('miniCollapsed'))return;
+      e.preventDefault();miniDock.setPointerCapture(e.pointerId);
+      const dockRect=miniDock.getBoundingClientRect(),areaRect=miniArea.getBoundingClientRect();
+      miniWindowDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:dockRect.left-areaRect.left,top:dockRect.top-areaRect.top};
+      miniHeader.style.cursor='grabbing';
+    });
+    miniDock?.addEventListener('pointermove',e=>{
+      if(miniWindowDrag?.id!==e.pointerId)return;
+      setMiniDockPosition(miniWindowDrag.left+e.clientX-miniWindowDrag.x,miniWindowDrag.top+e.clientY-miniWindowDrag.y);
+    });
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])miniDock?.addEventListener(event,e=>{
+      if(miniWindowDrag?.id!==e.pointerId)return;miniWindowDrag=null;miniHeader.style.cursor='grab';
+    });
     updateMiniDockSide();
     function playerCamera(change){
       if(!battlemapEdit)return;
@@ -3288,7 +3356,7 @@
       }catch(error){console.warn('Player camera:',error);battlemapError('Недопустимые настройки карты.');}
     }
     function playerAction(action){
-      playerCamera((doc,geo,target)=>action==='fit'?geo.fitMapView(doc.map,target,doc.view.rotation):action==='rotate'?{...doc.view,rotation:(doc.view.rotation+15)%360}:{...doc.view,zoom:doc.view.zoom*(action==='in'?1.15:1/1.15)});
+      playerCamera((doc,geo,target)=>{const turn=action==='rotate-left'?-15:action==='rotate-right'||action==='rotate'?15:0;return action==='fit'?geo.fitMapView(doc.map,target,doc.view.rotation):turn?{...doc.view,rotation:(doc.view.rotation+turn+360)%360}:{...doc.view,zoom:doc.view.zoom*(action==='in'?1.15:1/1.15)};});
     }
     for(const button of miniWindow?.querySelectorAll('[data-player-camera]')||[])button.addEventListener('click',()=>playerAction(button.dataset.playerCamera));
     function miniPoint(e,doc,geo){
