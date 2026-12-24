@@ -45,7 +45,8 @@ function requestBattlemapAudioUnlock(sound){
   button.setAttribute('aria-label',button.textContent);
   button.addEventListener('click',async()=>{
     const m=ensureMixer();if(!routeEpoch)routeOutput();
-    try{await routing;if(m.ctx.state!=='running')await m.ctx.resume();}catch(error){console.warn('Battlemap audio unlock failed',error);}
+    const resume=m.ctx.state==='running'?Promise.resolve():m.ctx.resume();
+    try{await routing;await resume;}catch(error){console.warn('Battlemap audio unlock failed',error);}
     if(m.ctx.state!=='running')return;
     const pending=battlemapPendingPointerSound;battlemapPendingPointerSound=null;button.remove();battlemapAudioUnlockButton=null;
     if(pending)window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,pending);
@@ -57,7 +58,7 @@ function playBattlemapPointerSound(sound){
     const m=ensureMixer();if(!routeEpoch)routeOutput();
     const start=async()=>{
       try{
-        if(m.ctx.state!=='running')await m.ctx.resume();
+        if(m.ctx.state!=='running'){const resume=m.ctx.resume();await Promise.race([resume,new Promise(resolve=>setTimeout(resolve,180))]);}
         if(m.ctx.state!=='running'){requestBattlemapAudioUnlock(sound);return false;}
         return window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,sound)===true;
       }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);return false;}
