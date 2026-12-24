@@ -39,7 +39,7 @@ jobs:
         run: npx --no-install electron-builder --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-amd64
           path: |
@@ -61,7 +61,7 @@ jobs:
         run: npx --no-install electron-builder --linux AppImage --x64 --publish never
       - if: github.event_name == 'push' || contains(fromJSON('["linux-full","all"]'), inputs.mode)
         run: npx --no-install electron-builder --linux --x64 --publish never
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: debian-amd64
           path: |
@@ -83,7 +83,7 @@ jobs:
           node -e 'const a=require("./audit.json"); for(const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,via:v.via,fixAvailable:v.fixAvailable}))'
           npm audit --omit=dev --json > runtime-audit.json || true
           cat runtime-audit.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dependency-audit
           path: |
@@ -133,7 +133,7 @@ jobs:
           done
           test "${#files[@]}" -eq "$count"
           sha256sum -- "${files[@]}" > ../SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: checksums
           path: packages/SHA256SUMS.txt
