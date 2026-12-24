@@ -290,6 +290,8 @@
   "Общая громкость": "Master volume",
   "Громкость ": "Volume ",
   "Без звука": "Mute",
+  "Без звука: Музыка": "Mute: Music",
+  "Файл недоступен": "File unavailable",
   "Без звука: ": "Mute: ",
   "Отправить на выбранные экраны": "Send to selected screens",
   "Отправить на экран": "Send to screen",
