@@ -38,3 +38,5 @@ test('catalog rejects invalid serialized representations without writing',()=>{
  assert.throws(()=>a.save(bad),/invalid map catalog/);
  assert.equal(raw,before);assert.deepEqual(a.list().map(e=>e.id),['a']);
 });
+
+test('batch conversion commits atomically and preserves original keys',()=>{let raw=null,writes=0;const a=catalog.open({getItem:()=>raw,setItem:(k,v)=>{raw=v;writes++;}});a.saveMany([{...entry('a'),converted:true},{...entry('b'),converted:true}]);assert.equal(writes,1);assert.equal(a.list().length,2);assert.equal(a.get('a').map.base,1);assert.equal(a.get('a').converted,true);const before=raw;assert.throws(()=>a.saveMany([entry('c'),{...entry('d'),map:null}]));assert.equal(raw,before);});

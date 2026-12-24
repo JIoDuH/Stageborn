@@ -28,6 +28,7 @@
     }
     return {list:()=>copy(entries),get:id=>copy(entries.find(e=>e.id===id)||null),get error(){return error;},
       save(entry){if(!valid(entry))throw Error('invalid catalog entry');commit(old=>[...old.filter(e=>e.id!==entry.id),copy(entry)]);},
+      saveMany(batch){if(!Array.isArray(batch)||!batch.length||!batch.every(valid)||new Set(batch.map(e=>e.id)).size!==batch.length)throw Error('invalid map batch');const ids=new Set(batch.map(e=>e.id));commit(old=>[...old.filter(e=>!ids.has(e.id)),...copy(batch)]);},
       remove(id){commit(old=>old.filter(e=>e.id!==id));}};
   }
   return Object.freeze({KEY,open});

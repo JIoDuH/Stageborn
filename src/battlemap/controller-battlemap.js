@@ -282,6 +282,11 @@
     redrawBattlemapPreview();
   }
   if(battlemapPreview)window.stagebornUI.onLanguageChange(()=>{refreshBattlemapEditor();renderBattlemapLayers();});
+  function defaultBattlemapDocument(file,width,height,viewport){
+    const doc=globalThis.stagebornBattlemapDocument.createMapDocument({id:crypto.randomUUID(),name:(file.name||'Map').slice(0,120),width,height});
+    const view=globalThis.stagebornBattlemapGeometry.fitMapView(doc.map,viewport||doc.map,0);doc.view={...view,zoom:Math.max(.01,Math.min(32,view.zoom))};
+    return globalThis.stagebornBattlemapFog.enable(doc,crypto.randomUUID());
+  }
   async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null,enterBattle=false){
     if(battlemapOpening||battlemapDialog.open)return;
     if(battlemapEdit){
@@ -303,10 +308,7 @@
       if(kind==='video')source=await globalThis.stagebornBattlemapVideo.preview(file);
       else {const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};}
       if(!doc){
-          doc=globalThis.stagebornBattlemapDocument.createMapDocument({id:crypto.randomUUID(),name:(file.name||'Map').slice(0,120),width:source.width,height:source.height});
-          doc.grid.type='none';doc.grid.visible=false;
-          const view=globalThis.stagebornBattlemapGeometry.fitMapView(doc.map,screen?.battlemapViewport||doc.map,0);
-          doc.view={...view,zoom:Math.max(.01,Math.min(32,view.zoom))};
+          doc=defaultBattlemapDocument(file,source.width,source.height,screen?.battlemapViewport);
       }
       doc=globalThis.stagebornBattlemapFog.enable(doc,crypto.randomUUID());
       if(screen&&battlemapLocalTarget(id)!==screen)return;
