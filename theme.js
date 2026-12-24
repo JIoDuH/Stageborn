@@ -127,6 +127,7 @@
   "Цвет сетки": "Grid color",
   "Прозрачность сетки, %": "Grid opacity, %",
   "Масштаб карты, %": "Map zoom, %",
+  "Поворот": "Rotation",
   "Поворот, °": "Rotation, °",
   "Центр карты X": "Map center X",
   "Центр карты Y": "Map center Y",
