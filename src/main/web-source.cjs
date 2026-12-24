@@ -20,6 +20,11 @@ function normalizeTransition(settings){
   const duration=Math.max(500,Math.min(8000,(Number.isFinite(seconds)&&seconds>0?seconds:3)*1000));
   return {mode,duration};
 }
+// Chromium page zoom enlarges the CSS viewport without changing native view bounds.
+function controlZoom(width,height,minimumWidth=1024,minimumHeight=768){
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return 1;
+  return Math.max(0.25,Math.min(1,width/minimumWidth,height/minimumHeight));
+}
 function createWebSources({WebContentsView,session,BrowserWindow,getController,diagnostics=()=>{}}){
   const states=new Map(),configured=new Set();
   function report(event,s){
@@ -52,6 +57,9 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   }
   async function openDock(win,s,settings){
     const parent=getController(),wc=s.view.webContents;
+    const previousZoom=wc.getZoomFactor?.()||1;
+    let appliedZoom=previousZoom;
+    const applyZoom=factor=>{if(Math.abs(appliedZoom-factor)<0.0001)return;wc.setZoomFactor?.(factor);appliedZoom=factor;};
     if(!parent||parent.isDestroyed())throw Error('Controller closed');
     let still=null;
     if(s.visible){try{const image=await deadline(wc.capturePage(),1500);if(!image.isEmpty()){still=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false}});still.webContents.setWindowOpenHandler(()=>({action:'deny'}));still.webContents.on('will-navigate',e=>e.preventDefault());await deadline(still.webContents.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:black"><img style="width:100vw;height:100vh;object-fit:contain" src="'+image.toDataURL()+'"></body>')),3000);}}catch{if(still&&!still.webContents.isDestroyed())still.webContents.close();still=null;}}
@@ -63,11 +71,13 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
       if(!parent.isDestroyed())parent.contentView.removeChildView(s.view);
       parent.removeListener('closed',restore);
       if(still){win.removeListener('resize',resizeStill);if(!win.isDestroyed())win.contentView.removeChildView(still);if(!still.webContents.isDestroyed())still.webContents.close();}
-      if(states.get(win)!==s||win.isDestroyed()||wc.isDestroyed())return;
+      if(wc.isDestroyed())return;
+      applyZoom(previousZoom);
+      if(states.get(win)!==s||win.isDestroyed())return;
       if(s.visible&&!s.failed)attach(win,s);s.resize();s.view.setVisible(s.visible&&!s.failed);wc.setAudioMuted(!s.visible||!!s.failed);
     };
     s.control=parent;s.docked=true;s.restoreDock=restore;
-    s.updateDock=value=>{const bounds=dockBounds(parent,value);s.view.setBounds(bounds);s.view.setVisible(bounds.width>0&&bounds.height>0);};
+    s.updateDock=value=>{const bounds=dockBounds(parent,value);s.view.setBounds(bounds);const visible=bounds.width>0&&bounds.height>0;if(visible)applyZoom(controlZoom(bounds.width,bounds.height));s.view.setVisible(visible);};
     parent.once('closed',restore);
     try{detach(win,s);if(still){resizeStill();win.contentView.addChildView(still);win.on('resize',resizeStill);}parent.contentView.addChildView(s.view);s.updateDock(settings.bounds);wc.setAudioMuted(true);wc.focus();report('control-open',s);}catch(error){restore();throw error;}
   }
@@ -198,4 +208,4 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   }
   return {command,dispose};
 }
-module.exports={parseSource,allowedRequest,createWebSources,normalizeTransition};
+module.exports={parseSource,allowedRequest,createWebSources,normalizeTransition,controlZoom};

@@ -2136,10 +2136,10 @@
     if(drag.kind==='map')return !screen.remote&&screen.webMode!=='battle'&&mapCatalog.get(drag.keys[0])?'map':null;
     const media=draggedMedia(drag.keys);return media.length===1&&(isImage(media[0])||isVideo(media[0]))?'media':null;
   }
-  function bindLibraryAudioDrop(target,accept,apply){
+  function bindLibraryAudioDrop(target,accept,apply,onHover){
     target.addEventListener('dragover',event=>{
       if(!event.dataTransfer.types.includes(libraryDragType)||!accept()||libraryDrag?.kind!=='media'||!draggedMedia(libraryDrag.keys).some(isAudio))return;
-      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';target.classList.add('audioDropTarget');
+      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';target.classList.add('audioDropTarget');onHover?.();
     });
     target.addEventListener('dragleave',event=>{if(!target.contains(event.relatedTarget))target.classList.remove('audioDropTarget');});
     target.addEventListener('drop',event=>{
@@ -2156,7 +2156,7 @@
     document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');
     updateButtons();
   }
-  bindLibraryAudioDrop(document.querySelector('#miniPlayer'),()=>!!readyDropScreen(musicId),audio=>{addFilesToPlaylist(audio);showPlaylistDrawer();});
+  bindLibraryAudioDrop(document.querySelector('#miniPlayer'),()=>!!readyDropScreen(musicId),audio=>{addFilesToPlaylist(audio);showPlaylistDrawer();},()=>{if(document.querySelector('#inspectorPlaylist').hidden)showPlaylistDrawer();});
   bindLibraryAudioDrop(document.querySelector('#inspectorPlaylist'),()=>!!readyDropScreen(musicId),addFilesToPlaylist);
   bindLibraryAudioDrop(document.querySelector('#soundboard'),()=>!!readyDropScreen(activeScreenId),audio=>{
     const id=activeScreenId;
