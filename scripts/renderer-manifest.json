@@ -20,6 +20,7 @@
     "src/screens/controller-inspector.js",
     "src/audio/controller-playlist.js",
     "src/screens/controller-actions.js",
+    "src/media/selection-model.js",
     "src/media/controller-selection.js",
     "src/audio/controller-soundboard.js",
     "src/media/controller-catalog.js",

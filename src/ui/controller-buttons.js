@@ -43,7 +43,7 @@
       !playlist[selectedPlaylistIndex];
 
     clearPlaylistButton.disabled = !connected || !hasPlaylist;
-    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+chosen.length;
+    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+ (chosen.length+(typeof selectedMapIds!=='undefined'?selectedMapIds.size:0));
     document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||t('Музыка не играет'));
     for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).disabled=document.getElementById(b).disabled;
     document.querySelector('#miniPlay').disabled=screen?.playing||screen?.paused?pausePlaylistButton.disabled:startPlaylistButton.disabled;
