@@ -191,3 +191,7 @@ Implement viewport synchronization and workspace redesign before repeating accep
 ## Owner feedback — 2026-12-24
 
 The local editor can be minimized independently of the player scene. Minimize retains draft fields, layers, fog, tools and freeze; explicit World/Battle switching restores ordinary media using configured transitions. Local map and Web Source are alternative battle sources; select the source in World mode. Only one retained editor is supported for now. A session saved in World mode retains ordinary media, not the inactive transient map; save the map to the prepared catalog for reuse. Active battle sessions must not fall back to an unmasked source. Manual acceptance remains required on physical displays.
+
+## Second owner acceptance — 2026-12-24
+
+Opening the local editor in World prepares privately; only explicit World/Battle enters battle. Minimize preserves scene and editor, Close returns to World and discards the editor. New maps start fitted with no grid; saved maps and resumed editors retain settings. Further UI and thaw refinement required before acceptance.

@@ -28,7 +28,7 @@
     if(!battlemapEdit)return;
     battlemapTool=globalThis.stagebornBattlemapTools.normalize(tool,battlemapEdit.doc);
     const {id,screen,doc}=battlemapEdit;
-    if(!battlemapFreezeActive&&screen?.battlemap?.doc.id===doc.id)sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:battlemapTool});
+    if(!battlemapFreezeActive&&!screen?.battlemapWorld&&screen?.battlemap?.doc.id===doc.id)sendToScreen(id,{type:'BATTLEMAP_TOOL',mapId:doc.id,tool:battlemapTool});
     redrawBattlemapPreview();
   }
   function releaseBattlemapTools(){
@@ -274,7 +274,7 @@
     redrawBattlemapPreview();
   }
   if(battlemapPreview)window.stagebornUI.onLanguageChange(()=>{refreshBattlemapEditor();renderBattlemapLayers();});
-  async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null){
+  async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null,enterBattle=false){
     if(battlemapOpening||battlemapDialog.open)return;
     if(battlemapEdit){
       if(!prepared&&battlemapEdit.id===targetId){battlemapEdit.minimized=false;battlemapDialog.showModal();refreshBattlemapEditor();return;}
@@ -285,7 +285,7 @@
     const chosen=chosenFiles();
     const existing=prepared||screen?.battlemap;
     const file=prepared?prepared.file:chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
-    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!(isImage(file)||isVideo(file))){openBattlemapCatalog(targetId);return;}
+    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!(isImage(file)||isVideo(file))){openBattlemapCatalog(targetId,enterBattle);return;}
     let doc=existing?.file===file?existing.doc:null;
     battlemapOpening=true;
     const kind=isVideo(file)?'video':'image';
@@ -295,13 +295,15 @@
       else {const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};}
       if(!doc){
           doc=globalThis.stagebornBattlemapDocument.createMapDocument({id:crypto.randomUUID(),name:(file.name||'Map').slice(0,120),width:source.width,height:source.height});
-          doc.grid.type='square';doc.grid.visible=true;
+          doc.grid.type='none';doc.grid.visible=false;
+          const view=globalThis.stagebornBattlemapGeometry.fitMapView(doc.map,screen?.battlemapViewport||doc.map,0);
+          doc.view={...view,zoom:Math.max(.01,Math.min(32,view.zoom))};
       }
       if(screen&&battlemapLocalTarget(id)!==screen)return;
       releaseLayerBitmaps();
       if(existing?.file===file){for(const item of existing.layerFiles||[]){const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(item.file);try{globalThis.stagebornBattlemapAssets.checkBudget(layerBitmaps.values(),bitmap);}catch(error){bitmap.close();throw error;}layerBitmaps.set(item.id,bitmap);layerFiles.set(item.id,item.file);}}
       if(screen&&battlemapLocalTarget(id)!==screen){releaseLayerBitmaps();return;}
-      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};if(screen){screen.battlemapWorld=false;screen.battleSource='local';}
+      battlemapEdit={id:screen?id:null,screen,file,doc,kind,catalogId};if(screen){screen.battlemapWorld=!enterBattle&&(screen.battlemapWorld!==false||!screen.battlemapConfirmed);screen.battleSource='local';}
       if(screen)sendToScreen(id,{type:'BATTLEMAP_VIEWPORT_REQUEST'});
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode)fogMode.value='pan';for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
@@ -312,13 +314,13 @@
     }catch{releaseLayerBitmaps();releaseBattlemapSource();battlemapEdit=null;say('Не удалось загрузить карту.');}
     finally{battlemapOpening=false;closeBattlemapResource(()=>source?.close());}
   }
-  function openBattlemapCatalog(targetId){
+  function openBattlemapCatalog(targetId,enterBattle=false){
     if(!mapCatalog)return;
     const items=mapCatalog.list();if(!items.length){say('Выбери одно доступное изображение или видео в медиатеке.');return;}
     const dialog=document.createElement('dialog'),form=document.createElement('form');form.method='dialog';
     const label=document.createElement('label'),select=document.createElement('select');label.textContent=t('Подготовленные карты');for(const item of items)select.add(new Option(item.name,item.id));label.append(select);
     const open=document.createElement('button');open.value='open';open.textContent=t('Открыть подготовленную карту');const cancel=document.createElement('button');cancel.value='cancel';cancel.textContent=t('Закрыть');form.append(label,open,cancel);dialog.append(form);document.body.append(dialog);
-    dialog.addEventListener('close',()=>{const id=select.value,accepted=dialog.returnValue==='open';dialog.remove();if(accepted)loadPreparedBattlemap(id,targetId);},{once:true});dialog.showModal();
+    dialog.addEventListener('close',()=>{const id=select.value,accepted=dialog.returnValue==='open';dialog.remove();if(accepted)loadPreparedBattlemap(id,targetId,enterBattle);},{once:true});dialog.showModal();
   }
   const catalogSelect=document.querySelector('#battlemapCatalogSelect');
   const mapCatalog=catalogSelect?globalThis.stagebornBattlemapCatalog.open(localStorage):null;
@@ -328,12 +330,12 @@
     for(const item of mapCatalog.list())catalogSelect.add(new Option(item.name,item.id));
     catalogSelect.value=selectedId;
   }
-  function loadPreparedBattlemap(id,targetId){
+  function loadPreparedBattlemap(id,targetId,enterBattle=false){
     if(!libraryReady||pendingWrites)return say('Дождись готовности медиатеки.');
     const item=mapCatalog.get(id);if(!item)return;
     try{const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));const prepared=globalThis.stagebornBattlemapPersistence.resolve(item.map,lookup,mediaKind);
       if(battlemapDialog.open){const edit=battlemapEdit;if(!edit)return;const target=edit.id;battlemapDialog.addEventListener('close',()=>queueMicrotask(()=>editBattlemap(null,prepared,item.id,target)),{once:true});requestBattlemapClose();}
-      else editBattlemap(null,prepared,item.id,targetId);
+      else editBattlemap(null,prepared,item.id,targetId,enterBattle);
     }catch{say('Не удалось восстановить карту: проверь оригиналы в медиатеке.');}
   }
   if(catalogSelect){
@@ -398,10 +400,12 @@
   };
   function requestBattlemapClose(){
     const edit=battlemapEdit;
-    if(!edit?.screen||edit.screen.battlemapWorld||battlemapLocalTarget(edit.id)!==edit.screen){battlemapDialog.close();return;}
-    edit.closeRequested=true;edit.liveFailed=false;
-    if(battlemapFreezeActive)edit.thawRequested=true;
-    flushBattlemapLive(edit);
+    if(edit?.screen&&battlemapLocalTarget(edit.id)===edit.screen){
+      if(!edit.screen.battlemapWorld)switchLocalBattlemapWorld(edit.id,edit.screen);
+      delete edit.screen.battlemap;delete edit.screen.battlemapConfirmed;edit.screen.battlemapWorld=true;
+    }
+    if(edit)discardBattlemapEditor(edit.id);else battlemapDialog.close();
+    renderScreens();
   }
   function discardBattlemapEditor(id){
     if(battlemapEdit?.id!==id)return;
@@ -433,7 +437,7 @@
   document.querySelector('#battlemapCancel').onclick=requestBattlemapClose;
   document.querySelector('#battlemapMinimize')?.addEventListener('click',minimizeBattlemap);
   battlemapDialog.addEventListener('cancel',event=>{event.preventDefault();minimizeBattlemap();});
-  battlemapDialog.addEventListener('close',()=>{if(battlemapDialog.open||battlemapEdit?.minimized){battlemapEdit.minimized=false;return;}if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
+  battlemapDialog.addEventListener('close',()=>{if(battlemapDialog.open||battlemapEdit?.minimized){if(battlemapEdit)battlemapEdit.minimized=false;return;}if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}hideBattlemapRuler();releaseBattlemapTools();releaseLayerBitmaps();battlemapEdit=null;releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;battlemapDrag=null;if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;});
   document.querySelector('#battlemapCalibrate').onclick=()=>{
     try{
       const grid=battlemapField('grid').value;

@@ -66,7 +66,7 @@
     };
     toggle.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
-      if(screen.webMode!=='battle'&&(battle||source.value==='local')){if(localMap)switchLocalBattlemapWorld(id,screen);else editBattlemap(null,null,null,id);return;}
+      if(screen.webMode!=='battle'&&(battle||source.value==='local')){if(localMap)switchLocalBattlemapWorld(id,screen);else editBattlemap(null,null,null,id,true);return;}
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
       try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
