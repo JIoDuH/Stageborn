@@ -13,7 +13,7 @@ function harness(){
  const tracker=()=>api.tracker({schedule:()=>1,cancel(){}});
  const commands=tracker(),freeze=tracker();
  const ctx=vm.createContext({battlemapEdit:edit,battlemapFreezeActive:true,battlemapCommands:commands,battlemapFreezeCommands:freeze,layerFiles:new Map(),stagebornBattlemapCommand:api,stagebornBattlemapAssets:{available:()=>true},battlemapLocalTarget:()=>screen,readBattlemapFields:d=>d,battlemapError(){},refreshBattlemapEditor(){},freezeButton:{setAttribute(){}},crypto:{randomUUID:()=> 'freeze'},sendToScreen:(id,msg)=>calls.push(msg.type+':'+msg.show),battlemapDialog:{close:()=>calls.push('close')},setTimeout:fn=>(timers.push(fn),timers.length),submitBattlemap:(id,s,a,done)=>{calls.push('send');commands.start(id,'map',a,(ok,reason)=>{if(ok)s.battlemap=a;done(ok,reason);});}});
- vm.runInContext(section('function sendBattlemapFreeze','  const clearTool')+'\n'+section('let liveTimer=null','  function redrawBattlemapPreview')+'\n'+section('function requestBattlemapClose','  document.querySelector(\'#battlemapCancel\')'),ctx);
+ vm.runInContext(section('function sendBattlemapFreeze','  const clearTool')+'\n'+section('let liveTimer=null','  function redrawBattlemapPreview')+'\n'+section('function battlemapSignature','  document.querySelector(\'#battlemapCancel\')'),ctx);
  return {edit,screen,calls,commands,freeze,ctx,run:()=>{while(timers.length)timers.shift()();},close:()=>vm.runInContext('battlemapEdit.closeRequested=true; battlemapEdit.liveFailed=false; if(battlemapFreezeActive)battlemapEdit.thawRequested=true; flushBattlemapLive(battlemapEdit)',ctx)};
 }
 test('catalog replacement waits for map acknowledgement then thaw acknowledgement',()=>{
@@ -52,10 +52,12 @@ test('repeated minimize requests do not close the editor twice',()=>{
  const h=harness();h.ctx.hideBattlemapRuler=()=>{};h.ctx.minimizeBattlemap();h.ctx.minimizeBattlemap();assert.deepEqual(h.calls,['close']);
 });
 
-test('closing active battle explicitly restores world and discards editor',()=>{
+test('closing active battle explicitly restores world and discards editor',async()=>{
  const h=harness();h.ctx.switchLocalBattlemapWorld=(id,s)=>{h.calls.push('world');s.battlemapWorld=true;};h.ctx.discardBattlemapEditor=()=>h.calls.push('discard');h.ctx.renderScreens=()=>{};
- h.ctx.requestBattlemapClose();assert.deepEqual(h.calls,['world','discard']);assert.equal(h.screen.battlemap,undefined);assert.equal(h.screen.battlemapWorld,true);
+ h.ctx.confirmBattlemapClose=async()=>true;await h.ctx.requestBattlemapClose();assert.deepEqual(h.calls,['world','discard']);assert.equal(h.screen.battlemap,undefined);assert.equal(h.screen.battlemapWorld,true);
 });
-test('closing world draft does not switch scene',()=>{
- const h=harness();h.screen.battlemapWorld=true;h.ctx.switchLocalBattlemapWorld=()=>{throw Error('unexpected scene switch');};h.ctx.discardBattlemapEditor=()=>h.calls.push('discard');h.ctx.renderScreens=()=>{};h.ctx.requestBattlemapClose();assert.deepEqual(h.calls,['discard']);
+test('closing world draft does not switch scene',async()=>{
+ const h=harness();h.screen.battlemapWorld=true;h.ctx.switchLocalBattlemapWorld=()=>{throw Error('unexpected scene switch');};h.ctx.discardBattlemapEditor=()=>h.calls.push('discard');h.ctx.renderScreens=()=>{};h.ctx.confirmBattlemapClose=async()=>true;await h.ctx.requestBattlemapClose();assert.deepEqual(h.calls,['discard']);
 });
+
+test('cancelled close preserves draft and active scene',async()=>{const h=harness();h.ctx.confirmBattlemapClose=async()=>false;assert.equal(await h.ctx.requestBattlemapClose(),false);assert.deepEqual(h.calls,[]);assert.ok(h.screen.battlemap);});
