@@ -74,6 +74,7 @@
   "Свернуть редактор": "Minimize editor",
   "Источник боевой сцены": "Battle scene source",
   "Карты": "Maps",
+  "Колесо — масштаб, Shift + колесо — поворот, СКМ или пробел + ЛКМ — перемещение, ПКМ — отмена. WASD, стрелки, +/−, F, 1–5.": "Wheel — zoom, Shift + wheel — rotate, middle button or Space + left button — pan, right button — cancel. WASD, arrows, +/−, F, 1–5.",
   "Камера игроков": "Player camera",
   "Сделать боевой картой": "Make battlemap",
   "Сделать боевыми картами": "Make battlemaps",

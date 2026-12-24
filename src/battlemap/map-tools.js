@@ -4,22 +4,27 @@
 })(globalThis,function(geometry){
   'use strict';
   function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
+  const POINTER_DURATION=5000,FLASH_DURATION=250;
+  function pointerAnimating(tool,time=Date.now()){return tool?.kind==='pointer'&&time-(tool.startedAt??time)<POINTER_DURATION;}
   function normalize(tool,doc){
     if(tool===null)return null;
     if(!tool||!validPoint(tool.a,doc.map))throw Error('invalid tool point');
     const a={x:tool.a.x,y:tool.a.y};
-    if(tool.kind==='pointer')return {kind:'pointer',a};
+    if(tool.kind==='pointer')return {kind:'pointer',a,startedAt:Number.isFinite(tool.startedAt)?Math.min(Date.now(),tool.startedAt):Date.now()};
     if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
     throw Error('invalid tool');
   }
-  function paint(ctx,tool,doc,viewport,language='en',time=globalThis.performance?.now()||0){
+  function paint(ctx,tool,doc,viewport,language='en',time=Date.now()){
     if(!tool)return;
     const a=geometry.mapToScreen(tool.a,doc.view,viewport);
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
       if(tool.kind==='pointer'){
-        for(let i=0;i<3;i++){const phase=((time/1350+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        const elapsed=Math.max(0,time-(tool.startedAt??0));
+        if(elapsed<FLASH_DURATION){ctx.globalAlpha=.45*(1-elapsed/FLASH_DURATION);ctx.beginPath();ctx.arc(a.x,a.y,12+elapsed*.08,0,Math.PI*2);ctx.fill();}
+        if(elapsed<POINTER_DURATION)for(let i=0;i<3;i++){const phase=((elapsed/1350+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        else{ctx.globalAlpha=1;ctx.beginPath();ctx.arc(a.x,a.y,9,0,Math.PI*2);ctx.stroke();}
         ctx.globalAlpha=1;
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
@@ -34,5 +39,5 @@
       ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);
     }finally{ctx.restore();}
   }
-  return Object.freeze({normalize,paint});
+  return Object.freeze({normalize,paint,pointerAnimating,POINTER_DURATION});
 });

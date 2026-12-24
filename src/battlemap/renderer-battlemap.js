@@ -32,8 +32,8 @@ function freezeBattlemap(show){
 function stopBattlemapToolAnimation(p){if(p.toolFrame!=null){cancelAnimationFrame(p.toolFrame);p.toolFrame=null;}}
 function animateBattlemapTool(p){
   stopBattlemapToolAnimation(p);
-  if(p.tool?.kind!=='pointer'||typeof requestAnimationFrame!=='function')return;
-  const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}p.toolFrame=requestAnimationFrame(tick);};
+  if(!globalThis.stagebornBattlemapTools.pointerAnimating(p.tool)||typeof requestAnimationFrame!=='function')return;
+  const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
   p.toolFrame=requestAnimationFrame(tick);
 }
 function setBattlemapTool(id,tool){
