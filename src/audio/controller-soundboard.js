@@ -51,10 +51,42 @@
   };
   document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
   for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
-  document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();document.querySelector('#inspectorPlaylist').hidden=false;document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');updateButtons();};
+  document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();showPlaylistDrawer();};
   function updateMusicTime(){const screen=getMusicScreen(),t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
   document.querySelector('#musicSeek').onchange=e=>{const screen=getMusicScreen();if(screen?.musicTime)sendToScreen(musicId,{type:'SEEK_AUDIO',trackId:screen.currentTrackId,position:Number(e.target.value)/1000*screen.musicTime.duration});};
   for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).onclick=()=>document.getElementById(b).click();
   document.querySelector('#miniPlay').onclick=()=> (getMusicScreen()?.playing||getMusicScreen()?.paused?pausePlaylistButton:startPlaylistButton).click();
   document.querySelector('#playlistDrawerClose').onclick=()=>document.querySelector('#togglePlaylist').click();
   document.querySelector('#togglePlaylist').onclick=e=>{const panel=document.querySelector('#inspectorPlaylist');panel.hidden=!panel.hidden;e.currentTarget.setAttribute('aria-expanded',String(!panel.hidden));updateButtons();};
+
+  // Internal library drags carry stable media keys, not copies of the files.
+  const libraryDragType='application/x-stageborn-items';
+  function bindLibraryAudioDrop(target,accept,apply){
+    target.addEventListener('dragover',event=>{
+      if(!event.dataTransfer.types.includes(libraryDragType)||!accept())return;
+      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';target.classList.add('audioDropTarget');
+    });
+    target.addEventListener('dragleave',event=>{if(!target.contains(event.relatedTarget))target.classList.remove('audioDropTarget');});
+    target.addEventListener('drop',event=>{
+      target.classList.remove('audioDropTarget');
+      if(!event.dataTransfer.types.includes(libraryDragType)||!accept())return;
+      event.preventDefault();event.stopPropagation();
+      let keys;try{keys=JSON.parse(event.dataTransfer.getData(libraryDragType));}catch{return;}
+      if(!Array.isArray(keys))return;
+      const audio=selectFilesByKeys(files,keys,keyFor).filter(file=>isAudio(file)&&!file.missing);
+      if(audio.length)apply(audio);
+    });
+    window.addEventListener('dragend',()=>target.classList.remove('audioDropTarget'));
+  }
+  function showPlaylistDrawer(){
+    document.querySelector('#inspectorPlaylist').hidden=false;
+    document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');
+    updateButtons();
+  }
+  bindLibraryAudioDrop(document.querySelector('#miniPlayer'),getConnectedMusicScreen,audio=>{addFilesToPlaylist(audio);showPlaylistDrawer();});
+  bindLibraryAudioDrop(document.querySelector('#inspectorPlaylist'),getConnectedMusicScreen,addFilesToPlaylist);
+  bindLibraryAudioDrop(document.querySelector('#soundboard'),getConnectedActiveScreen,audio=>{
+    const id=activeScreenId;
+    const items=audio.map(file=>({id:'effect-'+(++effectSerial),name:file.name.replace(/\.[^.]+$/,''),file,icon:effectIcons[0],volume:80,loop:false}));
+    effects.set(id,[...(effects.get(id)||[]),...items]);renderEffects();say(t('Добавлено: ')+items.length);
+  });

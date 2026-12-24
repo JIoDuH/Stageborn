@@ -1254,3 +1254,34 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 @media(max-width:1100px){#miniPlayer{grid-template-columns:minmax(0,1fr)}#miniPlayer .playerControls{flex-wrap:wrap}}
 @media(max-width:950px),(max-height:620px){#inspectorPlaylist{width:min(100%,400px);height:50vh}}
 @media(prefers-reduced-motion:reduce){#inspectorPlaylist{animation:none}}
+
+/* Drawer edges stay anchored; clipping never moves the workspace or native views. */
+.dashboard>#battlemapDialog:not(.mapExpanded),#inspectorPlaylist{
+  animation:none;
+  transition:clip-path .18s ease,opacity .18s ease,display .18s allow-discrete;
+}
+.dashboard>#battlemapDialog:not([open]):not(.mapExpanded){clip-path:inset(0 0 0 100%);opacity:0;pointer-events:none}
+.dashboard>#battlemapDialog[open]:not(.mapExpanded){clip-path:inset(0);opacity:1}
+#inspectorPlaylist[hidden]{clip-path:inset(100% 0 0 0);opacity:0;pointer-events:none}
+#inspectorPlaylist:not([hidden]){clip-path:inset(0);opacity:1}
+@starting-style{
+  .dashboard>#battlemapDialog[open]:not(.mapExpanded){clip-path:inset(0 0 0 100%);opacity:0}
+  #inspectorPlaylist:not([hidden]){clip-path:inset(100% 0 0 0);opacity:0}
+}
+.dashboard>.webSourceDock{animation:none}
+.webDockHost{min-width:0}
+@media(min-width:1001px) and (min-height:621px){
+  .dashboard{overflow:clip}
+  .dashboard>.screensPane:not(.inspector){overflow:visible}
+}
+.dashboard>.screensPane:not(.inspector)>#playerDock{margin-top:auto;min-width:0;flex:none;z-index:25}
+#miniPlayer{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+#miniPlayer .playerControls{order:-1;flex-wrap:wrap;justify-content:flex-start}
+#miniPlayer .miniVolume{flex:1 1 80px;justify-content:flex-start}
+#miniPlayer .miniVolume input{flex:1;min-width:35px;width:60px;max-width:100px}
+#inspectorPlaylist{left:0;right:auto;bottom:100%;width:min(400px,calc(100vw - 48px));max-width:none}
+#currentMaterial{flex:none;min-width:0;overflow-wrap:anywhere}
+.audioDropTarget{outline:2px solid var(--gold-light);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){
+  .dashboard>#battlemapDialog:not(.mapExpanded),#inspectorPlaylist{transition:none}
+}

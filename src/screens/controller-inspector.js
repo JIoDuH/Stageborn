@@ -62,10 +62,11 @@
     let active=false;
     const resize=()=>{if(active&&webDock?.panel===panel)window.stagebornWebSource.command(id,'control-bounds',null,{bounds:webDockBounds(host)}).catch(console.warn);};
     const observer=new ResizeObserver(resize),mutations=new MutationObserver(resize);
+    panel.addEventListener('transitionend',resize);
     webDock={id,panel,observer,mutations,resize};
     const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
     minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{panel.classList.toggle('mapExpanded');resize();};
-    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);const playlist=document.querySelector('#inspectorPlaylist');if(playlist)mutations.observe(playlist,{attributes:true});window.addEventListener('resize',resize);resize();}
+    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist)mutations.observe(playlist,{attributes:true});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
     catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
   }
   function webSourcePanel(id,screen){
@@ -160,7 +161,7 @@
     button.setAttribute('aria-expanded',String(!collapsed));
     button.title=button.getAttribute('aria-expanded')==='true'?t('Свернуть свойства экрана'):t('Развернуть свойства экрана');
     button.setAttribute('aria-label',button.title);
-    document.querySelector('#currentMaterial').hidden=controller||collapsed;
+    document.querySelector('#currentMaterial').hidden=controller;
     document.querySelector('#inspectorTabs').hidden=!available||collapsed;
     document.querySelector('#inspectorSettings').hidden=controller||collapsed;
     document.querySelector('.inspector').classList.toggle('propertiesCollapsed',collapsed);

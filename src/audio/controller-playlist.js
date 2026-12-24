@@ -108,11 +108,13 @@
 
   /* Добавить выбранную композицию */
 
-  function addSelectedToPlaylist() {
+  function addSelectedToPlaylist() { return addFilesToPlaylist(chosenFiles()); }
+
+  function addFilesToPlaylist(filesToAdd) {
     const screen = getConnectedMusicScreen();
     if (!screen) return;
 
-    const chosen=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
+    const chosen=filesToAdd.filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
     selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say(t('Добавлено: ')+chosen.length);
   }
