@@ -92,7 +92,8 @@
     if (!isObject(doc.calibration) ||
         !inRange(doc.calibration.mapDistance, 0.000001, MAX_MAP_DIMENSION) ||
         !inRange(doc.calibration.realDistance, 0.000001, MAX_MAP_DIMENSION) ||
-        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit)) {
+        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit) ||
+        (doc.calibration.measurement !== undefined && !['auto','free','equal','alternating','orthogonal','euclidean'].includes(doc.calibration.measurement))) {
       errors.push('calibration is invalid');
     }
     return {valid: errors.length === 0, errors};

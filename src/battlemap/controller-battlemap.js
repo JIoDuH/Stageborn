@@ -284,6 +284,7 @@
     const grid=battlemapField('grid').value;
     const distance=battlemapField('gameMapDistance'),real=battlemapField('gameRealDistance'),unit=battlemapField('gameUnit');
     const calibration=distance&&real&&unit?{mapDistance:distance.valueAsNumber,realDistance:real.valueAsNumber,unit:unit.value}:doc.calibration;
+    const measurement=battlemapField('gameMeasurement');if(measurement&&measurement.value!=='auto')calibration.measurement=measurement.value;else if(measurement)delete calibration.measurement;
     const next={...doc,calibration,fog:{...doc.fog,enabled:true},view:{centerX:n('centerX'),centerY:n('centerY'),zoom:n('zoom')/100,rotation:n('rotation')},
       grid:{...doc.grid,type:grid==='none'?'none':grid==='square'?'square':'hex',visible:grid!=='none',
         orientation:grid==='flat'?'flat':'pointy',cellSize:n('cellSize'),originX:n('originX'),originY:n('originY'),
@@ -295,6 +296,7 @@
       originX:doc.grid.originX,originY:doc.grid.originY,color:doc.grid.color,opacity:doc.grid.opacity*100,
       zoom:doc.view.zoom*100,rotation:doc.view.rotation,centerX:doc.view.centerX,centerY:doc.view.centerY};
     if(battlemapField('gameMapDistance'))Object.assign(values,{gameMapDistance:doc.calibration.mapDistance,gameRealDistance:doc.calibration.realDistance,gameUnit:doc.calibration.unit});
+    if(battlemapField('gameMeasurement'))values.gameMeasurement=doc.calibration.measurement||'auto';
     for(const [name,value] of Object.entries(values))battlemapField(name).value=value;
   }
   let battlemapStatus='';

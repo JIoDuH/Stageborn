@@ -151,6 +151,24 @@
     return {value: distanceBetween(a,b) / mapDistance * realDistance, unit:calibration.unit};
   }
 
+  // Grid cell cost derives from existing fictional calibration; hex spacing is center-to-center.
+  function gridMeasurement(a,b,grid,calibration,map){
+    const mode=calibration.measurement||'auto';
+    const free=()=>({a:{...a},b:{...b},...calibratedDistance(a,b,calibration)});
+    if(!grid.visible||grid.type==='none'||mode==='free')return free();
+    const locate=grid.type==='hex'?hexCellAt:squareCellAt;
+    const first=locate(a,grid),last=locate(b,grid);
+    const clamp=p=>map?{x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))}:p;
+    let cells,spacing=grid.cellSize;
+    if(grid.type==='hex'){
+      const q=last.q-first.q,r=last.r-first.r;cells=Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r));spacing*=SQRT3;
+    }else{
+      const x=Math.abs(last.column-first.column),y=Math.abs(last.row-first.row),diagonal=Math.min(x,y),straight=Math.max(x,y)-diagonal;
+      cells=mode==='orthogonal'?x+y:mode==='alternating'?straight+diagonal+Math.floor(diagonal/2):mode==='euclidean'?Math.hypot(x,y):Math.max(x,y);
+    }
+    return {a:clamp(cellCenter(first,grid)),b:clamp(cellCenter(last,grid)),cells,value:cells*spacing/calibration.mapDistance*calibration.realDistance,unit:calibration.unit};
+  }
+
   // Physical output calibration is independent of fictional map distance.
   function physicalZoom(mapLength, targetMillimeters, cssPixelsPerMillimeter) {
     return positive(targetMillimeters,'targetMillimeters') *
@@ -185,7 +203,7 @@
   return Object.freeze({
     viewportCorners,fitMapView,fitViewport,
     anchoredView,panView,
-    cellCenter, cellVertices, calibratedDistance, physicalZoom,
+    cellCenter, cellVertices, calibratedDistance, gridMeasurement, physicalZoom,
     mapToScreen,
     screenToMap,
     distanceBetween,

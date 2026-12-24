@@ -151,6 +151,24 @@
     return {value: distanceBetween(a,b) / mapDistance * realDistance, unit:calibration.unit};
   }
 
+  // Grid cell cost derives from existing fictional calibration; hex spacing is center-to-center.
+  function gridMeasurement(a,b,grid,calibration,map){
+    const mode=calibration.measurement||'auto';
+    const free=()=>({a:{...a},b:{...b},...calibratedDistance(a,b,calibration)});
+    if(!grid.visible||grid.type==='none'||mode==='free')return free();
+    const locate=grid.type==='hex'?hexCellAt:squareCellAt;
+    const first=locate(a,grid),last=locate(b,grid);
+    const clamp=p=>map?{x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))}:p;
+    let cells,spacing=grid.cellSize;
+    if(grid.type==='hex'){
+      const q=last.q-first.q,r=last.r-first.r;cells=Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r));spacing*=SQRT3;
+    }else{
+      const x=Math.abs(last.column-first.column),y=Math.abs(last.row-first.row),diagonal=Math.min(x,y),straight=Math.max(x,y)-diagonal;
+      cells=mode==='orthogonal'?x+y:mode==='alternating'?straight+diagonal+Math.floor(diagonal/2):mode==='euclidean'?Math.hypot(x,y):Math.max(x,y);
+    }
+    return {a:clamp(cellCenter(first,grid)),b:clamp(cellCenter(last,grid)),cells,value:cells*spacing/calibration.mapDistance*calibration.realDistance,unit:calibration.unit};
+  }
+
   // Physical output calibration is independent of fictional map distance.
   function physicalZoom(mapLength, targetMillimeters, cssPixelsPerMillimeter) {
     return positive(targetMillimeters,'targetMillimeters') *
@@ -185,7 +203,7 @@
   return Object.freeze({
     viewportCorners,fitMapView,fitViewport,
     anchoredView,panView,
-    cellCenter, cellVertices, calibratedDistance, physicalZoom,
+    cellCenter, cellVertices, calibratedDistance, gridMeasurement, physicalZoom,
     mapToScreen,
     screenToMap,
     distanceBetween,
@@ -287,7 +305,8 @@
     if (!isObject(doc.calibration) ||
         !inRange(doc.calibration.mapDistance, 0.000001, MAX_MAP_DIMENSION) ||
         !inRange(doc.calibration.realDistance, 0.000001, MAX_MAP_DIMENSION) ||
-        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit)) {
+        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit) ||
+        (doc.calibration.measurement !== undefined && !['auto','free','equal','alternating','orthogonal','euclidean'].includes(doc.calibration.measurement))) {
       errors.push('calibration is invalid');
     }
     return {valid: errors.length === 0, errors};
@@ -478,7 +497,8 @@
   }
   function paint(ctx,tool,doc,viewport,language='en',time=Date.now()){
     if(!tool)return;
-    const a=geometry.mapToScreen(tool.a,doc.view,viewport);
+    const distance=tool.kind==='measure'?geometry.gridMeasurement(tool.a,tool.b,doc.grid,doc.calibration,doc.map):null;
+    const a=geometry.mapToScreen(distance?.a||tool.a,doc.view,viewport);
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
@@ -490,11 +510,11 @@
         ctx.globalAlpha=1;
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
-      const b=geometry.mapToScreen(tool.b,doc.view,viewport);
+      const b=geometry.mapToScreen(distance.b,doc.view,viewport);
       ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
       for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
-      const distance=geometry.calibratedDistance(tool.a,tool.b,doc.calibration);
-      const label=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(distance.value)+' '+distance.unit;
+      const number=new Intl.NumberFormat(language,{maximumFractionDigits:2});
+      const label=number.format(distance.value)+' '+distance.unit+(distance.cells===undefined?'':' · '+number.format(distance.cells)+(language==='ru'?' кл.':' cells'));
       ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
       const mx=Math.min(40,viewport.width/2),my=Math.min(16,viewport.height/2);
       const x=Math.max(mx,Math.min(viewport.width-mx,(a.x+b.x)/2)),y=Math.max(my,Math.min(viewport.height-my,(a.y+b.y)/2-18));
@@ -3303,6 +3323,7 @@
     const grid=battlemapField('grid').value;
     const distance=battlemapField('gameMapDistance'),real=battlemapField('gameRealDistance'),unit=battlemapField('gameUnit');
     const calibration=distance&&real&&unit?{mapDistance:distance.valueAsNumber,realDistance:real.valueAsNumber,unit:unit.value}:doc.calibration;
+    const measurement=battlemapField('gameMeasurement');if(measurement&&measurement.value!=='auto')calibration.measurement=measurement.value;else if(measurement)delete calibration.measurement;
     const next={...doc,calibration,fog:{...doc.fog,enabled:true},view:{centerX:n('centerX'),centerY:n('centerY'),zoom:n('zoom')/100,rotation:n('rotation')},
       grid:{...doc.grid,type:grid==='none'?'none':grid==='square'?'square':'hex',visible:grid!=='none',
         orientation:grid==='flat'?'flat':'pointy',cellSize:n('cellSize'),originX:n('originX'),originY:n('originY'),
@@ -3314,6 +3335,7 @@
       originX:doc.grid.originX,originY:doc.grid.originY,color:doc.grid.color,opacity:doc.grid.opacity*100,
       zoom:doc.view.zoom*100,rotation:doc.view.rotation,centerX:doc.view.centerX,centerY:doc.view.centerY};
     if(battlemapField('gameMapDistance'))Object.assign(values,{gameMapDistance:doc.calibration.mapDistance,gameRealDistance:doc.calibration.realDistance,gameUnit:doc.calibration.unit});
+    if(battlemapField('gameMeasurement'))values.gameMeasurement=doc.calibration.measurement||'auto';
     for(const [name,value] of Object.entries(values))battlemapField(name).value=value;
   }
   let battlemapStatus='';

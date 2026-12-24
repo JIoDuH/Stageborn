@@ -16,7 +16,8 @@
   }
   function paint(ctx,tool,doc,viewport,language='en',time=Date.now()){
     if(!tool)return;
-    const a=geometry.mapToScreen(tool.a,doc.view,viewport);
+    const distance=tool.kind==='measure'?geometry.gridMeasurement(tool.a,tool.b,doc.grid,doc.calibration,doc.map):null;
+    const a=geometry.mapToScreen(distance?.a||tool.a,doc.view,viewport);
     ctx.save();
     try{
       ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
@@ -28,11 +29,11 @@
         ctx.globalAlpha=1;
         ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
       }
-      const b=geometry.mapToScreen(tool.b,doc.view,viewport);
+      const b=geometry.mapToScreen(distance.b,doc.view,viewport);
       ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
       for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
-      const distance=geometry.calibratedDistance(tool.a,tool.b,doc.calibration);
-      const label=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(distance.value)+' '+distance.unit;
+      const number=new Intl.NumberFormat(language,{maximumFractionDigits:2});
+      const label=number.format(distance.value)+' '+distance.unit+(distance.cells===undefined?'':' · '+number.format(distance.cells)+(language==='ru'?' кл.':' cells'));
       ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
       const mx=Math.min(40,viewport.width/2),my=Math.min(16,viewport.height/2);
       const x=Math.max(mx,Math.min(viewport.width-mx,(a.x+b.x)/2)),y=Math.max(my,Math.min(viewport.height-my,(a.y+b.y)/2-18));
