@@ -1284,6 +1284,35 @@
     const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=window.stagebornUI.status(screen.atmosphereStatus||'Выберите атмосферу');if(!editing)panel.append(status);
     return panel;
   }
+  let webDock=null;
+  function webDockBounds(node){
+    const r=node.getBoundingClientRect();
+    if(!document.querySelector('#inspectorPlaylist')?.hidden)return {x:0,y:0,width:0,height:0};
+    return {x:r.left,y:r.top,width:r.width,height:r.height};
+  }
+  async function closeWebDock(){
+    const dock=webDock;if(!dock)return;
+    await window.stagebornWebSource.command(dock.id,'control-close');
+    dock.observer.disconnect();dock.mutations.disconnect();window.removeEventListener('resize',dock.resize);dock.panel.remove();webDock=null;renderScreens();
+  }
+  async function toggleWebDock(id,screen){
+    if(webDock){const same=webDock.id===id;await closeWebDock();if(same)return;}
+    if(battlemapDialog.open)minimizeBattlemap();
+    const panel=document.createElement('section');panel.id='webSourceDock';panel.className='webSourceDock';
+    const bar=document.createElement('div');bar.className='webDockBar';
+    const title=document.createElement('h2');title.textContent='Web Source';
+    const minimize=document.createElement('button'),expand=document.createElement('button'),close=document.createElement('button');
+    for(const [button,label,symbol] of [[minimize,'Свернуть','−'],[expand,'Развернуть','⛶'],[close,'Закрыть','×']]){button.type='button';button.title=t(label);button.setAttribute('aria-label',t(label));button.textContent=symbol;}
+    const host=document.createElement('div');host.className='webDockHost';bar.append(title,minimize,expand,close);panel.append(bar,host);document.querySelector('.dashboard').append(panel);
+    let active=false;
+    const resize=()=>{if(active)window.stagebornWebSource.command(id,'control-bounds',null,{bounds:webDockBounds(host)}).catch(console.warn);};
+    const observer=new ResizeObserver(resize),mutations=new MutationObserver(resize);
+    webDock={id,panel,observer,mutations,resize};
+    const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
+    minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{panel.classList.toggle('mapExpanded');resize();};
+    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);const playlist=document.querySelector('#inspectorPlaylist');if(playlist)mutations.observe(playlist,{attributes:true});window.addEventListener('resize',resize);resize();}
+    catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
+  }
   function webSourcePanel(id,screen){
     const panel=document.createElement('div');panel.className='webSourceToolbar';
     const iconButton=(label,paths,primary=false)=>{
@@ -1355,9 +1384,9 @@
     control.disabled=!screen.ready||!!screen.webBusy||(selectedSource==='web'&&!screen.webURL)||(selectedSource==='local'&&screen.webMode==='battle');
     control.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
-      if(selectedSource==='local'){toggleLocalBattlemapEditor(id);return;}
+      if(selectedSource==='local'){try{await closeWebDock();toggleLocalBattlemapEditor(id);}catch(e){say('Web Source: '+e.message);}return;}
       screen.webBusy=true;renderScreens();
-      try{await window.stagebornWebSource.command(id,'control',screen.webURL);}
+      try{await toggleWebDock(id,screen);}
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };

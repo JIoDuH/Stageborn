@@ -24,7 +24,7 @@ function fixture(fail=false,snapshot=false){
   const ses=new EventEmitter();ses.setPermissionRequestHandler=()=>{};ses.setPermissionCheckHandler=()=>{};ses.webRequest={onBeforeRequest(){}};
   const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.children=new Set();win.contentView={addChildView(v){win.children.delete(v);win.children.add(v);},removeChildView(v){win.children.delete(v);}};
   win.webContents={capturePage:async()=>({isEmpty:()=>!snapshot,toDataURL:()=> 'data:image/png;base64,AA=='})};
-  return {win,views,popups,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>({isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:1200,height:800})})})};
+  const parent=new EventEmitter();parent.isDestroyed=()=>false;parent.getBounds=()=>({x:0,y:0,width:1200,height:800});parent.getContentSize=()=>[1200,800];parent.children=new Set();parent.contentView={addChildView:v=>parent.children.add(v),removeChildView:v=>parent.children.delete(v)};return {win,views,popups,parent,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>parent})};
 }
 test('switching preserves the live page and closes it with its screen',async()=>{
   const {win,views,api}=fixture();
@@ -150,3 +150,5 @@ test('explicit prepare reconnects in World without exposing or unmuting the sour
  await api.command(win,'reset');await api.command(win,'prepare','http://localhost:30000');assert.equal(views[0].closed,true);assert.equal(views[1].visible,false);assert.equal(views[1].muted,true);assert.equal(win.children.size,0);
  await api.command(win,'battle','http://localhost:30000',{transition:'none'});assert.equal(views[1].loads,1);assert.equal(views[1].visible,true);
 });
+
+test('embedded controller preserves the native view and restores it without reload',async()=>{const {win,views,api,parent}=fixture();await api.command(win,'battle','http://localhost:30000',{transition:'none'});await api.command(win,'control','http://localhost:30000',{bounds:{x:20,y:50,width:700,height:400}});assert.equal(parent.children.has(views[0]),true);assert.equal(win.children.has(views[0]),false);await api.command(win,'control-bounds',null,{bounds:{x:0,y:0,width:0,height:0}});assert.equal(views[0].visible,false);await api.command(win,'control-close');assert.equal(parent.children.size,0);assert.equal(win.children.has(views[0]),true);assert.equal(views[0].loads,1);assert.equal(views[0].muted,false);});
