@@ -36,11 +36,6 @@ function animateBattlemapTool(p){
   const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
   p.toolFrame=requestAnimationFrame(tick);
 }
-function unlockBattlemapAudio(){
- try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});}catch{}
-}
-document.addEventListener('pointerdown',unlockBattlemapAudio,{once:true});
-document.addEventListener('keydown',unlockBattlemapAudio,{once:true});
 const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(sound=>{
  try{
   const m=ensureMixer();if(!routeEpoch)routeOutput();

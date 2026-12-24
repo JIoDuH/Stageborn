@@ -4,6 +4,11 @@ function ackBattlemap(data,ok){
 
 /* Сообщения от панели управления */
 
+function unlockBattlemapAudio(){
+ try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});}catch{}
+}
+document.addEventListener('pointerdown',unlockBattlemapAudio,{once:true});
+document.addEventListener('keydown',unlockBattlemapAudio,{once:true});
 channel.onmessage = event => {
   const data = event.data;
 
