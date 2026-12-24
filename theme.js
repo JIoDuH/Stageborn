@@ -81,7 +81,7 @@
   "Диагонали 5–10–5": "Alternating diagonals",
   "Ортогональное расстояние": "Orthogonal distance",
   "Евклидово по клеткам": "Euclidean cell distance",
-  "Колесо — масштаб, Shift + колесо — поворот, СКМ или пробел + ЛКМ — перемещение, ПКМ — отмена. WASD, стрелки, +/−, F, 1–5.": "Wheel — zoom, Shift + wheel — rotate, middle button or Space + left button — pan, right button — cancel. WASD, arrows, +/−, F, 1–5.",
+  "Колесо — масштаб, Shift + колесо — поворот, СКМ — перемещение, ПКМ — отмена. WASD, стрелки, +/−, F, 1–5.": "Wheel — zoom, Shift + wheel — rotate, middle button — pan, right button — cancel. WASD, arrows, +/−, F, 1–5.",
   "Камера игроков": "Player camera",
   "Сделать боевой картой": "Make battlemap",
   "Сделать боевыми картами": "Make battlemaps",

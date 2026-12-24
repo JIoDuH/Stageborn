@@ -374,7 +374,7 @@ let currentAudioTrackId = null;
       view: {centerX: (input.width === undefined ? 1000 : input.width) / 2, centerY: (input.height === undefined ? 1000 : input.height) / 2, zoom: 1, rotation: 0},
       grid: {
         type: 'none', visible: false, originX: 0, originY: 0,
-        cellSize: 50, orientation: 'pointy', color: '#ffffff', opacity: 0.35
+        cellSize: 100, orientation: 'pointy', color: '#ffffff', opacity: 0.35
       },
       layers: [],
       fog: {enabled: false, regions: []},

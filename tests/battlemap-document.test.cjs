@@ -40,3 +40,5 @@ test('normalization returns a detached document and sorts layers by explicit ord
   normalized.layers[0].name = 'Changed';
   assert.equal(doc.layers[1].name, 'First');
 });
+
+test('new maps default to 100 map units per cell without migrating saved grids',()=>{const doc=model.createMapDocument();assert.equal(doc.grid.cellSize,100);doc.grid.cellSize=50;assert.equal(model.normalizeMapDocument(doc).grid.cellSize,50);});
