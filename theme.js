@@ -68,6 +68,8 @@
   "Скрыть область": "Hide area",
   "Отменить действие тумана": "Undo fog edit",
   "Скрыть всю карту": "Hide entire map",
+  "Показать всю карту": "Reveal entire map",
+  "Открыть каталог карт": "Open map catalog",
   "Выделяй область перетаскиванием. Затем примени настройки.": "Drag to select an area, then apply settings.",
   "Показать эталон на экране": "Show reference on display",
   "Измеренная ширина эталона, мм": "Measured reference width, mm",

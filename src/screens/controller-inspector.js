@@ -44,7 +44,7 @@
       button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
       return button;
     };
-    if(!screen.webBusy&&screen.ready)window.stagebornWebSource.command(id,'status').then(result=>{
+    if(window.stagebornWebSource&&!screen.webBusy&&screen.ready)window.stagebornWebSource.command(id,'status').then(result=>{
       if(screens.get(id)!==screen||screen.webBusy||!panel.isConnected)return;
       if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
     }).catch(()=>{});
@@ -84,7 +84,8 @@
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    panel.append(toggle,config,retry,control);return panel;
+    if(window.stagebornWebSource)panel.append(toggle,config,retry,control);
+    const local=iconButton(t('Карта боя'),'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z M9 3v15 M15 6v15"/>');local.classList.add('localBattlemapEntry');local.append(document.createTextNode(t('Карта боя')));local.disabled=!screen.ready||!!screen.webBusy||battle;local.onclick=()=>editBattlemap(null,null,null,id);panel.append(local);return panel;
   }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';
@@ -225,7 +226,7 @@
       if(active){
         const visual=visualPanel(screenId,screen), atmosphere=atmospherePanel(screenId,screen), audio=renderAudioPanel(screenId,screen);
         for(const [el,tab] of [[frameLabel,'visual'],[visual,'visual'],[atmosphere,'atmosphere'],[profileButtons(screenId,screen),'visual'],[profileButtons(screenId,screen),'atmosphere']]){el.dataset.tab=tab;inspector.append(el);}
-        if(!screen.remote&&window.stagebornWebSource){webDock.append(webSourcePanel(screenId,screen));webDock.hidden=false;}
+        if(!screen.remote){webDock.append(webSourcePanel(screenId,screen));webDock.hidden=false;}
         document.querySelector("#mixerDock").append(audio);visual.open=true; atmosphere.open=true;
         showInspectorTab();
       }

@@ -1158,13 +1158,13 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 
 .mapSettings{border:1px solid #806035;border-radius:5px;margin:6px 0;padding:6px}.mapSettings summary{cursor:pointer;color:#dfc99e;overflow-wrap:anywhere}.mapSettings fieldset{border:0;padding:6px 0;margin:0}.mapTop button,.mapZoomBar button{white-space:normal}.mapSidebar label{overflow-wrap:anywhere}.mapTools button:focus-visible,.mapZoomBar button:focus-visible{outline:2px solid #e0c17e;outline-offset:1px}
 
-#battlemapOpen{background:#913b32;border-color:#b96c50;font-weight:bold;padding:10px 18px;min-height:42px}.mapWorkspace{grid-template-columns:58px minmax(0,1fr) minmax(200px,27%)}.mapTools button{min-height:42px;font-size:20px}.mapTools button[data-map-tool=measure],.mapTools button[data-map-tool=hide],.mapTools button[data-fog-shape=lasso]{margin-bottom:8px;border-bottom:2px solid #c5a15e}@media(max-width:650px){.mapWorkspace{grid-template-columns:58px minmax(0,1fr)}}
+.mapWorkspace{grid-template-columns:58px minmax(0,1fr) minmax(200px,27%)}.mapTools button{min-height:42px;font-size:20px}.mapTools button[data-map-tool=measure],.mapTools button[data-map-tool=hide],.mapTools button[data-fog-shape=lasso]{margin-bottom:8px;border-bottom:2px solid #c5a15e}@media(max-width:650px){.mapWorkspace{grid-template-columns:58px minmax(0,1fr)}}
 
 .mapTools{overflow-y:auto;min-height:0}.mapTools button{display:grid;place-items:center;flex-shrink:0;min-width:42px;min-height:42px}.mapTools button[data-map-tool=measure],.mapTools button[data-map-tool=hide],.mapTools button[data-fog-shape=lasso]{margin-bottom:0;border-bottom-width:1px}.mapToolDivider{width:80%;border:0;border-top:1px solid #806035;margin:5px auto;flex-shrink:0}.mapAdvanced{grid-column:1/-1}.mapAdvanced label{display:block;margin-top:6px}.mapAdvanced input{width:100%;box-sizing:border-box}
 
 /* Battlemap workspace controls */
-#battlemapOpen{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-inline:6px;flex-shrink:0}
-#battlemapOpen svg{flex:none}
+
+
 #battlemapDialog .mapTop{flex-wrap:wrap}
 #battlemapDialog .mapTop #battlemapTarget{min-width:0;overflow-wrap:anywhere;flex:1}
 #battlemapDialog .mapTools button[aria-pressed="true"]{outline:2px solid var(--gold,#c5a15e);outline-offset:-2px}
@@ -1181,3 +1181,5 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 #battlemapConnection{font-size:.85em;color:#d6b879;white-space:normal}
 #battlemapConnection[data-connected="true"]{color:#9bc58a}
 #battlemapConnection::before{content:'●';margin-inline-end:.4em}
+
+#battlemapDialog .battlemapCatalogControls{display:grid;grid-template-columns:1fr;gap:4px;margin:0 0 8px}#battlemapDialog .mapTools button{width:100%;box-sizing:border-box}#battlemapDialog .mapZoomBar button svg{width:20px;height:20px;vertical-align:middle}.webSourceToolbar .localBattlemapEntry{grid-column:1/-1;height:38px;gap:6px}.webSourceToolbar .localBattlemapEntry svg{width:20px;height:20px}
