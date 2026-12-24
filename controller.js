@@ -3253,9 +3253,33 @@
       }catch{battlemapError('Недопустимые настройки карты.');}
     }
     for(const [id,action] of [['mapZoomIn','in'],['mapZoomOut','out'],['mapFit','fit']])document.querySelector('#'+id)?.addEventListener('click',()=>changeCamera(action));
-    const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle');
-    if(miniWindow)new ResizeObserver(paintBattlemapPreview).observe(miniWindow);
-    miniToggle?.addEventListener('click',()=>{const closed=miniDock.classList.toggle('miniCollapsed');miniToggle.textContent=closed?'›':'‹';miniToggle.setAttribute('aria-expanded',String(!closed));miniWindow.inert=closed;});
+    const miniWindow=document.querySelector('#battlemapMiniWindow'),miniDock=document.querySelector('#battlemapMiniDock'),miniToggle=document.querySelector('#battlemapMiniToggle'),miniHeader=miniWindow?.querySelector('span'),miniArea=miniWindow?.parentElement;
+    function updateMiniDockSide(){
+      if(!miniDock||!miniWindow||!miniArea)return;
+      const area=miniArea.getBoundingClientRect(),windowRect=miniWindow.getBoundingClientRect();
+      const side=windowRect.left+windowRect.width/2<area.left+area.width/2?'left':'right';
+      miniDock.classList.toggle('miniDockLeft',side==='left');miniDock.classList.toggle('miniDockRight',side==='right');
+      const closed=miniDock.classList.contains('miniCollapsed');
+      miniToggle.textContent=closed?(side==='left'?'›':'‹'):(side==='left'?'‹':'›');
+      miniToggle.setAttribute('aria-label',closed?'Развернуть мини-карту':'Свернуть мини-карту');
+      miniToggle.title=miniToggle.getAttribute('aria-label');
+    }
+    function setMiniDockPosition(left,top){
+      if(!miniDock||!miniWindow||!miniArea)return;
+      const bounds=miniArea.getBoundingClientRect(),dock=miniDock.getBoundingClientRect();
+      const maxLeft=Math.max(0,bounds.width-dock.width),maxTop=Math.max(0,bounds.height-dock.height);
+      miniDock.style.left=Math.max(0,Math.min(maxLeft,left))+'px';miniDock.style.top=Math.max(0,Math.min(maxTop,top))+'px';
+      miniDock.style.right='auto';miniDock.style.bottom='auto';updateMiniDockSide();
+    }
+    if(miniDock){miniDock.style.left='8px';miniDock.style.top='8px';}
+    if(miniWindow)new ResizeObserver(()=>{setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0);paintBattlemapPreview();}).observe(miniWindow);
+    if(miniArea)new ResizeObserver(()=>setMiniDockPosition(parseFloat(miniDock.style.left)||0,parseFloat(miniDock.style.top)||0)).observe(miniArea);
+    miniToggle?.addEventListener('click',()=>{const closed=miniDock.classList.toggle('miniCollapsed');miniWindow.inert=closed;updateMiniDockSide();});
+    let miniWindowDrag=null;
+    miniHeader?.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('button'))return;e.preventDefault();miniHeader.setPointerCapture(e.pointerId);const dockRect=miniDock.getBoundingClientRect(),areaRect=miniArea.getBoundingClientRect();miniWindowDrag={id:e.pointerId,x:e.clientX,y:e.clientY,left:dockRect.left-areaRect.left,top:dockRect.top-areaRect.top};miniHeader.style.cursor='grabbing';});
+    miniHeader?.addEventListener('pointermove',e=>{if(miniWindowDrag?.id!==e.pointerId)return;setMiniDockPosition(miniWindowDrag.left+e.clientX-miniWindowDrag.x,miniWindowDrag.top+e.clientY-miniWindowDrag.y);});
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])miniHeader?.addEventListener(event,e=>{if(miniWindowDrag?.id!==e.pointerId)return;miniWindowDrag=null;miniHeader.style.cursor='grab';});
+    updateMiniDockSide();
     function playerCamera(change){
       if(!battlemapEdit)return;
       try{const doc=readBattlemapFields(battlemapEdit.doc),geo=globalThis.stagebornBattlemapGeometry,target=battlemapEdit.screen?.battlemapViewport||doc.map;
