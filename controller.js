@@ -1254,51 +1254,70 @@
       if(screens.get(id)!==screen||screen.webBusy||!panel.isConnected)return;
       if((screen.webMode||'world')!==result.mode){screen.webMode=result.mode;renderScreens();}
     }).catch(()=>{});
-    const config=iconButton(t('Web Source: адрес'),'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
+    const config=iconButton(t('Источник боевой сцены'),'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>');
     const localMap=!!screen.battlemap||battlemapEdit?.id===id;
     const battle=screen.webMode==='battle'||(localMap&&!screen.battlemapWorld);
     const source=document.createElement('select');source.setAttribute('aria-label',t('Источник боевой сцены'));source.style.gridColumn='1/-1';
     source.add(new Option(t('Локальная карта'),'local'));if(window.stagebornWebSource)source.add(new Option('Web Source','web'));
     source.value=screen.battleSource||(localMap?'local':window.stagebornWebSource?'web':'local');
     source.disabled=battle||!!screen.webBusy;
-    source.onchange=()=>{screen.battleSource=source.value;renderScreens();};
+    const selectedSource=source.value;
+
     const toggle=iconButton(battle?t('Бой → Мир'):t('Мир → Бой'),battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
-    toggle.disabled=!screen.ready||!!screen.webBusy||(!battle&&source.value==='web'&&!screen.webURL);
-    config.disabled=!!screen.webBusy||battle;
-    config.onclick=async()=>{
-      const value=await askDialog('Адрес веб-клиента (HTTP/HTTPS):',screen.webURL||'','Сохранить');
-      if(value===null||screens.get(id)!==screen)return;
-      try{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port==='8765')throw Error();screen.webURL=u.href;renderScreens();}catch{say('Недопустимый адрес Web Source');}
+    toggle.disabled=!screen.ready||!!screen.webBusy||(!battle&&selectedSource==='web'&&!screen.webURL);
+    config.disabled=!!screen.webBusy;
+    config.onclick=()=>{
+      source.value=screen.battleSource||selectedSource;
+      const dialog=document.createElement('dialog');dialog.className='battleSourceDialog';
+      const heading=document.createElement('h2');heading.textContent=t('Источник боевой сцены');
+      const address=document.createElement('input');address.type='url';address.value=screen.webURL||'';address.placeholder='https://…';address.disabled=battle;
+      const label=document.createElement('label');label.textContent=t('Адрес веб-клиента (HTTP/HTTPS):');label.append(address);
+      const retry=iconButton(t('Переподключить Web Source'),'<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
+      const row=document.createElement('div');row.className='battleSourceAddress';row.append(label,retry);
+      const status=document.createElement('p');status.setAttribute('role','status');
+      const actions=document.createElement('div');actions.className='dialogActions';
+      const save=document.createElement('button');save.textContent=t('Сохранить');
+      const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>dialog.close();
+      function validate(){
+        if(source.value!=='web')return true;
+        try{const u=new URL(address.value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port==='8765')throw Error();address.value=u.href;return true;}
+        catch{status.textContent=t('Недопустимый адрес Web Source');return false;}
+      }
+      function sync(){row.hidden=source.value!=='web';retry.disabled=!!screen.webBusy||!screen.ready||!address.value.trim()||(battle&&screen.webMode!=='battle');}
+      function apply(){if(screens.get(id)!==screen||!validate())return false;screen.battleSource=source.value;if(source.value==='web')screen.webURL=address.value;return true;}
+      source.onchange=sync;address.oninput=sync;
+      save.onclick=()=>{if(!apply())return;dialog.close();renderScreens();};
+      retry.onclick=async()=>{
+        if(screen.webBusy||!apply())return;
+        const mode=screen.webMode==='battle'?'battle':'prepare';screen.webBusy=true;source.disabled=true;address.disabled=true;save.disabled=true;close.disabled=true;sync();
+        try{await window.stagebornWebSource.command(id,'reset');await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode==='battle'?'battle':'world';status.textContent=t('Web Source подключён');}
+        catch(e){screen.webMode='world';status.textContent='Web Source: '+e.message;}
+        finally{screen.webBusy=false;source.disabled=screen.webMode==='battle'||(localMap&&!screen.battlemapWorld);address.disabled=source.disabled;save.disabled=false;close.disabled=false;sync();renderScreens();}
+      };
+      dialog.addEventListener('cancel',e=>{if(screen.webBusy)e.preventDefault();});
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      actions.append(close,save);dialog.append(heading,source,row,status,actions);document.body.append(dialog);sync();dialog.showModal();
     };
     toggle.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
-      if(screen.webMode!=='battle'&&(battle||source.value==='local')){if(localMap)switchLocalBattlemapWorld(id,screen);else editBattlemap(null,null,null,id,true);return;}
+      if(screen.webMode!=='battle'&&(battle||selectedSource==='local')){if(localMap)switchLocalBattlemapWorld(id,screen);else editBattlemap(null,null,null,id,true);return;}
       screen.webBusy=true;renderScreens();
       const mode=screen.webMode==='battle'?'world':'battle';
       try{await window.stagebornWebSource.command(id,mode,screen.webURL,{transition:screen.visualSettings?.transition,duration:screen.visualSettings?.duration});screen.webMode=mode;say(getScreenName(id)+': '+(mode==='battle'?t('Бой'):t('Мир')));}
       catch(e){try{screen.webMode=(await window.stagebornWebSource.command(id,'status')).mode;}catch{screen.webMode='world';}say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    const retry=iconButton(t('Переподключить Web Source'),'<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
-    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy||source.value!=='web'||(battle&&screen.webMode!=='battle');
-    retry.onclick=async()=>{
-      if(screen.webBusy||screens.get(id)!==screen)return;
-      screen.webBusy=true;renderScreens();
-      try{await window.stagebornWebSource.command(id,'reset');await window.stagebornWebSource.command(id,'battle',screen.webURL);screen.webMode='battle';say('Web Source подключён');}
-      catch(e){screen.webMode='world';say('Web Source: '+e.message);}
-      finally{screen.webBusy=false;renderScreens();}
-    };
-    const control=iconButton(t('Управление Web Source'),'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
-    control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy||source.value!=='web';
+    const control=iconButton(t(selectedSource==='local'?'Карта боя':'Управление Web Source'),'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
+    control.disabled=!screen.ready||!!screen.webBusy||(selectedSource==='web'&&!screen.webURL)||(selectedSource==='local'&&screen.webMode==='battle');
     control.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
+      if(selectedSource==='local'){editBattlemap(null,null,null,id);return;}
       screen.webBusy=true;renderScreens();
       try{await window.stagebornWebSource.command(id,'control',screen.webURL);}
       catch(e){say('Web Source: '+e.message);}
       finally{screen.webBusy=false;renderScreens();}
     };
-    panel.append(toggle,source);if(window.stagebornWebSource)panel.append(config,retry,control);
-    const local=iconButton(t('Карта боя'),'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z M9 3v15 M15 6v15"/>');local.classList.add('localBattlemapEntry');local.append(document.createTextNode(t('Карта боя')));local.disabled=!screen.ready||!!screen.webBusy||screen.webMode==='battle';local.onclick=()=>editBattlemap(null,null,null,id);panel.append(local);return panel;
+    panel.append(toggle,config,control);return panel;
   }
   let inspectorTab='visual';
   const inspectorCollapseKey='stageborn.inspector.collapsed.v1';

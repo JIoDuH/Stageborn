@@ -1112,7 +1112,7 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 
 /* Persistent Web Source controls, independent of inspector collapse. */
 #webSourceDock{flex:none;margin:4px 0 6px}
-.webSourceToolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px}
+.webSourceToolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:6px}
 .webSourceToolbar .webSourceIcon{display:inline-flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:32px;padding:4px;color:var(--gold-light)}
 .webSourceToolbar .webSourceIcon svg{width:18px;height:18px;flex:none}
 .webSourceToolbar .webSourceSwitch{grid-column:1/-1;height:44px;background:linear-gradient(var(--burgundy-light),var(--burgundy));color:var(--parchment-light)}
@@ -1182,6 +1182,8 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 #battlemapConnection[data-connected="true"]{color:#9bc58a}
 #battlemapConnection::before{content:'●';margin-inline-end:.4em}
 
-#battlemapDialog .battlemapCatalogControls{display:grid;grid-template-columns:1fr;gap:4px;margin:0 0 8px}#battlemapDialog .mapTools button{width:100%;box-sizing:border-box}#battlemapDialog .mapZoomBar button svg{width:20px;height:20px;vertical-align:middle}.webSourceToolbar .localBattlemapEntry{grid-column:1/-1;height:38px;gap:6px}.webSourceToolbar .localBattlemapEntry svg{width:20px;height:20px}
+#battlemapDialog .battlemapCatalogControls{display:grid;grid-template-columns:1fr;gap:4px;margin:0 0 8px}#battlemapDialog .mapTools button{width:100%;box-sizing:border-box}#battlemapDialog .mapZoomBar button svg{width:20px;height:20px;vertical-align:middle}
 
 #battlemapDialog .mapWindowActions{display:flex;align-items:center;gap:4px;flex-shrink:0}#battlemapDialog .mapWindowActions button{width:36px;height:34px;padding:4px;font-size:18px}#battlemapDialog #mapGridShortcut{margin-inline-end:12px}
+
+.battleSourceDialog{width:min(480px,90vw);box-sizing:border-box;background:var(--leather);color:var(--parchment);border:2px solid var(--gold-dark);border-radius:8px;padding:18px}.battleSourceDialog::backdrop{background:#0009}.battleSourceDialog h2{margin:0 0 12px;color:var(--gold-light)}.battleSourceDialog select{width:100%;margin-bottom:12px}.battleSourceAddress{display:flex;gap:6px;align-items:end}.battleSourceAddress[hidden]{display:none}.battleSourceAddress label{display:grid;gap:4px;flex:1;min-width:0}.battleSourceAddress input{width:100%;box-sizing:border-box}.battleSourceAddress button{width:30px;height:30px;padding:4px;flex:none}.battleSourceAddress svg{width:18px;height:18px}.battleSourceDialog .dialogActions{display:flex;justify-content:flex-end;gap:8px}.battleSourceDialog p{overflow-wrap:anywhere}

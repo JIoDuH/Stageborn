@@ -144,3 +144,9 @@ for(const mode of ['fade','shadow','radiance','mist','sunblind'])test('frame bar
  }
  assert.equal(win.children.size,0);
 });
+
+test('explicit prepare reconnects in World without exposing or unmuting the source',async()=>{
+ const {win,views,api}=fixture();await api.command(win,'prepare','http://localhost:30000');assert.equal((await api.command(win,'status')).mode,'world');assert.equal(views[0].visible,false);assert.equal(views[0].muted,true);assert.equal(win.children.size,0);
+ await api.command(win,'reset');await api.command(win,'prepare','http://localhost:30000');assert.equal(views[0].closed,true);assert.equal(views[1].visible,false);assert.equal(views[1].muted,true);assert.equal(win.children.size,0);
+ await api.command(win,'battle','http://localhost:30000',{transition:'none'});assert.equal(views[1].loads,1);assert.equal(views[1].visible,true);
+});
