@@ -56,3 +56,7 @@ test('remote heartbeat requests are single-flight across timer and EventSource e
   pending[1]({ok:true,status:200,json:async()=>({})});
   await new Promise(resolve=>setImmediate(resolve));
 });
+
+test('a stalled heartbeat aborts and releases the single-flight slot for reconnect',async()=>{
+ const timers=[],intervals=[],requests=[],streams=[];const context=vm.createContext({window:{},location:{search:'?token=abcdefghijklmnopqrstuvwxyz',pathname:'/'},URLSearchParams,WeakMap,Map,Blob,AbortController,EventSource:class{constructor(){streams.push(this);}},console:{warn(){}},setInterval(fn){intervals.push(fn);},setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},fetch(url,opts){requests.push(url);if(url.includes('/remote/ping'))return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('timeout'))));return Promise.resolve({ok:true,json:async()=>({})});}});vm.runInContext(source,context);const channel=context.window.stagebornNetwork.remote(),messages=[];channel.onmessage=e=>messages.push(e.data.type);intervals[0]();timers[0]();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(messages,['DISCONNECTED']);intervals[0]();assert.equal(requests.filter(x=>x.includes('/remote/ping')).length,2);timers[1]();await new Promise(resolve=>setImmediate(resolve));
+});
