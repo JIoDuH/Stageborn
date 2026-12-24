@@ -834,6 +834,18 @@ const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGat
   routing.then(start,start);
  }catch(error){console.warn('Battlemap pointer sound unavailable',error);}
 });
+function unlockBattlemapAudio(){
+ try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});}catch{}
+}
+document.addEventListener('pointerdown',unlockBattlemapAudio,{once:true});
+document.addEventListener('keydown',unlockBattlemapAudio,{once:true});
+const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(sound=>{
+ try{
+  const m=ensureMixer();if(!routeEpoch)routeOutput();
+  const start=()=>{const ready=m.ctx.state==='running'?Promise.resolve():m.ctx.resume();Promise.resolve(ready).then(()=>window.stagebornBattlemapPointerSound.play(m.ctx,m.channels.effects,sound)).catch(error=>console.warn('Battlemap pointer sound unavailable',error));};
+  routing.then(start,start);
+ }catch(error){console.warn('Battlemap pointer sound unavailable',error);}
+});
 function setBattlemapTool(id,tool){
   const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
   const previous=p.tool;
