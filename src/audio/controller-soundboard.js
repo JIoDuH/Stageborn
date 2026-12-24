@@ -33,7 +33,22 @@
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
   new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
-  function syncMiniVolume(){const screen=getMusicScreen(),v=document.querySelector('#miniVolume');v.disabled=!screen?.ready;if(screen){v.value=audioSettings(musicId,screen).channels.music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}}
+  function syncMiniVolume(){
+    const screen=getMusicScreen(),v=document.querySelector('#miniVolume'),mute=document.querySelector('#miniMute');
+    v.disabled=mute.disabled=!screen?.ready;
+    const settings=screen?audioSettings(musicId,screen):null,music=settings?.channels.music;
+    if(music){v.value=music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}
+    mute.setAttribute('aria-pressed',String(!!music?.muted));mute.textContent=music?.muted||settings?.muted?'🔇':'♪';
+    mute.title=t('Без звука: ')+t('Музыка')+' — '+getScreenName(musicId);
+    mute.setAttribute('aria-label',mute.title);
+  }
+  document.querySelector('#miniMute').onclick=()=>{
+    const screen=getConnectedMusicScreen();if(!screen)return;
+    const music=audioSettings(musicId,screen).channels.music;music.muted=!music.muted;
+    sendAudioSettings(musicId,screen);syncMiniVolume();
+    const check=document.querySelector('#mixerDock input[data-audio-mute="music"]');
+    if(check&&musicId===activeScreenId)check.checked=music.muted;
+  };
   document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
   for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
   document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();document.querySelector('#inspectorPlaylist').hidden=false;document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');updateButtons();};
@@ -41,4 +56,5 @@
   document.querySelector('#musicSeek').onchange=e=>{const screen=getMusicScreen();if(screen?.musicTime)sendToScreen(musicId,{type:'SEEK_AUDIO',trackId:screen.currentTrackId,position:Number(e.target.value)/1000*screen.musicTime.duration});};
   for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).onclick=()=>document.getElementById(b).click();
   document.querySelector('#miniPlay').onclick=()=> (getMusicScreen()?.playing||getMusicScreen()?.paused?pausePlaylistButton:startPlaylistButton).click();
+  document.querySelector('#playlistDrawerClose').onclick=()=>document.querySelector('#togglePlaylist').click();
   document.querySelector('#togglePlaylist').onclick=e=>{const panel=document.querySelector('#inspectorPlaylist');panel.hidden=!panel.hidden;e.currentTarget.setAttribute('aria-expanded',String(!panel.hidden));updateButtons();};

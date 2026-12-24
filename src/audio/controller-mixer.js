@@ -37,7 +37,8 @@
   }
   navigator.mediaDevices?.addEventListener('devicechange', refreshAudioDevices);
   function renderAudioPanel(id, screen) {
-    const settings=audioSettings(id,screen), panel=document.createElement('div'); panel.className='audioPanel';
+    const settings=audioSettings(id,screen), panel=document.createElement('div'); panel.className='audioPanel';panel.dataset.mixerTarget=id;
+    const target=document.createElement('strong');target.className='mixerTarget';target.textContent=getScreenName(id);panel.append(target);
     const label=document.createElement('label'); label.textContent=t('Аудиовыход');
     const select=document.createElement('select'); select.setAttribute('aria-label',t('Аудиовыход ')+getScreenName(id));
     const options=[['default',t('По умолчанию')],...(id==='controller'?[]:[['cast',t('Web — звук вкладки')]]),...audioDevices.map((d,i)=>[d.deviceId,d.label||t('Аудиовыход ')+(i+1)])];
@@ -63,7 +64,7 @@
     const volume=document.createElement('label');volume.textContent=t('Общая громкость');
     const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=settings.volume;range.setAttribute('aria-label',t('Громкость ')+getScreenName(id));
     const value=document.createElement('span');value.textContent=range.value+'%';range.oninput=()=>{settings.volume=Number(range.value);value.textContent=range.value+'%';sendAudioSettings(id,screen);};volume.append(range,value);
-    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);};mute.append(check,t('Без звука'));
+    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);if(id===musicId)syncMiniVolume();};mute.append(check,t('Без звука'));
     const status=document.createElement('small');status.dataset.audioStatus=id;const raw=audioDeviceError||screen.audioStatus||'';status.textContent=window.stagebornUI.status(raw);status.hidden=!raw||raw==='Микшер активен';
     const tools=document.createElement("div");tools.className="audioTools";tools.append(permit);tools.hidden=permit.hidden;
     const outputRow=document.createElement('div');outputRow.className='audioOutputRow';outputRow.append(select,refresh);
@@ -71,7 +72,7 @@
     for(const [key,name] of [['music','Музыка'],['atmosphere','Атмосфера'],['effects','Звуки'],['video','Видео']]){
       if(id==='controller'&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
       const row=document.createElement('label'), title=document.createElement('strong');title.textContent=t(name);
-      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);};row.append(title,mute,t('Без звука'));
+      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.dataset.audioMute=key;mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};row.append(title,mute,t('Без звука'));
       const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',t(name));slider.dataset.audioChannel=key;value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);
     }return panel;
   }

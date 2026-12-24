@@ -1232,3 +1232,25 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 .missingWarning{display:block;background:#a74036;color:#fff;padding:5px 3px;border-radius:3px;font:700 12px/1.2 system-ui;text-transform:uppercase;text-align:center;overflow-wrap:anywhere}
 #missingMediaFilter{background:#a74036;color:#fff;font-weight:700;text-align:left}
 #missingMediaFilter[aria-pressed=true]{outline:2px solid var(--gold-light)}
+
+/* Compact player and tabbed playlist drawer. The existing transport and engine are retained. */
+.mixerTarget{display:block;color:var(--gold-light);font-size:13px;margin-bottom:4px}
+#miniPlayer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+#miniPlayer .playerInfo{min-width:0}
+#miniPlayer .playerControls{justify-content:flex-end}
+#miniPlayer #miniMute[aria-pressed=true]{background:var(--burgundy);outline:1px solid var(--gold-light)}
+#inspectorPlaylist{left:auto;right:0;bottom:100%;width:max(250px,25%);height: min(50vh,560px);max-height:50vh;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:7px;gap:5px;animation:playlistDrawerIn .18s ease-out}
+@keyframes playlistDrawerIn{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
+.playlistDrawerTitle{display:flex;align-items:center;justify-content:space-between;gap:5px;color:var(--gold-light)}
+.playlistDrawerTitle button{padding:2px 8px}
+#musicTargets{display:flex;flex-wrap:nowrap;overflow-x:auto;flex:none;gap:3px;margin:0}
+#musicTargets button{flex:0 0 auto;padding:5px 8px;border-radius:4px 4px 0 0}
+#inspectorPlaylist .playlistSection{display:flex;flex-direction:column;min-height:0;flex:1;padding:0;gap:4px;overflow:hidden}
+#inspectorPlaylist .workspace-heading,#inspectorPlaylist .section-description,#inspectorPlaylist #playlistScreenName,#inspectorPlaylist .playlistHelp{display:none}
+#inspectorPlaylist #playlist{flex:1;min-height:0;max-height:none;overflow:auto;margin:0}
+#inspectorPlaylist .playlist-controls{flex:none;margin:0}
+#inspectorPlaylist #addToPlaylist{flex:1 1 100%;padding:4px}
+#inspectorPlaylist .playlist-item{padding:4px;gap:4px;font-size:12px}
+@media(max-width:1100px){#miniPlayer{grid-template-columns:minmax(0,1fr)}#miniPlayer .playerControls{flex-wrap:wrap}}
+@media(max-width:950px),(max-height:620px){#inspectorPlaylist{width:min(100%,400px);height:50vh}}
+@media(prefers-reduced-motion:reduce){#inspectorPlaylist{animation:none}}

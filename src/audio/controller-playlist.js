@@ -10,7 +10,11 @@
 
   /* Отрисовка плейлиста */
 
-  function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;renderPlaylist();};root.append(b);}}
+  function selectMusicTarget(id){
+    if(!screens.has(id))return;
+    musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;
+  }
+  function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{selectMusicTarget(id);selectScreen(id);};root.append(b);}}
   function renderPlaylist() {
     if(!screens.has(musicId)){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
     playlistElement.replaceChildren();

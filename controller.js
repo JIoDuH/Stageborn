@@ -1210,7 +1210,8 @@
   }
   navigator.mediaDevices?.addEventListener('devicechange', refreshAudioDevices);
   function renderAudioPanel(id, screen) {
-    const settings=audioSettings(id,screen), panel=document.createElement('div'); panel.className='audioPanel';
+    const settings=audioSettings(id,screen), panel=document.createElement('div'); panel.className='audioPanel';panel.dataset.mixerTarget=id;
+    const target=document.createElement('strong');target.className='mixerTarget';target.textContent=getScreenName(id);panel.append(target);
     const label=document.createElement('label'); label.textContent=t('Аудиовыход');
     const select=document.createElement('select'); select.setAttribute('aria-label',t('Аудиовыход ')+getScreenName(id));
     const options=[['default',t('По умолчанию')],...(id==='controller'?[]:[['cast',t('Web — звук вкладки')]]),...audioDevices.map((d,i)=>[d.deviceId,d.label||t('Аудиовыход ')+(i+1)])];
@@ -1236,7 +1237,7 @@
     const volume=document.createElement('label');volume.textContent=t('Общая громкость');
     const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=settings.volume;range.setAttribute('aria-label',t('Громкость ')+getScreenName(id));
     const value=document.createElement('span');value.textContent=range.value+'%';range.oninput=()=>{settings.volume=Number(range.value);value.textContent=range.value+'%';sendAudioSettings(id,screen);};volume.append(range,value);
-    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);};mute.append(check,t('Без звука'));
+    const mute=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=settings.muted;check.onchange=()=>{settings.muted=check.checked;sendAudioSettings(id,screen);if(id===musicId)syncMiniVolume();};mute.append(check,t('Без звука'));
     const status=document.createElement('small');status.dataset.audioStatus=id;const raw=audioDeviceError||screen.audioStatus||'';status.textContent=window.stagebornUI.status(raw);status.hidden=!raw||raw==='Микшер активен';
     const tools=document.createElement("div");tools.className="audioTools";tools.append(permit);tools.hidden=permit.hidden;
     const outputRow=document.createElement('div');outputRow.className='audioOutputRow';outputRow.append(select,refresh);
@@ -1244,7 +1245,7 @@
     for(const [key,name] of [['music','Музыка'],['atmosphere','Атмосфера'],['effects','Звуки'],['video','Видео']]){
       if(id==='controller'&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
       const row=document.createElement('label'), title=document.createElement('strong');title.textContent=t(name);
-      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);};row.append(title,mute,t('Без звука'));
+      const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.dataset.audioMute=key;mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};row.append(title,mute,t('Без звука'));
       const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',t(name));slider.dataset.audioChannel=key;value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);
     }return panel;
   }
@@ -1553,6 +1554,7 @@
     const next=screenSelection([...screens.keys()].filter(id=>id!=='controller'&&!screens.get(id).window?.closed),selectedScreenIds,screenAnchor,screenId,event);
     selectedScreenIds.clear();for(const id of next.ids)selectedScreenIds.add(id);
     screenAnchor=next.anchor;activeScreenId=next.active;
+    selectMusicTarget(activeScreenId);
     if(screenId!=='controller')inspectorTab='visual';
 
     renderScreens();
@@ -1628,7 +1630,11 @@
 
   /* Отрисовка плейлиста */
 
-  function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;renderPlaylist();};root.append(b);}}
+  function selectMusicTarget(id){
+    if(!screens.has(id))return;
+    musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;
+  }
+  function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{selectMusicTarget(id);selectScreen(id);};root.append(b);}}
   function renderPlaylist() {
     if(!screens.has(musicId)){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
     playlistElement.replaceChildren();
@@ -2086,7 +2092,22 @@
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
   new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
-  function syncMiniVolume(){const screen=getMusicScreen(),v=document.querySelector('#miniVolume');v.disabled=!screen?.ready;if(screen){v.value=audioSettings(musicId,screen).channels.music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}}
+  function syncMiniVolume(){
+    const screen=getMusicScreen(),v=document.querySelector('#miniVolume'),mute=document.querySelector('#miniMute');
+    v.disabled=mute.disabled=!screen?.ready;
+    const settings=screen?audioSettings(musicId,screen):null,music=settings?.channels.music;
+    if(music){v.value=music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}
+    mute.setAttribute('aria-pressed',String(!!music?.muted));mute.textContent=music?.muted||settings?.muted?'🔇':'♪';
+    mute.title=t('Без звука: ')+t('Музыка')+' — '+getScreenName(musicId);
+    mute.setAttribute('aria-label',mute.title);
+  }
+  document.querySelector('#miniMute').onclick=()=>{
+    const screen=getConnectedMusicScreen();if(!screen)return;
+    const music=audioSettings(musicId,screen).channels.music;music.muted=!music.muted;
+    sendAudioSettings(musicId,screen);syncMiniVolume();
+    const check=document.querySelector('#mixerDock input[data-audio-mute="music"]');
+    if(check&&musicId===activeScreenId)check.checked=music.muted;
+  };
   document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
   for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
   document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();document.querySelector('#inspectorPlaylist').hidden=false;document.querySelector('#togglePlaylist').setAttribute('aria-expanded','true');updateButtons();};
@@ -2094,6 +2115,7 @@
   document.querySelector('#musicSeek').onchange=e=>{const screen=getMusicScreen();if(screen?.musicTime)sendToScreen(musicId,{type:'SEEK_AUDIO',trackId:screen.currentTrackId,position:Number(e.target.value)/1000*screen.musicTime.duration});};
   for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).onclick=()=>document.getElementById(b).click();
   document.querySelector('#miniPlay').onclick=()=> (getMusicScreen()?.playing||getMusicScreen()?.paused?pausePlaylistButton:startPlaylistButton).click();
+  document.querySelector('#playlistDrawerClose').onclick=()=>document.querySelector('#togglePlaylist').click();
   document.querySelector('#togglePlaylist').onclick=e=>{const panel=document.querySelector('#inspectorPlaylist');panel.hidden=!panel.hidden;e.currentTarget.setAttribute('aria-expanded',String(!panel.hidden));updateButtons();};
   let mediaCategory='all',selectedMapId=null;const selectedMapIds=new Set();let mapAnchor=null;
   const collectionStorage='stageborn-collections-v1';
