@@ -63,3 +63,5 @@ test('closing world draft does not switch scene',async()=>{
 test('cancelled close preserves draft and active scene',async()=>{const h=harness();h.ctx.confirmBattlemapClose=async()=>false;assert.equal(await h.ctx.requestBattlemapClose(),false);assert.deepEqual(h.calls,[]);assert.ok(h.screen.battlemap);});
 
 test('world draft launch uses live fields without saving',()=>{const h=harness();h.screen.battlemapWorld=true;h.edit.doc={...h.edit.doc,view:{zoom:3}};h.ctx.renderScreens=()=>{};h.ctx.switchLocalBattlemapWorld('s',h.screen);assert.equal(h.screen.battlemapWorld,false);assert.deepEqual(h.calls,['send']);h.commands.accept('s','map',true);assert.equal(h.screen.battlemap.doc.view.zoom,3);});
+
+test('invalid draft launch restores World instead of claiming Battle',()=>{const h=harness();h.screen.battlemapWorld=true;delete h.screen.battlemap;h.screen.battlemapConfirmed=false;h.ctx.renderScreens=()=>{};h.ctx.readBattlemapFields=()=>{throw Error('invalid fields');};h.ctx.switchLocalBattlemapWorld('s',h.screen);assert.equal(h.screen.battlemapWorld,true);assert.deepEqual(h.calls,[]);});
