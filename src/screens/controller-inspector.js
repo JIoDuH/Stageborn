@@ -53,7 +53,7 @@
     const battle=screen.webMode==='battle'||(localMap&&!screen.battlemapWorld);
     const toggle=iconButton(battle?t('Бой → Мир'):t('Мир → Бой'),battle?'<g transform="scale(.5)"><circle cx="24" cy="24" r="16" stroke-width="1.8"/><path d="M12 12 24 19 36 12 29 24 36 36 24 29 12 36 19 24Z" stroke-width="1.8"/><path d="M24 2 29 19 46 24 29 29 24 46 19 29 2 24 19 19Z" stroke-width="2.2"/><path d="M24 2 24 24 19 19ZM46 24 24 24 29 19ZM24 46 24 24 29 29ZM2 24 24 24 19 29Z" fill="currentColor" stroke="none"/></g>':'<g transform="scale(.5)" stroke-width="1.5" stroke-linecap="butt"><g transform="translate(24 24) rotate(-43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g><g transform="translate(24 24) rotate(43)"><path d="M0 -18 L3.2 -11 L2.2 5 L-2.2 5 L-3.2 -11 Z" fill="var(--burgundy)"/><path d="M0 -13 V4" fill="none" stroke-width=".9"/><path d="M-6 5 Q0 7 6 5 L6 8 Q0 10 -6 8 Z" fill="currentColor"/><rect x="-1.6" y="9" width="3.2" height="7" rx="1" fill="var(--burgundy)"/><circle cx="0" cy="18" r="2.3" fill="currentColor"/></g></g>',true);
     toggle.disabled=(!localMap&&!screen.webURL)||!screen.ready||!!screen.webBusy;
-    config.disabled=!!screen.webBusy||screen.webMode==='battle';
+    config.disabled=!!screen.webBusy||battle;
     config.onclick=async()=>{
       const value=await askDialog('Адрес веб-клиента (HTTP/HTTPS):',screen.webURL||'','Сохранить');
       if(value===null||screens.get(id)!==screen)return;
@@ -69,7 +69,7 @@
       finally{screen.webBusy=false;renderScreens();}
     };
     const retry=iconButton(t('Переподключить Web Source'),'<g transform="scale(.5)" stroke-width="3"><path d="M37 16 A15 15 0 0 0 11 15 M37 7 V16 H28 M11 32 A15 15 0 0 0 37 33 M11 41 V32 H20"/></g>');
-    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy||(localMap&&!screen.battlemapWorld);
+    retry.disabled=!screen.webURL||!screen.ready||!!screen.webBusy||localMap;
     retry.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();
@@ -78,7 +78,7 @@
       finally{screen.webBusy=false;renderScreens();}
     };
     const control=iconButton(t('Управление Web Source'),'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5M8 21h8"/>');
-    control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy;
+    control.disabled=!screen.webURL||!screen.ready||!!screen.webBusy||localMap;
     control.onclick=async()=>{
       if(screen.webBusy||screens.get(id)!==screen)return;
       screen.webBusy=true;renderScreens();

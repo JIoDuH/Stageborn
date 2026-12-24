@@ -50,3 +50,10 @@ test('preview accessibility and dynamic layer labels have translations',()=>{
   assert.match(html,/id="battlemapPreview"[^>]+aria-describedby="battlemapNavigationHint"/);
   for(const label of ['Предпросмотр карты','Прозрачность слоя, %','Положение слоя X','Положение слоя Y','Ширина слоя','Высота слоя','Подготовка карты без экрана'])assert.notEqual(translate(label,'en'),label);
 });
+
+test('ordinary media while a map editor is retained suspends live battle without dropping the map',()=>{
+ const sent=[],screen={ready:true,battlemap:{},battlemapConfirmed:true};const edit={id:'s',thawRequested:true,closeRequested:true};
+ const ctx=vm.createContext({screens:new Map([['s',screen]]),battlemapEdit:edit,channel:{postMessage:m=>sent.push(m)}});
+ const source=read('src/screens/controller-routing.js');vm.runInContext(source.slice(source.indexOf('function sendToScreen'),source.indexOf('/* Освобождение состояния')),ctx);
+ ctx.sendToScreen('s',{type:'OPEN_FILE'});assert.equal(screen.battlemapWorld,true);assert.ok(screen.battlemap);assert.equal(screen.battlemapConfirmed,undefined);assert.equal(edit.thawRequested,false);assert.equal(edit.closeRequested,false);assert.equal(sent.length,1);
+});

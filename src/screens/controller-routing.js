@@ -27,7 +27,9 @@
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
       if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
       if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
-      delete target.battlemap;delete target.battlemapConfirmed;
+      delete target.battlemapConfirmed;
+      if(!target.battlemapWorld&&typeof battlemapEdit!=='undefined'&&battlemapEdit?.id===screenId){target.battlemapWorld=true;battlemapEdit.thawRequested=false;battlemapEdit.closeRequested=false;}
+      if(!target.battlemapWorld)delete target.battlemap;
     }
     if (screenId === 'controller') {
       localAudio(message);
@@ -46,6 +48,7 @@
   /* Освобождение состояния экрана принадлежит профильным модулям. */
 
   function releaseScreenState(screenId) {
+    if(typeof discardBattlemapEditor==='function')discardBattlemapEditor(screenId);
     if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
       if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
     forgetScreenSelection(screenId);

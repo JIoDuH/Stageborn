@@ -36,7 +36,7 @@
     battlemapTool=null;battlemapFreezeActive=false;if(freezeButton){freezeButton.disabled=false;freezeButton.setAttribute('aria-pressed','false');}
   }
   if(freezeButton)freezeButton.onclick=()=>{
-    if(!battlemapEdit?.screen||!battlemapLocalTarget(battlemapEdit.id))return;
+    if(!battlemapEdit?.screen||battlemapEdit.screen.battlemapWorld||!battlemapLocalTarget(battlemapEdit.id))return;
     const edit=battlemapEdit,id=edit.id;
     if(!battlemapFreezeCommands||battlemapFreezeCommands.has(id)||(!battlemapFreezeActive&&(battlemapCommands?.has(id)||!edit.screen.battlemapConfirmed)))return;
     hideBattlemapRuler();
@@ -266,8 +266,8 @@
     const {id,screen,file}=battlemapEdit;
     document.querySelector('#battlemapTarget').textContent=(screen?getScreenName(id):t('Подготовка карты без экрана'))+' — '+file.name;
     const connected=!!screen&&battlemapLocalTarget(id)===screen;
-    for(const key of ['#battlemapApply','#battlemapRuler']){const node=document.querySelector(key);if(node)node.disabled=!connected;}
-    if(freezeButton)freezeButton.disabled=!!battlemapEdit.thawRequested||!connected||battlemapFreezeCommands?.has(id)||(!battlemapFreezeActive&&(battlemapCommands?.has(id)||!screen?.battlemapConfirmed));
+    for(const key of ['#battlemapApply','#battlemapRuler']){const node=document.querySelector(key);if(node)node.disabled=!connected||!!screen?.battlemapWorld;}
+    if(freezeButton)freezeButton.disabled=!!battlemapEdit.thawRequested||!!screen?.battlemapWorld||!connected||battlemapFreezeCommands?.has(id)||(!battlemapFreezeActive&&(battlemapCommands?.has(id)||!screen?.battlemapConfirmed));
     const status=document.querySelector('#battlemapConnection');
     if(status){status.textContent=t(connected?'Экран подключён':'Нет подключения к экрану');status.dataset.connected=String(connected);}
     battlemapError(battlemapStatus);
@@ -277,7 +277,7 @@
   async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null){
     if(battlemapOpening||battlemapDialog.open)return;
     if(battlemapEdit){
-      if(!prepared&&battlemapEdit.id===targetId){battlemapDialog.showModal();refreshBattlemapEditor();return;}
+      if(!prepared&&battlemapEdit.id===targetId){battlemapEdit.minimized=false;battlemapDialog.showModal();refreshBattlemapEditor();return;}
       say(t('Сначала заверши работу с текущим редактором карты.'));return;
     }
     const ids=targetId?[targetId]:visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
@@ -385,7 +385,7 @@
     battlemapRulerVisible=false;rulerButton?.setAttribute('aria-pressed','false');
   }
   if(rulerButton)rulerButton.onclick=()=>{
-    if(!battlemapEdit?.screen||!battlemapLocalTarget(battlemapEdit.id)||battlemapFreezeActive)return;
+    if(!battlemapEdit?.screen||battlemapEdit.screen.battlemapWorld||!battlemapLocalTarget(battlemapEdit.id)||battlemapFreezeActive)return;
     if(battlemapRulerVisible){hideBattlemapRuler();return;}
     sendToScreen(battlemapEdit.id,{type:'BATTLEMAP_RULER',show:true});
     battlemapRulerVisible=true;rulerButton.setAttribute('aria-pressed','true');
@@ -402,6 +402,14 @@
     edit.closeRequested=true;edit.liveFailed=false;
     if(battlemapFreezeActive)edit.thawRequested=true;
     flushBattlemapLive(edit);
+  }
+  function discardBattlemapEditor(id){
+    if(battlemapEdit?.id!==id)return;
+    if(liveTimer!==null){clearTimeout(liveTimer);liveTimer=null;}
+    battlemapEdit=null;battlemapFreezeActive=false;battlemapTool=null;battlemapRulerVisible=false;battlemapDrag=null;
+    releaseLayerBitmaps();releaseBattlemapSource();fogPreviewMask=null;previewSurface=null;
+    if(battlemapPreviewFrame)cancelAnimationFrame(battlemapPreviewFrame);battlemapPreviewFrame=0;
+    if(battlemapDialog.open)battlemapDialog.close();
   }
   function minimizeBattlemap(){
     if(!battlemapEdit)return;
@@ -439,7 +447,7 @@
   battlemapForm.addEventListener('submit',event=>{
     event.preventDefault();
     const edit=battlemapEdit;
-    if(!edit?.screen||battlemapLocalTarget(edit.id)!==edit.screen){battlemapError('Выбери один локальный подключённый экран.');return;}
+    if(!edit?.screen||edit.screen.battlemapWorld||battlemapLocalTarget(edit.id)!==edit.screen){battlemapError('Выбери один локальный подключённый экран.');return;}
     try{
       if(battlemapFreezeCommands?.has(edit.id)){battlemapError('Ожидание подтверждения экрана…');return;}
       if(battlemapCommands.has(edit.id))return;

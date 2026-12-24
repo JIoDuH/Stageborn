@@ -51,7 +51,7 @@
       // Restore only content explicitly assigned to this screen, never library selection.
       screen.restoring = false;
       const file = screen.visualFile;
-      if (screen.battlemap && !screen.remote) {
+      if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
         screen.battlemapConfirmed=false;
         submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
       } else if (file && !file.missing) {
