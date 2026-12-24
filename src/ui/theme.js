@@ -74,6 +74,7 @@
   "Свернуть редактор": "Minimize editor",
   "Источник боевой сцены": "Battle scene source",
   "Карты": "Maps",
+  "Камера игроков": "Player camera",
   "Сделать боевой картой": "Make battlemap",
   "Сделать боевыми картами": "Make battlemaps",
   "Карты созданы: ": "Maps created: ",
