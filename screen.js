@@ -1183,15 +1183,17 @@ function ensureMixer(){
  master.gain.value=0;master.connect(ctx.destination);
  for(const name of buses){channels[name]=ctx.createGain();channels[name].connect(master);}
  mixer={ctx,master,channels};
- const gate=()=>{if(window.stagebornNetwork?.token)channel.postMessage({type:'AUDIO_GATE',screenId,state:ctx.state});};
- gate();ctx.addEventListener('statechange',gate);
+ if(networkAudioGate)ctx.addEventListener('statechange',()=>{
+   if(networkAudioGate.unlocked&&ctx.state!=='running')networkAudioGate.reset();
+   else networkAudioGate.publish();
+ });
  ctx.addEventListener('statechange',()=>{if(ctx.state==='running')outputStatus(routeOK?'Микшер активен':'Ожидание аудиовыхода');});
  return mixer;
 }
 function refreshGains(){
  if(!mixer)return;
  for(const name of buses){const c=outputSettings.channels?.[name]||{};smoothGain(mixer.channels[name],c.muted?0:clampVolume(c.volume??100));}
- smoothGain(mixer.master,routeOK&&!outputSettings.muted?clampVolume(outputSettings.volume):0);
+ smoothGain(mixer.master,routeOK&&(!networkAudioGate||networkAudioGate.unlocked)&&!outputSettings.muted?clampVolume(outputSettings.volume):0);
 }
 function mediaGain(media){
  const node=nodes.get(media);if(!node)return;
@@ -1318,10 +1320,17 @@ function playAudio(file, name, trackId) {
     });
   });
 
-  routeMedia(audio).then(()=>{if(currentAudio===audio)return audio.play();}).catch(() => {
+  routeMedia(audio).then(()=>{
+    if(currentAudio!==audio)return;
+    if(networkAudioGate&&!networkAudioGate.unlocked){audio.stagebornPending=true;return;}
+    return audio.play();
+  }).catch(error => {
     if (currentAudio !== audio) return;
 
-    if(window.stagebornNetwork?.token)audio.stagebornPending=true;
+    if(networkAudioGate&&error.name==='NotAllowedError'){
+      audio.stagebornPending=true;
+      if(networkAudioGate.unlocked)networkAudioGate.reset(true);
+    }
     reportAudio('AUDIO_BLOCKED');
 
     report(
@@ -1335,6 +1344,7 @@ function playAudio(file, name, trackId) {
 /* Пауза */
 
 function pauseAudio() {
+  if(currentAudio)currentAudio.stagebornPending=false;
   if (!currentAudio || currentAudio.paused) return;
 
   currentAudio.pause();
@@ -1345,7 +1355,14 @@ function pauseAudio() {
 function resumeAudio() {
   if (!currentAudio || !currentAudio.paused) return;
 
-  currentAudio.play().catch(() => {
+  if(networkAudioGate&&!networkAudioGate.unlocked){currentAudio.stagebornPending=true;return;}
+  const audio=currentAudio;
+  audio.play().catch(error => {
+    if(audio!==currentAudio)return;
+    if(networkAudioGate&&error.name==='NotAllowedError'){
+      audio.stagebornPending=true;
+      networkAudioGate.reset(true);
+    }
     report(
       'Не удалось продолжить музыку. ' +
       'Проверь разрешение на воспроизведение звука.'
@@ -1848,8 +1865,82 @@ function toggleFullscreen() {
     document.exitFullscreen().catch(() => {});
   }
 }
-
-if(window.stagebornNetwork?.token){const unlock=()=>{if(mixer?.ctx.state!=='running')mixer?.ctx.resume().catch(()=>{});if(currentAudio?.stagebornPending){const a=currentAudio;a.play().then(()=>a.stagebornPending=false).catch(()=>{});}if(currentMedia?.tagName==='VIDEO'&&currentMedia.muted){currentMedia.muted=false;currentMedia.play().catch(()=>{});}};document.addEventListener('click',unlock);document.addEventListener('keydown',unlock);}
+// Web Audio and HTMLMediaElement playback can have different autoplay policies.
+function createNetworkAudioGate(button){
+  let unlocked=false, pending=false, generation=0, lastState;
+  const message=button.querySelector('small');
+  const initial='Без нажатия браузер может заблокировать звук.';
+  function publish(force=false){
+    const state=unlocked && routeOK && mixer?.ctx.state==='running'?'running':'blocked';
+    if(force||state!==lastState){
+      lastState=state;
+      channel.postMessage({type:'AUDIO_GATE',screenId,state});
+    }
+  }
+  function reset(failed=false){
+    generation++;
+    unlocked=false;
+    pending=false;
+    button.hidden=false;
+    button.disabled=false;
+    message.textContent=window.stagebornUI.t(failed?'Браузер не разрешил звук. Нажмите, чтобы повторить.':initial);
+    refreshGains();
+    publish();
+  }
+  button.hidden=false;
+  button.onclick=async()=>{
+    if(pending||unlocked)return;
+    const attempt=++generation;
+    pending=true;
+    button.disabled=true;
+    // 50 ms of silent PCM. Keep the element unmuted so autoplay checks apply.
+    let timer,probe;
+    try{
+      probe=new Audio('data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACA'+'gICA'.repeat(133));
+      const {ctx}=ensureMixer();
+      if(!routeEpoch)routeOutput();
+      // Both calls must start in the user's gesture, before the first await.
+      const checks=[probe.play(),ctx.state==='running'?null:ctx.resume(),routing];
+      await Promise.race([Promise.all(checks),new Promise((_,reject)=>{timer=setTimeout(reject,5000);})]);
+      if(attempt!==generation)return;
+      if(!routeOK||ctx.state!=='running')return reset(true);
+      unlocked=true;
+      pending=false;
+      refreshGains();
+      button.hidden=true;
+      // Use the latest assignment, even if it changed while the probe was playing.
+      const music=currentAudio;
+      if(music?.stagebornPending){
+        music.stagebornPending=false;
+        music.play().catch(error=>{
+          if(currentAudio===music&&error.name==='NotAllowedError'){
+            music.stagebornPending=true;
+            reset(true);
+          }
+        });
+      }
+      const video=currentMedia;
+      if(video?.tagName==='VIDEO'&&video.muted){
+        video.muted=false;
+        video.play().catch(error=>{
+          if(currentMedia===video&&error.name==='NotAllowedError'){
+            video.muted=true;
+            reset(true);
+          }
+        });
+      }
+      publish();
+    }catch{
+      if(attempt===generation)reset(true);
+    }finally{
+      clearTimeout(timer);
+      probe?.pause();
+    }
+  };
+  return {publish,reset,get unlocked(){return unlocked;}};
+}
+const networkAudioGate=window.stagebornNetwork?.token
+  ?createNetworkAudioGate(document.getElementById('networkAudioGate')):null;
 function ackBattlemap(data,ok){
   if(!window.stagebornNetwork?.token&&typeof data.requestId==='string')channel.postMessage({type:'BATTLEMAP_ACK',screenId,requestId:data.requestId,ok});
 }
@@ -1865,7 +1956,7 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
   // Battlemap commands are local-only, including transient tools and overlays.
   if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
@@ -1884,6 +1975,7 @@ channel.onmessage = event => {
 
     case 'SET_AUDIO_OUTPUT':
       updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
+      networkAudioGate?.publish(true);
       break;
 
     case 'SET_FRAME':
@@ -1974,6 +2066,7 @@ channel.onmessage = event => {
 /* Горячие клавиши */
 
 document.addEventListener('keydown', event => {
+  if(networkAudioGate&&!networkAudioGate.unlocked)return;
   if (event.key.toLowerCase() === 'f') {
     toggleFullscreen();
   }

@@ -3754,6 +3754,7 @@
       return;
     }
     if (data.type === 'READY') {
+      if(screen.remote)screen.audioGate='Звук заблокирован';
       if(!screen.remote&&screen.everReady){
         if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(data.screenId);
         if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(data.screenId);

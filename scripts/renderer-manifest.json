@@ -61,6 +61,7 @@
     "src/atmosphere/renderer-atmosphere.js",
     "src/screens/renderer-transitions.js",
     "src/screens/renderer-controls.js",
+    "src/audio/network-audio-gate.js",
     "src/core/renderer-messages.js"
   ],
   "screen.css": [
