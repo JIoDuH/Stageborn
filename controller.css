@@ -1359,3 +1359,53 @@ html[data-theme=relic] #playerDock{--dock-edge:-2px}
 .effectDialog input.effectFileInput{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .effectDialog label:focus-within .pickEffectFile{outline:2px solid var(--gold-light)}
 #battlemapDialog .mapSidebar:has(select[name=grid] option[value=none]:checked) :is(.mapCellSize,.mapAdvanced){display:none}
+
+/* Window controls must own the entire hit area, even over the native drag strip. */
+body:has(.dashboard>.mapExpanded:is([open],.webSourceDock)) #nativeTitle{-webkit-app-region:no-drag}
+.dashboard>.mapExpanded,.mapWindowActions,.webDockBar{-webkit-app-region:no-drag}
+#nativeTitle button,#battlemapDialog .mapWindowActions button,#webSourceWorkspace .webDockBar button{
+  -webkit-app-region:no-drag;display:inline-grid;place-items:center;width:30px;height:26px;
+  min-width:30px;min-height:26px;padding:0;line-height:1;font-size:16px;box-shadow:none;cursor:pointer;border-radius:1px
+}
+#battlemapDialog .mapWindowActions,#webSourceWorkspace .webDockBar{gap:8px}
+#battlemapCancel,#webSourceWorkspace .webDockBar button:last-child{background:linear-gradient(var(--burgundy-light),var(--burgundy))!important}
+#screenSelector .screenCard:not(.controllerCard) .screenActions{flex-direction:column;gap:9px}
+#screenSelector .screenActions button{min-width:24px;min-height:26px}
+#controlPanel .footerRow{gap:10px}
+#controlPanel .footerRow :is(#status,#currentMaterial){
+  margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px;
+  border:0;background:none;box-shadow:none;padding:0;font-size:11px
+}
+#controlPanel #currentMaterial{max-width:20vw}
+#controlPanel .footerRow #status{flex:0 1 36vw}
+#controlPanel #buildVersion{margin-left:auto}
+dialog:is(.sessionExit,.mapPicker,.effectDialog){
+  box-sizing:border-box;width:min(490px,94vw);max-width:94vw;max-height:90vh;overflow:auto;padding:18px;
+  border:1px solid var(--gold-dark);border-radius:8px;color:var(--parchment);background:var(--leather)
+}
+dialog:is(.sessionExit,.mapPicker,.effectDialog)::backdrop{background:#090704a6}
+dialog:is(.sessionExit,.mapPicker,.effectDialog) h2{font-size:19px;color:var(--gold-light);margin:0 0 10px}
+dialog.mapPicker{width:min(830px,92vw)}
+dialog.mapPicker>.library-column-files{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));max-height:60vh;
+  gap:8px;overflow:auto;padding:10px;border-radius:5px
+}
+html[data-theme=relic] dialog.mapPicker>.library-column-files{background:var(--parchment)}
+.mapPicker .preparedMapItem{cursor:pointer;min-width:0}
+.mapPicker .preparedMapItem[aria-disabled=true]{opacity:.6;cursor:default}
+dialog:is(.sessionExit,.effectDialog) form{display:grid;gap:10px;min-width:0}
+.sessionExit .dialogActions{display:flex;flex-wrap:wrap;gap:8px}
+.sessionExit :is(input,select){padding:8px;min-width:0}
+.effectDialog form>label:has(input[name=name]),.effectDialog form>label:has(.pickEffectFile){
+  display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center
+}
+.effectDialog .fileName{margin:-6px 0 0 100px}
+.effectDialog fieldset{min-width:0;padding:8px;border:1px solid var(--gold-dark)}
+.effectIcons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.effectIcons button{padding:0;min-height:34px;font-size:19px}
+.effectIcons button[aria-pressed=true]{outline:2px solid var(--gold-light);outline-offset:-2px}
+.effectDialog form>label:has(input[name=volume]){display:flex;align-items:center;gap:10px}
+.effectDialog input[name=volume]{width:80px}
+.effectDialog .effectTools{gap:8px}
+.effectDialog [value=delete]{margin-left:auto}
+@media(max-width:480px){.effectIcons{grid-template-columns:repeat(5,minmax(0,1fr))}}

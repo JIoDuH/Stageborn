@@ -23,6 +23,8 @@
     panel.sizeAnimation?.cancel();
     const expanded=panel.classList.toggle('mapExpanded');
     button.setAttribute('aria-pressed',String(expanded));
+    button.title=t(expanded?'Восстановить':'Развернуть');
+    button.setAttribute('aria-label',button.title);
     if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const bounds=({left,top,width,height})=>({
       position:'fixed',inset:'auto',left:left+'px',top:top+'px',
@@ -33,7 +35,9 @@
   }
   function showBattlemapEditor(){
     battlemapDialog.show();battlemapDialog.classList.remove('mapExpanded');
-    document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
+    const expand=document.querySelector('#mapExpand');
+    expand.setAttribute('aria-pressed','false');
+    expand.title=t('Развернуть');expand.setAttribute('aria-label',expand.title);
     syncBattlemapControlState();
     battlemapDialog.focus({preventScroll:true});
   }
@@ -490,12 +494,25 @@
     title.textContent=t('Подготовленные карты');
     dialog.setAttribute('aria-label',title.textContent);
     const list=document.createElement('div');
-    for(const item of items){
-      const button=document.createElement('button');
-      button.textContent=item.name;
-      button.disabled=mapMissing(item);
-      button.onclick=()=>{dialog.close();loadPreparedBattlemap(item.id,targetId,enterBattle);};
-      list.append(button);
+    list.className='library-column-files';
+    const observer=new IntersectionObserver(entries=>{
+      for(const entry of entries)if(entry.isIntersecting){
+        observer.unobserve(entry.target);
+        thumbQueue.push(entry.target);
+      }
+      runThumbQueue();
+    },{root:list,rootMargin:'100px'});
+    dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
+    for(const item of items.sort((a,b)=>naturalOrder.compare(a.name,b.name))){
+      const card=preparedMapCard(item,observer);
+      if(mapMissing(item)){
+        card.setAttribute('aria-disabled','true');
+        card.tabIndex=-1;
+      }else{
+        card.onclick=()=>{dialog.close();loadPreparedBattlemap(item.id,targetId,enterBattle);};
+        card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}};
+      }
+      list.append(card);
     }
     const cancel=document.createElement('button');
     cancel.textContent=t('Закрыть');

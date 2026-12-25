@@ -197,7 +197,8 @@
   }
 
   // Reuse the library's normal import and disk registration for layer originals.
-  async function importBattlemapLayer(file){
+  async function importBattlemapLayer(file){return importSessionMedia(file);}
+  async function importSessionMedia(file){
     if(!libraryReady||pendingWrites)throw Error('library busy');
     const ref=await window.stagebornNetwork.register(file);
     if(!ref?.path)throw Error('media unavailable');

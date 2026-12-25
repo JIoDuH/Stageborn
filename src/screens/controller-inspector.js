@@ -41,7 +41,7 @@
     const r=node.getBoundingClientRect();
     const playlist=document.querySelector('#inspectorPlaylist');
     const map=document.querySelector('#battlemapDialog');
-    if(map?.open||(!playlist?.hidden&&playlist&&rectanglesOverlap(r,playlist.getBoundingClientRect())))return {x:0,y:0,width:0,height:0};
+    if(document.querySelector('dialog:modal')?.open||map?.open||(!playlist?.hidden&&playlist&&rectanglesOverlap(r,playlist.getBoundingClientRect())))return {x:0,y:0,width:0,height:0};
     return {x:r.left,y:r.top,width:r.width,height:r.height};
   }
   async function closeWebDock(){
@@ -62,7 +62,7 @@
     const bar=document.createElement('div');bar.className='webDockBar';
     const title=document.createElement('h2');title.textContent='Web Source';
     const minimize=document.createElement('button'),expand=document.createElement('button'),close=document.createElement('button');
-    for(const [button,label,symbol] of [[minimize,'Свернуть','−'],[expand,'Развернуть','⛶'],[close,'Закрыть','×']]){button.type='button';button.title=t(label);button.setAttribute('aria-label',t(label));button.textContent=symbol;}
+    for(const [button,label,symbol] of [[minimize,'Свернуть','−'],[expand,'Развернуть','□'],[close,'Закрыть','×']]){button.type='button';button.title=t(label);button.setAttribute('aria-label',t(label));button.textContent=symbol;}
     const host=document.createElement('div');host.className='webDockHost';bar.append(title,minimize,expand,close);panel.append(bar,host);document.querySelector('.dashboard').append(panel);
     let active=false;
     const resize=()=>{if(active&&webDock?.panel===panel)window.stagebornWebSource.command(id,'control-bounds',null,{bounds:webDockBounds(host)}).catch(console.warn);};
@@ -74,7 +74,9 @@
     try{
       await Promise.allSettled(panel.getAnimations().map(animation=>animation.finished));
       if(webDock?.panel!==panel||panel.classList.contains('closing'))return;
-      await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
+      await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;
+      mutations.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+      observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
     catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
   }
   function webSourcePanel(id,screen){

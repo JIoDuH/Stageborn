@@ -31,6 +31,7 @@
     "src/ui/controller-actions.js",
     "src/core/controller-messages.js",
     "src/battlemap/controller-battlemap.js",
+    "src/storage/controller-recovery.js",
     "src/core/controller-startup.js"
   ],
   "controller.css": [

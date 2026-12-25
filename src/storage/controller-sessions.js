@@ -32,31 +32,47 @@
     pruneClosedScreens();
 
     const existing = !asNew && sessions.find(x=>x.id===sessionSelect.value);
-    const name = existing ? existing.name : await askDialog(t('Название игровой сессии:'),'','Сохранить');
+    const name = existing ? existing.name : await askDialog(t('Название игровой сессии:'),sessionName(),'Сохранить');
     if (!name?.trim()) return;
     const id = existing ? existing.id : crypto.randomUUID();
+    return storeSession(id,name);
+  }
+  function captureSession(){
     const libraryFiles=new Set(files);
     const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const trackKeys=playlist=>playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;});
+    const pads=id=>(effects.get(id)||[]).flatMap(pad=>{
+      const file=key(pad.file);
+      if(file==null){missing++;return [];}
+      return [{file,name:pad.name,icon:pad.icon,volume:pad.volume,loop:pad.loop}];
+    });
     const saveMap=screen=>{if(!screen.battlemap||screen.battlemapWorld)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
-    const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
+    const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.battlemap&&!screen.battlemapWorld?null:screen.visualFile ? key(screen.visualFile) : null,
       battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
-    const local=screens.get('controller');const controller={audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
-    if(missing && !await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить')) return;
-    const item={id,name:name.trim(),controller,screens:saved,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
-    if(commitSessions([...sessions.filter(x=>x.id!==id),item],id)) say(t('Сессия сохранена: ')+item.name);
+    const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
+    return {missing,controller,screens:saved,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
+  }
+  async function storeSession(id,name){
+    const {missing,...state}=captureSession();
+    const baseline=JSON.stringify({missing,...state});
+    const item=JSON.parse(JSON.stringify({id,name:name.trim(),...state}));
+    if(missing && !await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить')) return false;
+    if(!commitSessions([...sessions.filter(x=>x.id!==id),item],id))return false;
+    rememberSession(item,baseline);
+    say(t('Сессия сохранена: ')+item.name);
+    return true;
   }
   document.querySelector('#sessionSave').onclick=()=>saveSession(false);
   document.querySelector('#sessionNew').onclick=()=>saveSession(true);
   document.querySelector('#sessionDelete').onclick=async()=>{
     const item=sessions.find(x=>x.id===sessionSelect.value);
-    if(item && await askDialog(t('Удалить сессию «')+item.name+t('»?'),null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')) say(t('Сессия удалена. Медиатека сохранена.'));
+    if(item && await askDialog(t('Удалить сессию «')+item.name+t('»?'),null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')){forgetSession(item.id);say(t('Сессия удалена. Медиатека сохранена.'));}
   };
   // Reuse only an unambiguous, live local screen with the same configured URL.
   function reusableWebScreen(old,saved,opened){
@@ -66,14 +82,15 @@
     return matches.length===1?matches[0]:null;
   }
   let sessionRestoring=false;
-  document.querySelector('#sessionLoad').onclick=async()=>{
+  document.querySelector('#sessionLoad').onclick=()=>restoreSession();
+  async function restoreSession(recovery=null,fromDraft=false){
     if(sessionRestoring)return;
     sessionRestoring=true;
     try{
     if(!libraryReady || pendingWrites) return say(t('Дождись готовности медиатеки.'));
-    const item=sessions.find(x=>x.id===sessionSelect.value);
+    const item=recovery||sessions.find(x=>x.id===sessionSelect.value);
     if(!item) return say(t('Выбери сессию.'));
-    if(screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
+    if(!recovery && screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
     const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
     const previousActive=activeScreenId;
@@ -126,8 +143,15 @@
     }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
     activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
+    if(typeof restoreSessionEffects==='function'){
+      restoreSessionEffects(item,opened,lookup,()=>missing++);
+      renderEffects();
+    }
     render();renderScreens();renderPlaylist();
+    if(typeof rememberSession==='function'&&!fromDraft)rememberSession(item);
+
     say(t('Сессия восстановлена: ')+item.name+(missing?t(' — отсутствует файлов: ')+missing:''));
+    return true;
     }finally{sessionRestoring=false;}
   };
   renderSessions();

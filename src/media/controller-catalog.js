@@ -213,6 +213,16 @@
     const icon=document.createElement('span');icon.className='missingIcon';icon.textContent='⚠';icon.setAttribute('aria-hidden','true');wrapper.append(icon);
     const warning=document.createElement('strong');warning.className='missingWarning';warning.textContent=t('Файл недоступен');row.append(warning);
   }
+  function preparedMapCard(item,observer){
+      const row=document.createElement('div');row.tabIndex=0;row.setAttribute('role','button');row.className='item preparedMapItem';row.dataset.mapId=item.id;
+      const base=files.find(f=>fileKeys.get(f)===item.map.base);
+      const thumb=document.createElement(base&&(isImage(base)||isVideo(base))?'img':'div');thumb.className='thumb';
+      if(base&&(isImage(base)||isVideo(base))){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);observer.observe(thumb);}
+      else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
+      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
+      if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
+      return row;
+  }
   function renderPreparedMaps(terms){
     const list=document.querySelector('#filesMaps');if(!list)return;
     list.parentElement.hidden=!['all','map'].includes(mediaCategory);list.replaceChildren();
@@ -223,13 +233,9 @@
     if(!selectedMapIds.size)mapAnchor=null;
     selectedMapId=[...selectedMapIds].at(-1)??null;
     for(const item of items){
-      const row=document.createElement('div');row.tabIndex=0;row.setAttribute('role','button');row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));row.classList.toggle('selected',selectedMapIds.has(item.id));
-      const base=files.find(f=>fileKeys.get(f)===item.map.base);
-      const thumb=document.createElement(base&&(isImage(base)||isVideo(base))?'img':'div');thumb.className='thumb';
-      if(base&&(isImage(base)||isVideo(base))){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
-      else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
-      if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
+      const row=preparedMapCard(item,thumbObserver);
+      row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));
+      row.classList.toggle('selected',selectedMapIds.has(item.id));
       row.onclick=event=>{
         selection.clear();selected=-1;anchor=null;
         mapAnchor=globalThis.stagebornMediaSelection.applyGesture(selectedMapIds,items.map(entry=>entry.id),item.id,event,mapAnchor).anchor;
@@ -344,7 +350,7 @@
           const blob=await thumbnailBlob(file,img);
           if(!blob||!img.isConnected)continue;
           const url=URL.createObjectURL(blob);
-          if(img.className==='screenPreview'){
+          if(img.className==='screenPreview'||img.closest?.('.mapPicker')){
             img.onload=img.onerror=()=>URL.revokeObjectURL(url);
           }else thumbnailURLs.push(url);
           img.src=url;

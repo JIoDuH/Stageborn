@@ -25,7 +25,8 @@
     document.querySelector('#nativeTitle').hidden=false;
     document.querySelector('#nativeMin').onclick=()=>window.stagebornWindow.action('minimize');
     document.querySelector('#nativeMax').onclick=()=>window.stagebornWindow.action('maximize');
-    document.querySelector('#nativeClose').onclick=async()=>{if(pendingWrites)return say('Дождись завершения записи медиатеки.');if(await askDialog('Закрыть Stageborn и завершить трансляции?',null,'Закрыть')){if(!pendingWrites)window.stagebornWindow.action('close');}};
+    document.querySelector('#nativeClose').onclick=()=>requestSessionExit();
+
   }
   const channel = new BroadcastChannel('stageborn-v1');
 

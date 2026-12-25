@@ -16,7 +16,49 @@
     renderedEffectsScreen={id:screenId,ready,closed};
     return true;
   }
-  const effectIcons=['♫','ϟ','✦','♬','☄','♟','☁','⚔'];
+  const effectLabels={
+    "♫": "Музыка",
+    "♬": "Песня",
+    "☁": "Облака",
+    "☄": "Метеор",
+    "ϟ": "Молния",
+    "✦": "Магия",
+    "♟": "Персонаж",
+    "⚔": "Бой",
+    "🪤": "Ловушка",
+    "🗝": "Ключ",
+    "🔒": "Замок",
+    "🚪": "Дверь",
+    "⛓": "Цепи",
+    "⚙": "Механизм",
+    "🔔": "Колокол",
+    "📯": "Рог",
+    "😱": "Крик",
+    "💬": "Разговор",
+    "😂": "Смех",
+    "👣": "Шаги",
+    "🐺": "Вой",
+    "🐉": "Дракон",
+    "👻": "Призрак",
+    "💀": "Смерть",
+    "🪄": "Заклинание",
+    "🔮": "Прорицание",
+    "🌀": "Портал",
+    "✨": "Исцеление",
+    "🔥": "Огонь",
+    "❄": "Лёд",
+    "💥": "Взрыв",
+    "🛡": "Щит",
+    "🏹": "Выстрел",
+    "🗡": "Удар",
+    "🌊": "Волны",
+    "🌧": "Дождь",
+    "🌲": "Лес",
+    "💨": "Ветер",
+    "🐎": "Копыта",
+    "🪙": "Монеты"
+};
+  const effectIcons=Object.keys(effectLabels);
   function renderEffects(){
     const list=document.querySelector('#effectList'), items=effects.get(activeScreenId)||[], running=activeEffects.get(activeScreenId)||new Set();
     const screen=screens.get(activeScreenId);
@@ -28,12 +70,31 @@
     list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.dataset&&(b.dataset.effectId=item.id);b.draggable=connected;b.classList.toggle('effectActive',running.has(item.id));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=document.createElement('span');icon.textContent=item.icon;const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>sendToScreen(activeScreenId,running.has(item.id)?{type:'STOP_EFFECT',effectId:item.id}:{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
     document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
   }
-  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<button type="button" class="pickEffectFile">${t(item?'Заменить файл':'Выбрать файл')}</button><input class="effectFileInput" tabindex="-1" name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><label>${t('Пиктограмма')}<select name="icon"></select></label><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;for(const icon of effectIcons)fields.icon.add(new Option(icon,icon));fields.icon.value=item?.icon||effectIcons[0];d.querySelector('.fileName').textContent=item?.file.name||t('Выберите отдельный звуковой файл');fields.file.required=!item;
+  function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<button type="button" class="pickEffectFile">${t(item?'Заменить файл':'Выбрать файл')}</button><input class="effectFileInput" tabindex="-1" name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><fieldset><legend>${t('Пиктограмма')}</legend><input type="hidden" name="icon"><div class="effectIcons"></div></fieldset><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;
+    const grid=d.querySelector('.effectIcons');
+    function chooseIcon(value){
+      fields.icon.value=value;
+      for(const b of grid.children)b.setAttribute('aria-pressed',String(b.textContent===value));
+    }
+    for(const icon of effectIcons){
+      const b=document.createElement('button');
+      b.type='button';b.title=t(effectLabels[icon]);b.setAttribute('aria-label',b.title);
+      b.textContent=icon;b.onclick=()=>chooseIcon(icon);grid.append(b);
+    }
+    chooseIcon(item?.icon||effectIcons[0]);
+    d.querySelector('.fileName').textContent=item?.file.name||t('Выберите отдельный звуковой файл');fields.file.required=!item;
     fields.file.addEventListener('invalid',event=>{event.preventDefault();d.querySelector('.pickEffectFile').focus();});
     d.querySelector('.pickEffectFile').onclick=()=>fields.file.click();
     fields.file.onchange=()=>{
       d.querySelector('.fileName').textContent=fields.file.files[0]?.name||item?.file.name||t('Выберите отдельный звуковой файл');
-      if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',()=>{if(d.returnValue==='save'&&screens.has(id)){const file=fields.file.files[0]||item?.file;if(file){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
+      if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',async()=>{
+      if(d.returnValue==='save'&&screens.has(id)){
+        let file=item?.file;
+        if(fields.file.files[0]){
+          try{file=await importSessionMedia(fields.file.files[0]);}
+          catch(error){say(t('Не удалось добавить звук: ')+error.message);d.showModal();return;}
+        }
+        if(file&&screens.has(id)){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();}
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};

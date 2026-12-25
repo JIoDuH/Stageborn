@@ -63,11 +63,19 @@ else {
    });
    ipcMain.handle('stageborn-scan-drop',async(event,roots)=>{authorize(event);return require('../media/drop-import.cjs').scan(roots);});
    ipcMain.handle('stageborn-reveal',(event,file)=>{authorize(event);if(typeof file==='string'&&path.isAbsolute(file))shell.showItemInFolder(file);});
+   let closeGuard=false;
+   controller.on('close',event=>{
+     if(!closeGuard||controller.webContents.isDestroyed()||controller.webContents.isCrashed())return;
+     event.preventDefault();
+     controller.webContents.send('stageborn-close-request');
+   });
+   controller.webContents.on('did-start-navigation',(_event,_url,inPlace,mainFrame)=>{if(mainFrame&&!inPlace)closeGuard=false;});
    ipcMain.handle('stageborn-window-action',(event,action)=>{
      if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');
      if(action==='minimize')controller.minimize();
      else if(action==='maximize'){if(controller.isMaximized())controller.unmaximize();else controller.maximize();}
-     else if(action==='close')controller.close();
+     else if(action==='guard-close')closeGuard=true;
+     else if(action==='close'){closeGuard=false;controller.close();}
    });
    guard(controller,true);
    controller.webContents.on('did-create-window',win=>{children.add(win);guard(win);win.once("ready-to-show",()=>{if(!win.isDestroyed())win.show();});win.on('closed',()=>children.delete(win));});

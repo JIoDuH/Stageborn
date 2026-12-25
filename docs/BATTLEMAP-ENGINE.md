@@ -209,3 +209,11 @@ Latest tested code baseline: `069af12cc92f83da81bba53faec37f41c70e7322`, [CI](ht
 - Verify static/video maps, layers, fog isolation, physical calibration, Freeze, World/Battle, session recovery, RU/EN, layout and audio continuity on the actual artifact. Record reproducible failures and environment. CI does not replace runtime acceptance.
 
 Relevant commits: 42e2e35, 248c90c, f296517, 1ffd68e, c818689, 069af12. Owner is preparing a test artifact. No functional changes, merge, release or new stage branch until feedback and approval. Next stage: [External Feedback & Reliability](EXTERNAL-FEEDBACK-RELIABILITY.md).
+
+### Controller acceptance follow-up (2026-12-25)
+
+- Open the prepared map picker with no selected map. Check image and video thumbnails, keyboard activation and unavailable originals.
+- Test minimize, expand, restore and close at the edges of the title buttons in both workspaces. Include a docked Web Source and an exit dialog above its native view.
+- Named sessions now include optional per-screen sound pads with library keys. Choosing a new sound file registers it in the library. Existing sessions without pads still load.
+- Change the mixer or a pad, then test both the title close button and Alt+F4. Cancel, save as new, confirm overwrite and discard separately. A failed save must keep the controller open.
+- A single separate recovery slot is updated every 15 minutes for changed sessions. It does not overwrite named saves. Restart and verify that restoration is optional, a recovered draft still needs a manual save, and the map editor retains its separate unsaved-map prompt.
