@@ -342,6 +342,8 @@
   "Режим воспроизведения": "Playback mode",
   "Если Stageborn помогает оживлять ваши истории, вы можете поддержать её автора на Boosty.": "If Stageborn helps bring your stories to life, you can support its author on Boosty.",
   "Настройка звука": "Sound settings",
+  "Заменить файл": "Replace file",
+  "Выбрать файл": "Choose file",
   "Аудиофайл": "Audio file",
   "Пиктограмма": "Icon",
   "Громкость, %": "Volume, %",

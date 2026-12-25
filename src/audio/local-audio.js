@@ -273,9 +273,9 @@ return data=>{switch(data.type){case 'SET_VISUAL':visualSettings={...visualSetti
 
     case 'PLAY_EFFECT': {
       if([...effectPlayers].some(a=>a.effectId===data.effectId))break;
-      const url=URL.createObjectURL(data.file),a=new Audio(url);a.effectId=data.effectId;a.effectVolume=clampVolume(data.volume);a.loop=!!data.loop;effectPlayers.add(a);
+      const url=data.file.url || URL.createObjectURL(data.file),a=new Audio(url);a.effectId=data.effectId;a.effectVolume=clampVolume(data.volume);a.loop=!!data.loop;effectPlayers.add(a);
       const status=playing=>channel.postMessage({type:'EFFECT_STATUS',screenId,effectId:a.effectId,playing});
-      const cleanup=()=>{if(!effectPlayers.delete(a))return;a.pause();detachMedia(a);a.removeAttribute('src');a.load();URL.revokeObjectURL(url);status(false);};a.effectCleanup=cleanup;a.addEventListener('ended',cleanup,{once:true});a.addEventListener('error',cleanup,{once:true});status(true);routeMedia(a).then(()=>{if(effectPlayers.has(a))a.play().catch(cleanup);});break;
+      const cleanup=()=>{if(!effectPlayers.delete(a))return;a.pause();detachMedia(a);a.removeAttribute('src');a.load();if(!data.file.url)URL.revokeObjectURL(url);status(false);};a.effectCleanup=cleanup;a.addEventListener('ended',cleanup,{once:true});a.addEventListener('error',cleanup,{once:true});status(true);routeMedia(a).then(()=>{if(effectPlayers.has(a))a.play().catch(cleanup);});break;
     }
     case 'STOP_EFFECT': for(const a of [...effectPlayers])if(a.effectId===data.effectId)a.effectCleanup();break;
     case 'STOP_EFFECTS': for(const a of [...effectPlayers])a.effectCleanup();break;

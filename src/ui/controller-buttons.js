@@ -31,7 +31,7 @@
     stopPlaylistButton.disabled =
       !connected || !screen || (!screen.playing && !screen.currentTrackId);
 
-    shufflePlaylistButton.disabled = !connected || playlist.length < 2 || screen.playlistMode !== 'shuffle';
+    shufflePlaylistButton.disabled = !connected || playlist.length < 2;
     document.querySelector('#playlistMode').disabled=!connected;
     document.querySelector('#playlistMode').value=screen?.playlistMode || 'shuffle';
     for(const id of ['prevTrack','nextTrack']) document.querySelector('#'+id).disabled=!connected||!hasPlaylist;

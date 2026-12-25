@@ -1206,7 +1206,7 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 .dashboard>#battlemapDialog[open]{display:block}
 .dashboard>#battlemapDialog.mapExpanded{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1000;border-radius:0}
 
-#battlemapDialog .mapWorkspace{grid-template-columns:48px minmax(0,1fr) minmax(175px,29%)}
+#battlemapDialog .mapWorkspace{grid-template-columns:48px minmax(0,1fr) 286px}
 #battlemapDialog .mapTools button{min-width:32px;min-height:36px}
 #playerDock{z-index:25}
 @media(max-width:950px),(max-height:620px){.dashboard>#battlemapDialog:not(.mapExpanded){position:relative;inset:auto;width:100%;height: min(760px,85vh);grid-column:1/-1;order:-1}.dashboard:has(>#battlemapDialog[open]:not(.mapExpanded))>#mediaPanel,.dashboard:has(>#battlemapDialog[open]:not(.mapExpanded))>.screensPane:not(.inspector){display:none}}
@@ -1319,3 +1319,43 @@ html[data-theme=relic] #playerDock{--dock-edge:-2px}
 @media(prefers-reduced-motion:reduce){
   .dashboard>:is(#battlemapDialog,.webSourceDock){transition:none}
 }
+
+/* Keep the transport independent from queue editing. */
+#inspectorPlaylist .playlist-controls{
+  display:grid;grid-template-columns:1fr auto auto 1fr;align-items:center;gap:5px
+}
+#shufflePlaylist{grid-column:1;grid-row:2;justify-self:start}
+#moveTrackUp{grid-column:2;grid-row:2}
+#moveTrackDown{grid-column:3;grid-row:2}
+#removeFromPlaylist{grid-column:4;grid-row:2;justify-self:end;margin-right:51px}
+#inspectorPlaylist #clearPlaylist{
+  grid-column:4;grid-row:2;justify-self:end;position:relative;
+  background:var(--burgundy,#813e34);border-color:var(--gold-light);color:var(--parchment)
+}
+#clearPlaylist::before{content:"";position:absolute;left:-10px;top:2px;bottom:2px;border-left:1px solid var(--gold)}
+.effectDialog .fileName{display:block;overflow-wrap:anywhere;color:var(--gold-light)}
+.screenSelect .screenPreview{
+  grid-column:1/-1;display:grid;place-items:center;object-fit:contain;
+  width:100%;height:clamp(38px,5.5vh,64px);background:#100e0c;border-radius:3px;font-size:11px
+}
+
+#battlemapDialog .mapSidebar{font-size:13px;padding:7px;background:var(--leather);scrollbar-width:thin}
+#battlemapDialog .mapSidebar :is(fieldset,details){border:1px solid var(--border);border-radius:5px;padding:7px;margin:0 0 7px}
+#battlemapDialog .mapSidebar details>fieldset{border:0;margin:0;padding:0}
+#battlemapDialog .mapSidebar summary{font-weight:bold;color:var(--gold-light);padding:2px}
+#battlemapDialog .mapSidebar details[open]>summary{border-bottom:1px solid var(--border);padding-bottom:7px;margin-bottom:6px}
+#battlemapDialog .mapSidebar .battlemapFields{grid-template-columns:minmax(0,1fr);margin:5px 0;gap:7px}
+#battlemapDialog .mapSidebar :is(button,input,select){font:inherit;min-width:0;max-width:100%;padding:5px;min-height:28px;border-radius:4px}
+#battlemapDialog .mapSidebar :is(input:not([type=checkbox]),select){
+  color:var(--parchment);background:var(--leather-deep,#201812);border:1px solid var(--border);accent-color:var(--gold)
+}
+#battlemapDialog .mapSidebar button{white-space:normal;overflow-wrap:anywhere}
+#battlemapDialog .mapAdvanced label:not([hidden]){display:grid;grid-template-columns:1fr 90px;align-items:center;gap:6px}
+#battlemapDialog .mapSidebar input::file-selector-button{background:var(--leather-light);border:1px solid var(--gold-dark);color:inherit;border-radius:3px;padding:3px}
+#battlemapDialog .mapSidebar fieldset:has(>#battlemapFogReset){display:grid;grid-template-columns:1fr 1fr;gap:5px}
+@media(max-width:650px){
+  #battlemapDialog .mapWorkspace{grid-template-columns:44px minmax(0,1fr)}
+}
+.effectDialog input.effectFileInput{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.effectDialog label:focus-within .pickEffectFile{outline:2px solid var(--gold-light)}
+#battlemapDialog .mapSidebar:has(select[name=grid] option[value=none]:checked) :is(.mapCellSize,.mapAdvanced){display:none}

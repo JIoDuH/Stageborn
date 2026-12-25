@@ -219,7 +219,6 @@
       return;
     }
 
-    screen.shuffleBag = [];
     playNextTrack(musicId, screen.playlistMode === 'shuffle' ? null : (screen.playlist[selectedPlaylistIndex] || screen.playlist[0]));
     if (screen.playing) say(t('Запущен плейлист: ') + getScreenName(musicId));
   }
@@ -277,15 +276,18 @@
 
   function shufflePlaylist() {
     const screen = getConnectedMusicScreen();
-    if (!screen) return;
+    if (!screen || screen.playlist.length < 2) return;
 
-    makeShuffleBag(screen);
-
-    if (screen.playing && screen.currentTrackId) {
-      screen.shuffleBag = screen.shuffleBag.filter(
-        id => id !== screen.currentTrackId
-      );
-    }
+    const before = screen.playlist;
+    const selected = before[selectedPlaylistIndex];
+    const shuffled = shuffleArray(before);
+    if (shuffled.every((track,i) => track === before[i])) shuffled.push(shuffled.shift());
+    screen.playlist = shuffled;
+    selectedPlaylistIndex = shuffled.indexOf(selected);
+    // Consume the visible order once, keeping the current track uninterrupted.
+    screen.shuffleBag = shuffled
+      .filter(track => !track.file.missing && track.id !== screen.currentTrackId)
+      .map(track => track.id);
 
     renderPlaylist();
     say('Случайный порядок плейлиста обновлён.');

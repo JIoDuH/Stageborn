@@ -637,7 +637,7 @@ let currentAudioTrackId = null;
     schedule();
     return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
   }
-  async function preview(file,doc=globalThis.document,urls=globalThis.URL){
+  async function preview(file,doc=globalThis.document,urls=globalThis.URL,timeoutMs=30000){
     const video=doc.createElement('video'),asset=globalThis.stagebornBattlemapAssets.source(file,urls),url=asset.url;
     let timer,closed=false,disposeListeners=()=>{};
     const close=()=>{if(closed)return;closed=true;disposeListeners();try{video.pause();}finally{try{video.removeAttribute('src');video.load();}finally{asset.close();}}};
@@ -648,7 +648,7 @@ let currentAudioTrackId = null;
         const loaded=()=>done(),failed=()=>done(Error('video decode failed'));
         disposeListeners=()=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);};
         video.addEventListener('loadeddata',loaded);video.addEventListener('error',failed);
-        timer=setTimeout(failed,30000);video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';video.src=url;video.load();
+        timer=setTimeout(failed,timeoutMs);video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';video.src=url;video.load();
         if(video.readyState>=2)loaded();
       });
       return {image:video,width:video.videoWidth,height:video.videoHeight,close};

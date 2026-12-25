@@ -21,7 +21,7 @@ function setup({ language='ru', ready = true, missing = false, empty = false, co
     askDialog: async () => confirm,
     document: { querySelector: () => ({ replaceChildren() {} }) }
   });
-  const api = vm.runInContext(source + '\nrenderPlaylist = () => {}; renderMusicTargets = () => {};\n;({playlistSelection, removePlaylistTrack, startPlaylist, playNextTrack, pausePlaylist, resumePlaylist, stopPlaylist, clearPlaylist})', context);
+  const api = vm.runInContext(source + '\nrenderPlaylist = () => {}; renderMusicTargets = () => {};\n;({shufflePlaylist, playlistSelection, removePlaylistTrack, startPlaylist, playNextTrack, pausePlaylist, resumePlaylist, stopPlaylist, clearPlaylist})', context);
   return { api, screen, messages, notices };
 }
 
@@ -154,4 +154,40 @@ test('removing a playing single stops it without clearing the other tracks', () 
   assert.equal(messages.at(-1).type,'STOP_AUDIO');
   assert.equal(screen.playing,false);
   assert.equal(screen.playlist[0].id,2);
+});
+
+test('shuffle changes visible order, keeps playing track and uses the same queue',()=>{
+  const {api,screen,messages}=setup();
+  screen.playlist.push({id:2,file:{}},{id:3,file:{}});
+  screen.playlistMode='shuffle';
+  screen.playing=true;
+  screen.currentTrackId=2;
+  api.shufflePlaylist();
+  const order=Array.from(screen.playlist,t=>t.id);
+  assert.notDeepEqual(order,[1,2,3]);
+  assert.deepEqual(Array.from(screen.shuffleBag),order.filter(id=>id!==2));
+  assert.equal(screen.currentTrackId,2);
+  assert.equal(messages.length,0);
+});
+
+test('controller effects use library URLs directly and release only owned blobs',()=>{
+  const code=read('local-audio.js');
+  const urls=[],freed=[];
+  class Audio {
+    constructor(url){urls.push(url);}
+    addEventListener(){}
+    removeAttribute(){}
+    pause(){}
+    load(){}
+  }
+  const ctx=vm.createContext({Audio,URL:{createObjectURL:()=> 'blob:owned',revokeObjectURL:url=>freed.push(url)},
+    screenId:'controller',channel:{postMessage(){}},clampVolume:()=>1,effectPlayers:new Set(),
+    detachMedia(){},routeMedia:()=>Promise.resolve()});
+  const run=vm.runInContext('data=>{switch(data.type){'+code.slice(code.indexOf("case 'PLAY_EFFECT':"),code.indexOf("case 'SEEK_AUDIO':"))+'}}',ctx);
+  for(const file of [{url:'/network/local-media?id=abc'},new Blob()]){
+    run({type:'PLAY_EFFECT',file,effectId:'pad'});
+    run({type:'STOP_EFFECT',effectId:'pad'});
+  }
+  assert.deepEqual(urls,['/network/local-media?id=abc','blob:owned']);
+  assert.deepEqual(freed,['blob:owned']);
 });

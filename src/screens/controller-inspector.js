@@ -247,6 +247,7 @@
       card.title = statusText;
       selectButton.title = statusText;
       selectButton.setAttribute('aria-label', statusText);
+      attachScreenPreview(selectButton,screen);
       selectButton.append(dot, title);
 
       selectButton.addEventListener('click', event => {

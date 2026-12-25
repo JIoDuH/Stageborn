@@ -225,9 +225,9 @@
     for(const item of items){
       const row=document.createElement('div');row.tabIndex=0;row.setAttribute('role','button');row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));row.classList.toggle('selected',selectedMapIds.has(item.id));
       const base=files.find(f=>fileKeys.get(f)===item.map.base);
-      const thumb=document.createElement(base&&isImage(base)?'img':'div');thumb.className='thumb';
-      if(base&&isImage(base)){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
-      else{thumb.textContent=base&&isVideo(base)?'▶':'▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
+      const thumb=document.createElement(base&&(isImage(base)||isVideo(base))?'img':'div');thumb.className='thumb';
+      if(base&&(isImage(base)||isVideo(base))){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
+      else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
       const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
       if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
       row.onclick=event=>{
@@ -314,9 +314,90 @@
   let thumbBusy=false;
   const thumbObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){thumbObserver.unobserve(e.target);thumbQueue.push(e.target);}}runThumbQueue();},{root:document.querySelector('.library-columns'),rootMargin:'150px'});
   const thumbFiles=new WeakMap();
-  async function runThumbQueue(){if(thumbBusy)return;thumbBusy=true;try{while(thumbQueue.length){const img=thumbQueue.shift();if(!img.isConnected)continue;const file=thumbFiles.get(img);if(!file)continue;let original;try{const cacheKey=new URL('/__stageborn_thumbnail_v1/'+encodeURIComponent(JSON.stringify([keyFor(file),file.path||file.name,file.size,file.lastModified])),location.origin).href;let cache;try{cache=await caches.open('stageborn-thumbnails-v1');}catch{}let blob=cache?await cache.match(cacheKey).then(r=>r?.blob()):null;if(!img.isConnected)continue;if(!blob&&!file.missing){original=file.url||URL.createObjectURL(file);const source=new Image();source.src=original;await source.decode();if(!img.isConnected){source.src='';continue;}const scale=Math.min(1,320/Math.max(source.naturalWidth,source.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(source.naturalWidth*scale));canvas.height=Math.max(1,Math.round(source.naturalHeight*scale));canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.8));source.src='';if(blob&&cache&&img.isConnected)try{await cache.put(cacheKey,new Response(blob));}catch{}}if(blob&&img.isConnected){const url=URL.createObjectURL(blob);thumbnailURLs.push(url);img.src=url;}}catch(e){console.warn('Thumbnail:',e);}finally{if(original&&!file.url)URL.revokeObjectURL(original);}await new Promise(resolve=>setTimeout(resolve,0));}}finally{thumbBusy=false;}}
+  function attachScreenPreview(button,screen){
+    const web=screen.webMode==='battle';
+    const file=screen.battlemap && !screen.battlemapWorld ? screen.battlemap.file : screen.visualFile;
+    if(web || !file || file.missing){
+      const badge=document.createElement('span');
+      badge.className='screenPreview';
+      badge.textContent=web?'Web Source':file?'⚠':'—';
+      button.append(badge);
+      return;
+    }
+    const img=document.createElement('img');
+    img.className='screenPreview';
+    img.alt=file.name;
+    img.draggable=false;
+    button.append(img);
+    thumbFiles.set(img,file);
+    thumbQueue.unshift(img);
+    queueMicrotask(runThumbQueue);
+  }
+  async function runThumbQueue(){
+    if(thumbBusy)return;
+    thumbBusy=true;
+    try{
+      while(thumbQueue.length){
+        const img=thumbQueue.shift(),file=thumbFiles.get(img);
+        if(!img.isConnected||!file)continue;
+        try{
+          const blob=await thumbnailBlob(file,img);
+          if(!blob||!img.isConnected)continue;
+          const url=URL.createObjectURL(blob);
+          if(img.className==='screenPreview'){
+            img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+          }else thumbnailURLs.push(url);
+          img.src=url;
+        }catch(error){
+          img.alt=file.name;
+          console.warn('Thumbnail:',error);
+        }
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    }finally{thumbBusy=false;}
+  }
+  async function thumbnailBlob(file,img){
+    const cacheKey=new URL('/__stageborn_thumbnail_v1/'+encodeURIComponent(JSON.stringify(
+      [keyFor(file),file.path||file.name,file.size,file.lastModified])),location.origin).href;
+    let cache;
+    try{
+      cache=await caches.open('stageborn-thumbnails-v1');
+      const hit=await cache.match(cacheKey);
+      if(hit)return hit.blob();
+    }catch{}
+    if(!img.isConnected||file.missing)return null;
+    let source,video,original;
+    try{
+      if(isVideo(file)){
+        video=await globalThis.stagebornBattlemapVideo.preview(file,document,URL,4000);
+        source=video.image;
+      }else{
+        original=file.url||URL.createObjectURL(file);
+        source=new Image();
+        source.src=original;
+        await source.decode();
+      }
+      if(!img.isConnected)return null;
+      const width=video?.width||source.naturalWidth,height=video?.height||source.naturalHeight;
+      const scale=Math.min(1,320/Math.max(width,height));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(width*scale));
+      canvas.height=Math.max(1,Math.round(height*scale));
+      canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.8));
+      if(blob&&cache&&img.isConnected)try{await cache.put(cacheKey,new Response(blob));}catch{}
+      return blob;
+    }finally{
+      if(video)video.close();
+      else if(source)source.src='';
+      if(original&&!file.url)URL.revokeObjectURL(original);
+    }
+  }
   function render() {
-    thumbObserver.disconnect();thumbQueue.length=0;
+    thumbObserver.disconnect();
+    for(let i=thumbQueue.length-1;i>=0;i--){
+      if(thumbQueue[i].className!=='screenPreview')thumbQueue.splice(i,1);
+    }
     thumbnailURLs.forEach(url => URL.revokeObjectURL(url));
     thumbnailURLs = [];
 
@@ -350,17 +431,17 @@
         row.setAttribute('role', 'button');
         row.setAttribute('aria-pressed','false');
 
-        const thumb = document.createElement(column.kind==='image' ? 'img' : 'div');
+        const thumb = document.createElement(column.kind!=='audio' ? 'img' : 'div');
         thumb.className = 'thumb';
 
-        if (column.kind==='image') {
+        if (column.kind!=='audio') {
           thumb.alt = '';thumb.loading="lazy";thumb.decoding="async";
           thumbFiles.set(thumb,file);thumbObserver.observe(thumb);
         } else {
-          thumb.textContent = column.kind==='audio' ? '♫' : '▶';
+          thumb.textContent = '♫';
           thumb.style.display = 'grid';
           thumb.style.placeItems = 'center';
-          thumb.style.fontSize = column.kind==='audio' ? '23px' : '20px';
+          thumb.style.fontSize = '23px';
           thumb.style.color = '#d6b66b';
         }
 
