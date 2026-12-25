@@ -307,6 +307,7 @@
       screenSelector.append(card);
     }
 
+    if(typeof renderGroupPanel==='function'&&groupPanel.open)renderGroupPanel();
     updateButtons();
   }
 

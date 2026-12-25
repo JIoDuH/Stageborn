@@ -56,7 +56,8 @@
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
     const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
-    return {missing,controller,screens:saved,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
+    const groups=typeof captureGroups==='function'?captureGroups(trackKeys):[];
+    return {missing,controller,screens:saved,groups,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
   }
   async function storeSession(id,name){
     const {missing,...state}=captureSession();
@@ -143,6 +144,7 @@
     }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
     activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
+    if(typeof restoreGroups==='function')restoreGroups(item.groups,opened,resolveTracks);
     if(typeof restoreSessionEffects==='function'){
       restoreSessionEffects(item,opened,lookup,()=>missing++);
       renderEffects();

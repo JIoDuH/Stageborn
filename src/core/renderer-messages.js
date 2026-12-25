@@ -13,8 +13,9 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){syncReceiver.clear();networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
+  if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncReceiver.receive(data);
   // Battlemap commands are local-only, including transient tools and overlays.
   if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
 
@@ -138,6 +139,7 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  syncReceiver.clear();
   freezeBattlemap(false);
   showBattlemapRuler(false);
   disposeBattlemap();

@@ -40,6 +40,15 @@ Distributed under GNU AGPL version 3 only, without warranty. See LICENSE.
     <span data-i18n="＋ Добавить экран">＋ Добавить экран</span>
   </button>
   <button id="openNetwork" style="width:100%;margin-top:5px"><span data-i18n="＋ Добавить сетевой экран">＋ Добавить сетевой экран</span></button>
+  <details id="screenGroups">
+    <summary data-i18n="Группы экранов">Группы экранов</summary>
+    <div class="groupControls">
+      <small data-i18n="Ctrl или Shift — выбор экранов. Аудио выбирайте в медиатеке.">Ctrl или Shift — выбор экранов. Аудио выбирайте в медиатеке.</small>
+      <button type="button" data-i18n="＋ Группа из выбранных">＋ Группа из выбранных</button>
+      <select hidden aria-label="Группы экранов"></select>
+      <div class="groupBody"></div>
+    </div>
+  </details>
   <div class="screenSelector" id="screenSelector">
     <div class="noScreens" data-i18n="Нет открытых экранов">Нет открытых экранов</div>
   </div>

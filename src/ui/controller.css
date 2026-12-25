@@ -1366,3 +1366,16 @@ option {background:var(--leather-deep)}
 }
 :root {scrollbar-color:var(--gold-dark) var(--leather-deep)}
 .panel,#inspectorPlaylist {scrollbar-color:var(--ink-light) var(--parchment);color-scheme:light}
+
+#screenGroups{flex:none;min-width:0;color:var(--parchment);font-size:13px}
+#screenGroups summary{cursor:pointer;color:var(--gold-light);padding:6px 4px}
+#screenGroups .groupControls{display:grid;gap:6px;max-height:30vh;overflow:auto;padding:4px;scrollbar-gutter:stable;grid-template-columns:minmax(0,1fr)}
+#screenGroups :is(select,button){max-width:100%;min-width:0;font-size:12px;padding:5px 7px}
+#screenGroups .groupControls>select{width:100%}
+.groupBody>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px;overflow-wrap:anywhere;margin-bottom:5px}
+.groupBody .groupTracks{display:grid;grid-template-columns:minmax(0,1fr);max-height:108px;overflow:auto}
+.groupTracks>div{display:flex;gap:4px}
+.groupTracks button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.groupTracks button[aria-pressed=true]{outline:1px solid var(--gold-light);outline-offset:-2px}
+
+#screenGroups[open]+#screenSelector{max-height:22vh;flex-shrink:1}
