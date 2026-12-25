@@ -98,7 +98,8 @@ channel.onmessage = event => {
 
     case 'RENAME_SCREEN':
       if (typeof data.name === 'string' && data.name.trim()) {
-        customScreenName=true;
+        customScreenName=!Number.isSafeInteger(data.defaultNumber);
+        if(!customScreenName)displayNumber=data.defaultNumber;
         screenName = data.name.trim();
         document.title = 'Stageborn — ' + screenName;
       }

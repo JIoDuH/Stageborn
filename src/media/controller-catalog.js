@@ -160,7 +160,7 @@
       }
       if(items.some(f=>!files.includes(f)||f.missing)||pendingWrites)throw Error('library changed');
       mapCatalog.saveMany(batch);selection.clear();selected=-1;anchor=null;mediaCategory='map';selectedMapIds.clear();for(const entry of batch)selectedMapIds.add(entry.id);mapAnchor=batch[0].id;selectedMapId=batch[0].id;collectionId='all';
-      document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.category==='map')));render();renderMapCatalog();say(t('Карты созданы: ')+batch.length);
+      document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.category==='map')));render();say(t('Карты созданы: ')+batch.length);
     }catch(error){console.warn(error);say('Не удалось преобразовать файлы в карты.');}finally{convertingMaps=false;}
   }
   function mapMaterialMenu(item,event){
@@ -170,7 +170,7 @@
     const items=mapCatalog.list().filter(entry=>selectedMapIds.has(entry.id));
     if(!items.length)return;
     const single=items.length===1?items[0]:null,base=single?files.find(f=>fileKeys.get(f)===single.map.base):null;
-    const refresh=()=>{renderMapCatalog();filterMedia();};
+    const refresh=()=>filterMedia();
     const updateMany=patch=>{try{mapCatalog.saveMany(items.map(entry=>({...entry,...patch(entry)})));refresh();}catch(error){console.warn(error);say('Не удалось сохранить каталог карт.');}};
     const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;
     const primary=[];
@@ -213,13 +213,22 @@
     const icon=document.createElement('span');icon.className='missingIcon';icon.textContent='⚠';icon.setAttribute('aria-hidden','true');wrapper.append(icon);
     const warning=document.createElement('strong');warning.className='missingWarning';warning.textContent=t('Файл недоступен');row.append(warning);
   }
+  function mediaCaption(label,size){
+    const kind=document.createElement('div');
+    kind.className='kind';
+    kind.textContent=t(label)+(Number.isFinite(size)?' · '+(size/1048576).toFixed(1)+t(' МБ'):'');
+    return kind;
+  }
   function preparedMapCard(item,observer){
       const row=document.createElement('div');row.tabIndex=0;row.setAttribute('role','button');row.className='item preparedMapItem';row.dataset.mapId=item.id;
       const base=files.find(f=>fileKeys.get(f)===item.map.base);
       const thumb=document.createElement(base&&(isImage(base)||isVideo(base))?'img':'div');thumb.className='thumb';
       if(base&&(isImage(base)||isVideo(base))){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);observer.observe(thumb);}
       else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
+      const name=document.createElement('div');name.textContent=item.name;
+      const info=document.createElement('div');info.className='name';
+      info.append(name,mediaCaption('Карта',base?.size));
+      row.append(thumb,info);if(mapMissing(item))markUnavailable(row,thumb);
       if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
       return row;
   }
@@ -457,18 +466,7 @@
         const name = document.createElement('div');
         name.textContent = displayName;
 
-        const kind = document.createElement('div');
-        kind.className = 'kind';
-
-        const fileKind = column.kind==='image'
-          ? 'Изображение'
-          : column.kind==='audio'
-            ? 'Музыка'
-            : 'Видео';
-
-        kind.textContent =
-          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + t(' МБ') ;
-
+        const kind=mediaCaption(column.kind==='image'?'Изображение':column.kind==='audio'?'Музыка':'Видео',file.size);
         info.append(name, kind);
         row.append(thumb, info);if(file.missing)markUnavailable(row,thumb);
         const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);

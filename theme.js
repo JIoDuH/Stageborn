@@ -229,6 +229,7 @@
   "Использовать измерение": "Use measurement",
   "Колесо — масштаб, Shift + колесо — поворот, перетаскивание — перемещение.": "Wheel: zoom, Shift + wheel: rotate, drag: pan.",
   "Предпросмотр карты": "Map preview",
+  "Карта": "Map",
   "Карта боя": "Battlemap",
   "Выбери один локальный подключённый экран.": "Select one connected local display.",
   "Выбери одно доступное изображение в медиатеке.": "Select one available image in the media library.",

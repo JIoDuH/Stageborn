@@ -21,11 +21,12 @@ if (controllerWindow) {
 
 if(params.has('lang'))window.stagebornUI.setLanguage(params.get('lang'));
 let customScreenName=false;
-let screenName = window.stagebornUI.t('Экран ') + screenId.replace('screen-', '');
+let displayNumber=Number(params.get('number'))||screenId.replace('screen-', '');
+let screenName = window.stagebornUI.t('Экран ') + displayNumber;
 function setScreenLanguage(language){
   if(!['ru','en'].includes(language))return;
   window.stagebornUI.setLanguage(language);
-  if(!customScreenName){screenName=window.stagebornUI.t('Экран ')+screenId.replace('screen-','');document.title='Stageborn — '+screenName;}
+  if(!customScreenName){screenName=window.stagebornUI.t('Экран ')+displayNumber;document.title='Stageborn — '+screenName;}
 }
 
 document.title = 'Stageborn — ' + screenName;
@@ -1949,7 +1950,8 @@ channel.onmessage = event => {
 
     case 'RENAME_SCREEN':
       if (typeof data.name === 'string' && data.name.trim()) {
-        customScreenName=true;
+        customScreenName=!Number.isSafeInteger(data.defaultNumber);
+        if(!customScreenName)displayNumber=data.defaultNumber;
         screenName = data.name.trim();
         document.title = 'Stageborn — ' + screenName;
       }

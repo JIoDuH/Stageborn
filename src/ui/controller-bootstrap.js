@@ -60,6 +60,11 @@
 
   const screens = new Map();
 
+  document.addEventListener('pointerdown',event=>{
+    for(const menu of document.querySelectorAll('.sessionMenu[open]')){
+      if(!menu.contains(event.target))menu.open=false;
+    }
+  },true);
   let nextScreenNumber = 1;
   let activeScreenId = 'controller'; let musicId='controller'; const musicSelections=new Map();
   let nextTrackId = 1;
@@ -73,6 +78,6 @@
     if(screenId==='controller')return t('Пульт');
     const screen = screens.get(screenId);
     if (screen && screen.name) return screen.name;
-    return t(screen?.remote?'Сетевой экран ':'Экран ') + screenId.replace('screen-', '');
+    return t(screen?.remote?'Сетевой экран ':'Экран ') + (screen?.displayNumber ?? screenId.replace('screen-', ''));
   }
 

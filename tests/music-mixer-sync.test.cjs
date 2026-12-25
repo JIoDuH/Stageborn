@@ -11,7 +11,9 @@ test('player mute and mixer music mute use the same audio settings',()=>{
  const source=read('src/audio/controller-soundboard.js'),music={volume:65,muted:false},screen={ready:true},control={setAttribute(){},value:0},mute={...control},check={checked:false},sent=[];
  const ctx=vm.createContext({getMusicScreen:()=>screen,getConnectedMusicScreen:()=>screen,audioSettings:()=>({channels:{music},muted:false}),musicId:'s',activeScreenId:'s',getScreenName:()=> 'Screen',sendAudioSettings:()=>sent.push(music.muted),t:s=>s,document:{querySelector:s=>s==='#miniMute'?mute:s.includes('data-audio-mute')?check:control}});
  vm.runInContext(source.slice(source.indexOf('function syncMiniVolume'),source.indexOf("document.querySelector('#miniVolume').oninput")),ctx);
+ ctx.syncMiniVolume();const normal=mute.innerHTML;music.volume=100;ctx.syncMiniVolume();assert.notEqual(mute.innerHTML,normal);music.volume=65;
  mute.onclick();assert.equal(music.muted,true);assert.equal(check.checked,true);assert.equal(music.volume,65);
+ assert.notEqual(mute.innerHTML,normal);assert.match(mute.innerHTML,/<svg/);
  mute.onclick();assert.equal(music.muted,false);assert.deepEqual(sent,[true,false]);
 });
 

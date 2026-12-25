@@ -474,7 +474,7 @@
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode){fogMode.value='pan';battlemapForm.dispatchEvent(new Event('stageborn-map-tools-reset'));}for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       refreshBattlemapEditor();
-      if(catalogSelect){renderMapCatalog(catalogId||'');document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;}
+      if(catalogButton){document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;}
       battlemapEdit.savedSignature=catalogId?battlemapSignature(battlemapEdit):null;
       battlemapError('');showBattlemapEditor();renderBattlemapLayers();refreshBattlemapEditor();
       if(kind==='video'){battlemapVideoStop=globalThis.stagebornBattlemapVideo.watch(battlemapBitmap,paintBattlemapPreview);battlemapBitmap.play().catch(()=>{});}
@@ -528,14 +528,8 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.showModal();
   }
-  const catalogSelect=document.querySelector('#battlemapCatalogSelect');
-  const mapCatalog=catalogSelect?globalThis.stagebornBattlemapCatalog.open(localStorage):null;
-  function renderMapCatalog(selectedId=''){
-    if(!catalogSelect)return;
-    catalogSelect.replaceChildren(new Option(t('Выбери подготовленную карту'),''));
-    for(const item of mapCatalog.list())catalogSelect.add(new Option(item.name,item.id));
-    catalogSelect.value=selectedId;
-  }
+  const catalogButton=document.querySelector('#battlemapCatalogLoad');
+  const mapCatalog=catalogButton?globalThis.stagebornBattlemapCatalog.open(localStorage):null;
   async function launchPreparedBattlemap(id,screen,catalogId){
     if(battlemapLocalTarget(id)!==screen||screen.webMode==='battle'||battlemapCommands.has(id)||!libraryReady||pendingWrites)return false;
     try{
@@ -560,15 +554,8 @@
       else editBattlemap(null,prepared,item.id,targetId,enterBattle);
     }catch{say('Не удалось восстановить карту: проверь оригиналы в медиатеке.');}
   }
-  if(catalogSelect){
-    renderMapCatalog();
-    window.stagebornUI.onLanguageChange(()=>renderMapCatalog(catalogSelect.value));
-    document.querySelector('#battlemapCatalogLoad').onclick=()=>loadPreparedBattlemap(catalogSelect.value);
-    document.querySelector('#battlemapCatalogDelete').onclick=async()=>{
-      const item=mapCatalog.get(catalogSelect.value);if(!item||!await askDialog(t('Удалить подготовленную карту?'),null,'Удалить'))return;
-      try{mapCatalog.remove(item.id);renderMapCatalog();filterMedia();say('Запись карты удалена. Оригиналы сохранены.');}
-      catch{say('Не удалось сохранить каталог карт.');}
-    };
+  if(catalogButton){
+    catalogButton.onclick=()=>{if(battlemapEdit)openBattlemapCatalog(battlemapEdit.id);};
     document.querySelector('#battlemapCatalogSave').onclick=()=>{
       if(!battlemapEdit||!libraryReady||pendingWrites)return;
       try{
@@ -578,7 +565,7 @@
         const assignment={file:edit.file,doc,kind:edit.kind,layerFiles:doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}))};
         const id=edit.catalogId||crypto.randomUUID();
         const map=globalThis.stagebornBattlemapPersistence.serialize(assignment,f=>files.includes(f)?fileKeys.get(f):null);
-        mapCatalog.updateMap(id,name,map);edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);renderMapCatalog(id);filterMedia();battlemapError('Карта сохранена в каталоге.');
+        mapCatalog.updateMap(id,name,map);edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);filterMedia();battlemapError('Карта сохранена в каталоге.');
       }catch{battlemapError('Не удалось сохранить каталог карт.');}
     };
     document.querySelector('#battlemapCatalogCopy').onclick=()=>{if(battlemapEdit){const edit=battlemapEdit,previous=edit.catalogId;edit.catalogId=null;document.querySelector('#battlemapCatalogSave').click();if(!edit.catalogId)edit.catalogId=previous;}};

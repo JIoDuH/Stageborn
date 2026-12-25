@@ -925,6 +925,11 @@
 
   const screens = new Map();
 
+  document.addEventListener('pointerdown',event=>{
+    for(const menu of document.querySelectorAll('.sessionMenu[open]')){
+      if(!menu.contains(event.target))menu.open=false;
+    }
+  },true);
   let nextScreenNumber = 1;
   let activeScreenId = 'controller'; let musicId='controller'; const musicSelections=new Map();
   let nextTrackId = 1;
@@ -938,7 +943,7 @@
     if(screenId==='controller')return t('Пульт');
     const screen = screens.get(screenId);
     if (screen && screen.name) return screen.name;
-    return t(screen?.remote?'Сетевой экран ':'Экран ') + screenId.replace('screen-', '');
+    return t(screen?.remote?'Сетевой экран ':'Экран ') + (screen?.displayNumber ?? screenId.replace('screen-', ''));
   }
 
   /* Типы файлов */
@@ -2490,12 +2495,18 @@
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
   new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
+  document.querySelector('.authorSupport > [aria-hidden]')?.replaceWith(effectGlyph('heart'));
   function syncMiniVolume(){
     const screen=getMusicScreen(),v=document.querySelector('#miniVolume'),mute=document.querySelector('#miniMute');
     v.disabled=mute.disabled=!screen?.ready;
     const settings=screen?audioSettings(musicId,screen):null,music=settings?.channels.music;
     if(music){v.value=music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}
-    mute.setAttribute('aria-pressed',String(!!music?.muted));mute.textContent=music?.muted||settings?.muted?'🔇':'♪';
+    mute.setAttribute('aria-pressed',String(!!music?.muted));
+    const level=music?.volume??0;
+    const waves=music?.muted||settings?.muted?'M16 9l6 6m0-6-6 6':
+      !level?'':level<35?'M16 10q2 2 0 4':level<70?'M16 8a6 6 0 010 8':
+      'M16 8a6 6 0 010 8M19 5a10 10 0 010 14';
+    mute.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z'+waves+'"/></svg>';
     mute.title=t('Без звука: ')+t('Музыка')+' — '+getScreenName(musicId);
     mute.setAttribute('aria-label',mute.title);
   }
@@ -2779,7 +2790,7 @@
       }
       if(items.some(f=>!files.includes(f)||f.missing)||pendingWrites)throw Error('library changed');
       mapCatalog.saveMany(batch);selection.clear();selected=-1;anchor=null;mediaCategory='map';selectedMapIds.clear();for(const entry of batch)selectedMapIds.add(entry.id);mapAnchor=batch[0].id;selectedMapId=batch[0].id;collectionId='all';
-      document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.category==='map')));render();renderMapCatalog();say(t('Карты созданы: ')+batch.length);
+      document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.category==='map')));render();say(t('Карты созданы: ')+batch.length);
     }catch(error){console.warn(error);say('Не удалось преобразовать файлы в карты.');}finally{convertingMaps=false;}
   }
   function mapMaterialMenu(item,event){
@@ -2789,7 +2800,7 @@
     const items=mapCatalog.list().filter(entry=>selectedMapIds.has(entry.id));
     if(!items.length)return;
     const single=items.length===1?items[0]:null,base=single?files.find(f=>fileKeys.get(f)===single.map.base):null;
-    const refresh=()=>{renderMapCatalog();filterMedia();};
+    const refresh=()=>filterMedia();
     const updateMany=patch=>{try{mapCatalog.saveMany(items.map(entry=>({...entry,...patch(entry)})));refresh();}catch(error){console.warn(error);say('Не удалось сохранить каталог карт.');}};
     const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;
     const primary=[];
@@ -2832,13 +2843,22 @@
     const icon=document.createElement('span');icon.className='missingIcon';icon.textContent='⚠';icon.setAttribute('aria-hidden','true');wrapper.append(icon);
     const warning=document.createElement('strong');warning.className='missingWarning';warning.textContent=t('Файл недоступен');row.append(warning);
   }
+  function mediaCaption(label,size){
+    const kind=document.createElement('div');
+    kind.className='kind';
+    kind.textContent=t(label)+(Number.isFinite(size)?' · '+(size/1048576).toFixed(1)+t(' МБ'):'');
+    return kind;
+  }
   function preparedMapCard(item,observer){
       const row=document.createElement('div');row.tabIndex=0;row.setAttribute('role','button');row.className='item preparedMapItem';row.dataset.mapId=item.id;
       const base=files.find(f=>fileKeys.get(f)===item.map.base);
       const thumb=document.createElement(base&&(isImage(base)||isVideo(base))?'img':'div');thumb.className='thumb';
       if(base&&(isImage(base)||isVideo(base))){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);observer.observe(thumb);}
       else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
-      const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
+      const name=document.createElement('div');name.textContent=item.name;
+      const info=document.createElement('div');info.className='name';
+      info.append(name,mediaCaption('Карта',base?.size));
+      row.append(thumb,info);if(mapMissing(item))markUnavailable(row,thumb);
       if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
       return row;
   }
@@ -3076,18 +3096,7 @@
         const name = document.createElement('div');
         name.textContent = displayName;
 
-        const kind = document.createElement('div');
-        kind.className = 'kind';
-
-        const fileKind = column.kind==='image'
-          ? 'Изображение'
-          : column.kind==='audio'
-            ? 'Музыка'
-            : 'Видео';
-
-        kind.textContent =
-          fileKind + ' · ' + (file.size / 1048576).toFixed(1) + t(' МБ') ;
-
+        const kind=mediaCaption(column.kind==='image'?'Изображение':column.kind==='audio'?'Музыка':'Видео',file.size);
         info.append(name, kind);
         row.append(thumb, info);if(file.missing)markUnavailable(row,thumb);
         const m=meta, tags=document.createElement('div');tags.className='collectionTags';tags.textContent=m.tags.map(t=>'#'+t.replace(/^#+/,'')).join(' ');info.append(tags);
@@ -3423,13 +3432,28 @@
 
   /* Открытие нового экрана */
 
+  // Routing IDs remain unique even while a removed window is shutting down.
+  function freeDisplayNumber(){
+    const used=new Set();
+    for(const screen of screens.values()){
+      used.add(screen.displayNumber);
+      const match=/^(?:Экран|Сетевой экран|Screen|Network screen) (\d+)$/i.exec(screen.name);
+      if(match)used.add(Number(match[1]));
+    }
+    let number=1;
+    while(used.has(number))number++;
+    return number;
+  }
+
   function openScreen(saved = null) {
     const screenId = 'screen-' + nextScreenNumber++;
+    const displayNumber=freeDisplayNumber();
     const url = new URL('/screen.html', location.origin);
+    url.searchParams.set('number',displayNumber);
     url.searchParams.set('id', screenId);url.searchParams.set('v','stageborn-foundation-8');
     const win = window.open(url.toString(), 'stageborn-' + screenId, 'popup=yes,width=960,height=540,resizable=yes');
     if (!win) return null;
-    const screen = {window:win, ready:false, name:saved?.name || null,
+    const screen = {displayNumber,window:win, ready:false, name:saved?.name || null,
       frameId:saved?.frameId || 'original', playlist:[], shuffleBag:[], playlistMode:['shuffle','sequence','single'].includes(saved?.playlistMode)?saved.playlistMode:'shuffle',
       currentTrackId:null, playing:false, paused:false, settingsExpanded:false, atmosphereExpanded:false, visualExpanded:false, visualSettings:{...visualDefaults}};
     if (saved) {
@@ -3477,7 +3501,7 @@
     n.invalidate(info.token);
     const remote={token:info.token,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
-    screens.set(id,{window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
+    screens.set(id,{displayNumber:freeDisplayNumber(),window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
   document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};
@@ -3746,10 +3770,11 @@
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
-      if (screen.name) {
+      if (screen.name || screen.displayNumber) {
         sendToScreen(data.screenId, {
           type: 'RENAME_SCREEN',
-          name: screen.name
+          name: screen.name || getScreenName(data.screenId),
+          defaultNumber: screen.name ? null : screen.displayNumber
         });
       }
 
@@ -4330,7 +4355,7 @@
       battlemapBitmap=source.image;battlemapSourceClose=source.close;source=null;
       fillBattlemapFields(doc);if(fogToggle)fogToggle.checked=doc.fog.enabled;if(fogMode){fogMode.value='pan';battlemapForm.dispatchEvent(new Event('stageborn-map-tools-reset'));}for(const button of document.querySelectorAll('[data-map-tool]'))button.setAttribute('aria-pressed',String(button.dataset.mapTool==='pan'));battlemapField('pixelsPerMm').value='';if(battlemapField('measuredMm'))battlemapField('measuredMm').value='';
       refreshBattlemapEditor();
-      if(catalogSelect){renderMapCatalog(catalogId||'');document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;}
+      if(catalogButton){document.querySelector('#battlemapCatalogName').value=mapCatalog.get(catalogId)?.name||doc.name;}
       battlemapEdit.savedSignature=catalogId?battlemapSignature(battlemapEdit):null;
       battlemapError('');showBattlemapEditor();renderBattlemapLayers();refreshBattlemapEditor();
       if(kind==='video'){battlemapVideoStop=globalThis.stagebornBattlemapVideo.watch(battlemapBitmap,paintBattlemapPreview);battlemapBitmap.play().catch(()=>{});}
@@ -4384,14 +4409,8 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.showModal();
   }
-  const catalogSelect=document.querySelector('#battlemapCatalogSelect');
-  const mapCatalog=catalogSelect?globalThis.stagebornBattlemapCatalog.open(localStorage):null;
-  function renderMapCatalog(selectedId=''){
-    if(!catalogSelect)return;
-    catalogSelect.replaceChildren(new Option(t('Выбери подготовленную карту'),''));
-    for(const item of mapCatalog.list())catalogSelect.add(new Option(item.name,item.id));
-    catalogSelect.value=selectedId;
-  }
+  const catalogButton=document.querySelector('#battlemapCatalogLoad');
+  const mapCatalog=catalogButton?globalThis.stagebornBattlemapCatalog.open(localStorage):null;
   async function launchPreparedBattlemap(id,screen,catalogId){
     if(battlemapLocalTarget(id)!==screen||screen.webMode==='battle'||battlemapCommands.has(id)||!libraryReady||pendingWrites)return false;
     try{
@@ -4416,15 +4435,8 @@
       else editBattlemap(null,prepared,item.id,targetId,enterBattle);
     }catch{say('Не удалось восстановить карту: проверь оригиналы в медиатеке.');}
   }
-  if(catalogSelect){
-    renderMapCatalog();
-    window.stagebornUI.onLanguageChange(()=>renderMapCatalog(catalogSelect.value));
-    document.querySelector('#battlemapCatalogLoad').onclick=()=>loadPreparedBattlemap(catalogSelect.value);
-    document.querySelector('#battlemapCatalogDelete').onclick=async()=>{
-      const item=mapCatalog.get(catalogSelect.value);if(!item||!await askDialog(t('Удалить подготовленную карту?'),null,'Удалить'))return;
-      try{mapCatalog.remove(item.id);renderMapCatalog();filterMedia();say('Запись карты удалена. Оригиналы сохранены.');}
-      catch{say('Не удалось сохранить каталог карт.');}
-    };
+  if(catalogButton){
+    catalogButton.onclick=()=>{if(battlemapEdit)openBattlemapCatalog(battlemapEdit.id);};
     document.querySelector('#battlemapCatalogSave').onclick=()=>{
       if(!battlemapEdit||!libraryReady||pendingWrites)return;
       try{
@@ -4434,7 +4446,7 @@
         const assignment={file:edit.file,doc,kind:edit.kind,layerFiles:doc.layers.map(l=>({id:l.id,file:layerFiles.get(l.id)}))};
         const id=edit.catalogId||crypto.randomUUID();
         const map=globalThis.stagebornBattlemapPersistence.serialize(assignment,f=>files.includes(f)?fileKeys.get(f):null);
-        mapCatalog.updateMap(id,name,map);edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);renderMapCatalog(id);filterMedia();battlemapError('Карта сохранена в каталоге.');
+        mapCatalog.updateMap(id,name,map);edit.catalogId=id;edit.savedSignature=battlemapSignature(edit);filterMedia();battlemapError('Карта сохранена в каталоге.');
       }catch{battlemapError('Не удалось сохранить каталог карт.');}
     };
     document.querySelector('#battlemapCatalogCopy').onclick=()=>{if(battlemapEdit){const edit=battlemapEdit,previous=edit.catalogId;edit.catalogId=null;document.querySelector('#battlemapCatalogSave').click();if(!edit.catalogId)edit.catalogId=previous;}};

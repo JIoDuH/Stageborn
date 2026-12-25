@@ -45,10 +45,11 @@
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
-      if (screen.name) {
+      if (screen.name || screen.displayNumber) {
         sendToScreen(data.screenId, {
           type: 'RENAME_SCREEN',
-          name: screen.name
+          name: screen.name || getScreenName(data.screenId),
+          defaultNumber: screen.name ? null : screen.displayNumber
         });
       }
 

@@ -32,7 +32,7 @@ html[data-theme=relic] :is(.item,.playlist-item):not(.selected),html[data-theme=
 html[data-theme=relic] :is(button,.pick,.sessionMenu summary):not(:disabled,.screenSelect,.item,.materialPopup button,.collectionRow button) {
   box-shadow:var(--raised);
 }
-html[data-theme=relic] :is(button,.pick,.sessionMenu summary):not(:disabled,.screenSelect,.item):is(:active,[aria-pressed=true]),
+html[data-theme=relic] :is(button,.pick,.sessionMenu summary):not(:disabled,.screenSelect,.item)[aria-pressed=true],
 html[data-theme=relic] :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) {
   box-shadow:var(--recessed)
 }

@@ -58,12 +58,18 @@
   document.querySelector('#stopEffects').onclick=()=>sendToScreen(activeScreenId,{type:'STOP_EFFECTS'});
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
   new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
+  document.querySelector('.authorSupport > [aria-hidden]')?.replaceWith(effectGlyph('heart'));
   function syncMiniVolume(){
     const screen=getMusicScreen(),v=document.querySelector('#miniVolume'),mute=document.querySelector('#miniMute');
     v.disabled=mute.disabled=!screen?.ready;
     const settings=screen?audioSettings(musicId,screen):null,music=settings?.channels.music;
     if(music){v.value=music.volume;document.querySelector('#miniVolumeValue').textContent=v.value+'%';}
-    mute.setAttribute('aria-pressed',String(!!music?.muted));mute.textContent=music?.muted||settings?.muted?'🔇':'♪';
+    mute.setAttribute('aria-pressed',String(!!music?.muted));
+    const level=music?.volume??0;
+    const waves=music?.muted||settings?.muted?'M16 9l6 6m0-6-6 6':
+      !level?'':level<35?'M16 10q2 2 0 4':level<70?'M16 8a6 6 0 010 8':
+      'M16 8a6 6 0 010 8M19 5a10 10 0 010 14';
+    mute.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z'+waves+'"/></svg>';
     mute.title=t('Без звука: ')+t('Музыка')+' — '+getScreenName(musicId);
     mute.setAttribute('aria-label',mute.title);
   }
