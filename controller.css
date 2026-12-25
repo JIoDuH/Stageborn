@@ -1285,3 +1285,11 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 @media(prefers-reduced-motion:reduce){
   .dashboard>#battlemapDialog:not(.mapExpanded),#inspectorPlaylist{transition:none}
 }
+
+/* Keep narrow workspaces in normal flow; native views must not cover other panes. */
+@media(max-width:950px),(max-height:620px){
+ .dashboard>.webSourceDock:not(.mapExpanded){position:relative;inset:auto;width:100%;height:min(760px,85vh);grid-column:1/-1;order:-1}
+ .dashboard:has(>.webSourceDock:not(.mapExpanded))>#mediaPanel{display:none}
+ .dashboard>.screensPane:not(.inspector){overflow:visible}
+ #inspectorPlaylist{width:min(400px,100%);height:min(50vh,420px)}
+}

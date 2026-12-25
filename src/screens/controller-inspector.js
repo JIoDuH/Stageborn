@@ -36,9 +36,12 @@
     return panel;
   }
   let webDock=null;
+  function rectanglesOverlap(a,b){return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}
   function webDockBounds(node){
     const r=node.getBoundingClientRect();
-    if(!document.querySelector('#inspectorPlaylist')?.hidden)return {x:0,y:0,width:0,height:0};
+    const playlist=document.querySelector('#inspectorPlaylist');
+    const map=document.querySelector('#battlemapDialog');
+    if(map?.open||(!playlist?.hidden&&playlist&&rectanglesOverlap(r,playlist.getBoundingClientRect())))return {x:0,y:0,width:0,height:0};
     return {x:r.left,y:r.top,width:r.width,height:r.height};
   }
   async function closeWebDock(){
@@ -66,7 +69,7 @@
     webDock={id,panel,observer,mutations,resize};
     const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
     minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{panel.classList.toggle('mapExpanded');resize();};
-    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist)mutations.observe(playlist,{attributes:true});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
+    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
     catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
   }
   function webSourcePanel(id,screen){

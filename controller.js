@@ -1287,9 +1287,12 @@
     return panel;
   }
   let webDock=null;
+  function rectanglesOverlap(a,b){return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}
   function webDockBounds(node){
     const r=node.getBoundingClientRect();
-    if(!document.querySelector('#inspectorPlaylist')?.hidden)return {x:0,y:0,width:0,height:0};
+    const playlist=document.querySelector('#inspectorPlaylist');
+    const map=document.querySelector('#battlemapDialog');
+    if(map?.open||(!playlist?.hidden&&playlist&&rectanglesOverlap(r,playlist.getBoundingClientRect())))return {x:0,y:0,width:0,height:0};
     return {x:r.left,y:r.top,width:r.width,height:r.height};
   }
   async function closeWebDock(){
@@ -1317,7 +1320,7 @@
     webDock={id,panel,observer,mutations,resize};
     const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
     minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{panel.classList.toggle('mapExpanded');resize();};
-    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist)mutations.observe(playlist,{attributes:true});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
+    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
     catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
   }
   function webSourcePanel(id,screen){
@@ -1698,7 +1701,7 @@
 
       row.addEventListener('click', choose);
       row.addEventListener('dblclick',()=>{if(screen.ready)playNextTrack(musicId,track);});
-      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track'))e.preventDefault();};row.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
+      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track')){e.preventDefault();e.dataTransfer.dropEffect='move';}};row.ondrop=e=>{if(!e.dataTransfer.types.includes('application/x-stageborn-track'))return;e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
       row.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
@@ -2128,7 +2131,8 @@
   function beginLibraryDrag(kind,keys){libraryDrag={kind,keys:[...keys]};}
   function clearLibraryDrag(){libraryDrag=null;for(const target of document.querySelectorAll('.audioDropTarget'))target.classList.remove('audioDropTarget');}
   window.addEventListener('dragend',clearLibraryDrag);
-  window.addEventListener('drop',clearLibraryDrag);
+  window.addEventListener('drop',()=>queueMicrotask(clearLibraryDrag),true);
+  window.addEventListener('keydown',event=>{if(event.key==='Escape')clearLibraryDrag();});
   function draggedMedia(keys){return selectFilesByKeys(files,keys,keyFor).filter(file=>!file.missing);}
   function dragKeys(event,type){try{const keys=JSON.parse(event.dataTransfer.getData(type));return Array.isArray(keys)&&keys.every(key=>typeof key==='string')?keys:[];}catch{return [];}}
   function readyDropScreen(id){const screen=screens.get(id);return screen?.ready&&!screen.window?.closed?screen:null;}
@@ -2167,7 +2171,7 @@
   // Delegate to the screen list: cards are replaced by renderScreens().
   screenSelector.addEventListener('dragover',event=>{
     const card=event.target.closest('[data-drop-screen]');
-    if(!card||!screenDropKind(card.dataset.dropScreen,libraryDrag))return;
+    if(!card||!libraryDrag||!event.dataTransfer.types.includes(libraryDrag.kind==='map'?mapDragType:libraryDragType)||!screenDropKind(card.dataset.dropScreen,libraryDrag))return;
     event.preventDefault();event.dataTransfer.dropEffect='copy';card.classList.add('audioDropTarget');
   });
   screenSelector.addEventListener('dragleave',event=>{
@@ -2178,6 +2182,7 @@
     const card=event.target.closest('[data-drop-screen]');if(!card)return;
     card.classList.remove('audioDropTarget');
     const id=card.dataset.dropScreen,screen=readyDropScreen(id);
+    if(!event.dataTransfer.types.includes(mapDragType)&&!event.dataTransfer.types.includes(libraryDragType))return;
     const kind=event.dataTransfer.types.includes(mapDragType)?'map':'media';
     const keys=dragKeys(event,kind==='map'?mapDragType:libraryDragType);
     if(!screenDropKind(id,{kind,keys}))return;

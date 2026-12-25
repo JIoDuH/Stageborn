@@ -76,7 +76,7 @@
 
       row.addEventListener('click', choose);
       row.addEventListener('dblclick',()=>{if(screen.ready)playNextTrack(musicId,track);});
-      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track'))e.preventDefault();};row.ondrop=e=>{e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
+      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track')){e.preventDefault();e.dataTransfer.dropEffect='move';}};row.ondrop=e=>{if(!e.dataTransfer.types.includes('application/x-stageborn-track'))return;e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
       row.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
