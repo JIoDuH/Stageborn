@@ -122,7 +122,10 @@ test('sound icons preserve legacy keys and render distinct scalable drawings',()
     document:{createElement:()=>({})}
   });
   const drawings=Array.from(effectIcons,key=>effectGlyph(key).innerHTML);
-  assert.equal(new Set(drawings).size,40);
+  assert.equal(effectIcons.length,100);
+  assert.equal(new Set(drawings).size,100);
+  assert.equal(effectIcons[40],"axe");
+  assert.equal(effectIcons[99],"heart");
   for(const svg of drawings) assert.match(svg,/viewBox="0 0 32 32"/);
   assert.notEqual(effectGlyph('🪤').innerHTML,drawings[0]);
   assert.equal(effectGlyph('<unknown>').innerHTML,drawings[0]);
