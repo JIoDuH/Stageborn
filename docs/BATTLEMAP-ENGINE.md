@@ -1,6 +1,6 @@
 # Battlemap Engine — Stageborn 1.2.0
 
-**Status:** phase 2 implementation in progress  
+**Status:** implementation stabilized in CI; manual acceptance pending  
 **Branch:** `feature/battlemap-engine`  
 **Base:** `develop` at `040659478d597ca0310235cfdc9190d11bc08efc`
 
@@ -195,3 +195,15 @@ The local editor can be minimized independently of the player scene. Minimize re
 ## Second owner acceptance — 2026-12-24
 
 Opening the local editor in World prepares privately; only explicit World/Battle enters battle. Minimize preserves scene and editor, Close returns to World and discards the editor. New maps start fitted with no grid; saved maps and resumed editors retain settings. Further UI and thaw refinement required before acceptance.
+
+## Workspace stabilization and acceptance gate — 2026-12-25
+
+Latest tested code baseline: `069af12cc92f83da81bba53faec37f41c70e7322`, [CI](https://github.com/JIoDuH/Stageborn/actions/runs/51723059598), successful renderer build, generated-file consistency and npm test on Windows, Debian 12 and Debian 13. PR #28 targets develop and is not merged. Manual artifact acceptance remains pending; exact latest test count and measured FPS/memory are not established.
+
+- GM navigation is independent of the player viewport; verify wheel zoom, middle-button pan, right-button cancellation, primary-button tool use, live ruler/grid snapping and minimap. This supersedes earlier single-camera/gesture defaults where inconsistent.
+- Battlemap drawer reveals leftward from the right control column; playlist reveals upward from player controls. Closing reverses the animation; the main desktop layout must stay stationary. Current track/material is below the compact player in the left column.
+- Library audio drops into playlist and soundboard reference originals; screen drops and soundboard ordering are supported. Verify compatible targets, playlist reveal, cancellation and no unintended playback. Full global drag-and-drop coverage is not claimed.
+- Web Source native dock geometry, overlay routing and control zoom were corrected; verify Foundry without fullscreen toggling, including narrow layouts and restoration of zoom. Prepared map selection uses shared library styling in both themes.
+- Verify static/video maps, layers, fog isolation, physical calibration, Freeze, World/Battle, session recovery, RU/EN, layout and audio continuity on the actual artifact. Record reproducible failures and environment. CI does not replace runtime acceptance.
+
+Relevant commits: 42e2e35, 248c90c, f296517, 1ffd68e, c818689, 069af12. Owner is preparing a test artifact. No functional changes, merge, release or new stage branch until feedback and approval. Next stage: [External Feedback & Reliability](EXTERNAL-FEEDBACK-RELIABILITY.md).

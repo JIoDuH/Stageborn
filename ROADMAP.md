@@ -1,6 +1,6 @@
 # Stageborn roadmap
 
-Updated 2026-12-19. Ordered priorities, not release or delivery commitments.
+Updated 2026-12-25. Ordered priorities, not release or delivery commitments.
 
 ## Current foundation
 
@@ -13,14 +13,15 @@ Development Workflow 2.0 separates fast CI from on-demand packages and focused m
 ## Ordered development priorities
 
 1. **Battlemap Engine (in development for 1.2.0)** — optional static and animated maps for physical tabletop displays, physical grid calibration, square/hex grids, fog of war, navigation, rotation, layers, measurement, pointer and freeze tools. Hidden map data must not be exposed to network clients; client-side masking is insufficient. No digital rules engine required.
-2. **Scene Director** — prepare and switch coordinated scenes across independent screens, images, video, music, sounds, frames, effects and web sources.
+2. **External Feedback & Reliability (approved for 1.2.0)** — after Battlemap manual acceptance, fixes and approved integration into develop; planned branch `feature/external-feedback-reliability`. See [stage plan](docs/EXTERNAL-FEEDBACK-RELIABILITY.md).
 3. **Stageborn Distribution** — AppImage Catalog and AppImageHub; investigate other Linux distribution channels. Submission requirements and acceptance remain to be verified.
-4. **Modular Architecture** — versioned Module API, explicit dependencies, lifecycle, settings, error isolation and safe installation/removal. Consider future module boundaries during stages 2–3 without advancing this stage.
-5. **Atmosphere Engine** — independent Adaptive Soundscape and Visual Atmosphere modules: layered audio, presets, random sound events, weather, smoke, sparks and time-of-day effects.
-6. **Cinematic Engine** — extend Decorative Frames with Parallax Scenes, Living Illustrations (animated introductions settling into still illustrations), JRPG-inspired Battle Transitions and Cinematic Timeline for synchronized media and events.
-7. **Chromecast Engine** — device discovery and independent media casting with frames and effects, without requiring an installed Chromium browser. Practical development depends on hardware access.
-8. **Player Companion** — separate development branch, personalized media and native interactive Foundry character sheets through a first-party integration, World/Character modes and per-player data isolation. No replacement game mechanics or mandatory third-party module. Prototype and validate permissions, mobile behavior and reconnects before integration.
-9. **Stageborn Workshop** — community and premium content packs, local installation, safe extension handling and optional license verification with a humorous Pirate Edition concept. Preserve free core functionality and user data; no hidden telemetry or punitive behavior. Commercial licensing and compatibility with AGPL-3.0-only require separate review. Do not equate lawful source modifications with piracy.
+4. **Scene Director** — prepare and switch coordinated scenes across independent screens, images, video, music, sounds, frames, effects and web sources.
+5. **Modular Architecture** — versioned Module API, explicit dependencies, lifecycle, settings, error isolation and safe installation/removal. Consider future module boundaries during earlier stages without advancing this stage.
+6. **Atmosphere Engine** — independent Adaptive Soundscape and Visual Atmosphere modules: layered audio, presets, random sound events, weather, smoke, sparks and time-of-day effects.
+7. **Cinematic Engine** — extend Decorative Frames with Parallax Scenes, Living Illustrations (animated introductions settling into still illustrations), JRPG-inspired Battle Transitions and Cinematic Timeline for synchronized media and events.
+8. **Chromecast Engine** — device discovery and independent media casting with frames and effects, without requiring an installed Chromium browser. Practical development depends on hardware access.
+9. **Player Companion** — separate development branch, personalized media and native interactive Foundry character sheets through a first-party integration, World/Character modes and per-player data isolation. No replacement game mechanics or mandatory third-party module. Prototype and validate permissions, mobile behavior and reconnects before integration.
+10. **Stageborn Workshop** — community and premium content packs, local installation, safe extension handling and optional license verification with a humorous Pirate Edition concept. Preserve free core functionality and user data; no hidden telemetry or punitive behavior. Commercial licensing and compatibility with AGPL-3.0-only require separate review. Do not equate lawful source modifications with piracy.
 
 ## Conceptual architecture
 
