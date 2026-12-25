@@ -1298,7 +1298,9 @@
   async function closeWebDock(){
     const dock=webDock;if(!dock)return;
     if(screens.has(dock.id)&&!screens.get(dock.id).window?.closed)await window.stagebornWebSource.command(dock.id,'control-close');
-    releaseWebDock(dock.id);renderScreens();
+    dock.panel.classList.add('closing');
+    await Promise.allSettled(dock.panel.getAnimations().map(animation=>animation.finished));
+    if(webDock===dock){releaseWebDock(dock.id);renderScreens();}
   }
   function releaseWebDock(id){
     const dock=webDock;if(!dock||dock.id!==id)return;
@@ -1319,8 +1321,11 @@
     panel.addEventListener('transitionend',resize);
     webDock={id,panel,observer,mutations,resize};
     const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
-    minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{panel.classList.toggle('mapExpanded');resize();};
-    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
+    minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{toggleWorkspaceSize(panel,expand);resize();};
+    try{
+      await Promise.allSettled(panel.getAnimations().map(animation=>animation.finished));
+      if(webDock?.panel!==panel||panel.classList.contains('closing'))return;
+      await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
     catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
   }
   function webSourcePanel(id,screen){
@@ -1625,6 +1630,12 @@
 
   /* Состояние выбора принадлежит музыкальному экрану. */
 
+  const trackSelections = new WeakMap();
+  function playlistSelection(screen) {
+    if (!trackSelections.has(screen)) trackSelections.set(screen, { ids: new Set(), anchor: null });
+    return trackSelections.get(screen);
+  }
+
   function forgetScreenPlaylistState(screenId) {
     musicSelections.delete(screenId);
     if (musicId === screenId) {
@@ -1639,7 +1650,25 @@
     if(!screens.has(id))return;
     musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;
   }
-  function renderMusicTargets(){const root=document.querySelector('#musicTargets');root.replaceChildren();for(const [id,device] of screens){const b=document.createElement('button');b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>{selectMusicTarget(id);selectScreen(id);};root.append(b);}}
+  function renderMusicTargets(){
+    const root=document.querySelector('#musicTargets');
+    // Replacing the hovered button during dragover cancels Chromium's pending drop.
+    const tabs=new Map();
+    for(const button of Array.from(root.children)){
+      if(screens.has(button.musicTarget))tabs.set(button.musicTarget,button);
+      else button.remove();
+    }
+    let index=0;
+    for(const [id,device] of screens){
+      const current=root.children[index++];
+      const b=tabs.get(id) || document.createElement('button');
+      b.musicTarget=id;
+      b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');
+      b.setAttribute('aria-pressed',String(id===musicId));
+      b.onclick=()=>selectScreen(id);
+      if(b!==current)root.insertBefore(b,current||null);
+    }
+  }
   function renderPlaylist() {
     if(!screens.has(musicId)){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
     playlistElement.replaceChildren();
@@ -1668,12 +1697,23 @@
       playlistElement.append(empty);
     }
 
+    const selection = playlistSelection(screen);
+    const ids = playlist.map(track => track.id);
+    globalThis.stagebornMediaSelection.prune(selection.ids, ids);
+    const refreshSelection = () => {
+      for (const [i,row] of Array.from(playlistElement.children).entries()) {
+        if (!playlist[i]) continue;
+        const active = selection.ids.has(ids[i]);
+        row.classList.toggle('selected', active);
+        row.setAttribute('aria-pressed', String(active));
+      }
+    };
     playlist.forEach((track, index) => {
       const row = document.createElement('div');
       row.className = 'playlist-item';
       row.tabIndex = 0;
       row.setAttribute('role', 'button');
-      row.classList.toggle('selected', index === selectedPlaylistIndex);
+
 
       const number = document.createElement('span');
       number.className = 'playlist-number';
@@ -1694,24 +1734,29 @@
 
       row.append(number, name, state);
 
-      const choose = () => {
-        selectedPlaylistIndex = index;
-        renderPlaylist();
+      const choose = event => {
+        selection.anchor = globalThis.stagebornMediaSelection.applyGesture(
+          selection.ids, ids, track.id, event, selection.anchor
+        ).anchor;
+        selectedPlaylistIndex = selection.ids.has(track.id) ? index : ids.indexOf([...selection.ids].at(-1));
+        refreshSelection();
+        updateButtons();
       };
 
       row.addEventListener('click', choose);
       row.addEventListener('dblclick',()=>{if(screen.ready)playNextTrack(musicId,track);});
-      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track')){e.preventDefault();e.dataTransfer.dropEffect='move';}};row.ondrop=e=>{if(!e.dataTransfer.types.includes('application/x-stageborn-track'))return;e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selectedPlaylistIndex=index;renderPlaylist();};
+      row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-track',String(track.id));e.dataTransfer.effectAllowed='move';};row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-stageborn-track')){e.preventDefault();e.dataTransfer.dropEffect='move';}};row.ondrop=e=>{if(!e.dataTransfer.types.includes('application/x-stageborn-track'))return;e.preventDefault();e.stopPropagation();const from=playlist.findIndex(t=>String(t.id)===e.dataTransfer.getData('application/x-stageborn-track'));if(from<0||from===index)return;playlist.splice(index,0,playlist.splice(from,1)[0]);selection.ids.clear();selection.ids.add(track.id);selection.anchor=track.id;selectedPlaylistIndex=index;renderPlaylist();};
       row.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          choose();
+          choose(event);
         }
       });
 
       playlistElement.append(row);
     });
 
+    refreshSelection();
     if (screen.playing) {
       const current = getActiveTrack();
       playlistState.textContent = current
@@ -1741,6 +1786,9 @@
 
     const chosen=filesToAdd.filter(f=>isAudio(f)&&!f.missing);
     for(const file of chosen){const track={id:nextTrackId++,file,name:file.name};screen.playlist.push(track);if(screen.playing)screen.shuffleBag.splice(Math.floor(Math.random()*(screen.shuffleBag.length+1)),0,track.id);}
+    if (!chosen.length) return;
+    const last = screen.playlist.at(-1).id;
+    trackSelections.set(screen, {ids:new Set([last]), anchor:last});
     selectedPlaylistIndex=screen.playlist.length-1;renderPlaylist();say(t('Добавлено: ')+chosen.length);
   }
 
@@ -1877,39 +1925,36 @@
     const screen = getConnectedMusicScreen();
     if (!screen) return;
 
-    const index = selectedPlaylistIndex;
-    const track = screen.playlist[index];
-
-    if (!track) return;
-
-    const wasCurrent = screen.currentTrackId === track.id;
-
-    screen.playlist.splice(index, 1);
-    screen.shuffleBag = screen.shuffleBag.filter(id => id !== track.id);
-
-    selectedPlaylistIndex = screen.playlist.length
-      ? Math.min(index, screen.playlist.length - 1)
-      : -1;
+    const {ids} = playlistSelection(screen);
+    const removed = screen.playlist.filter(track => ids.has(track.id));
+    if (!removed.length) return;
+    const wasCurrent = ids.has(screen.currentTrackId);
+    screen.playlist = screen.playlist.filter(track => !ids.has(track.id));
+    screen.shuffleBag = screen.shuffleBag.filter(id => !ids.has(id));
+    trackSelections.delete(screen);
+    selectedPlaylistIndex = -1;
 
     if (wasCurrent) {
-      if (screen.playing) {
+      if (screen.playing && screen.playlist.length && screen.playlistMode !== 'single') {
         playNextTrack(musicId);
       } else {
         sendToScreen(musicId, { type: 'STOP_AUDIO' });
-        screen.currentTrackId = null;
-        screen.paused = false;
+        resetPlaybackState(screen);
       }
     }
 
     renderPlaylist();
-    say(t('Удалено из плейлиста: ') + track.name);
+    say(t('Удалено из плейлиста: ') + (removed.length===1 ? removed[0].name : removed.length));
   }
 
   async function clearPlaylist() {
     const screen = getConnectedMusicScreen();
     if (!screen) return;
 
+    const target = musicId;
     if (!await askDialog('Очистить музыкальный плейлист этого экрана?',null,'Очистить')) return;
+    if (musicId !== target || screens.get(target) !== screen) return;
+    trackSelections.delete(screen);
 
     sendToScreen(musicId, { type: 'STOP_AUDIO' });
 
@@ -2142,16 +2187,16 @@
   }
   function bindLibraryAudioDrop(target,accept,apply,onHover){
     target.addEventListener('dragover',event=>{
-      if(!event.dataTransfer.types.includes(libraryDragType)||!accept()||libraryDrag?.kind!=='media'||!draggedMedia(libraryDrag.keys).some(isAudio))return;
-      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';target.classList.add('audioDropTarget');onHover?.();
+      if(!event.dataTransfer.types.includes(libraryDragType)||!accept(event)||libraryDrag?.kind!=='media'||!draggedMedia(libraryDrag.keys).some(isAudio))return;
+      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='copy';target.classList.add('audioDropTarget');onHover?.(event);
     });
     target.addEventListener('dragleave',event=>{if(!target.contains(event.relatedTarget))target.classList.remove('audioDropTarget');});
     target.addEventListener('drop',event=>{
       target.classList.remove('audioDropTarget');
-      if(!event.dataTransfer.types.includes(libraryDragType)||!accept())return;
+      if(!event.dataTransfer.types.includes(libraryDragType)||!accept(event))return;
       event.preventDefault();event.stopPropagation();
       const audio=draggedMedia(dragKeys(event,libraryDragType)).filter(isAudio);
-      if(audio.length)apply(audio);
+      if(audio.length)apply(audio,event);
     });
     window.addEventListener('dragend',()=>target.classList.remove('audioDropTarget'));
   }
@@ -2161,7 +2206,18 @@
     updateButtons();
   }
   bindLibraryAudioDrop(document.querySelector('#miniPlayer'),()=>!!readyDropScreen(musicId),audio=>{addFilesToPlaylist(audio);showPlaylistDrawer();},()=>{if(document.querySelector('#inspectorPlaylist').hidden)showPlaylistDrawer();});
-  bindLibraryAudioDrop(document.querySelector('#inspectorPlaylist'),()=>!!readyDropScreen(musicId),addFilesToPlaylist);
+  const playlistDropId = event => event.target.closest('#musicTargets button')?.musicTarget ?? musicId;
+  function followPlaylistTab(event) {
+    const id = playlistDropId(event);
+    if (id !== musicId) selectScreen(id);
+  }
+  bindLibraryAudioDrop(document.querySelector('#inspectorPlaylist'),
+    event => !!readyDropScreen(playlistDropId(event)),
+    (audio,event) => {
+      const id = playlistDropId(event);
+      followPlaylistTab(event);
+      if (musicId === id) addFilesToPlaylist(audio);
+    }, followPlaylistTab);
   bindLibraryAudioDrop(document.querySelector('#soundboard'),()=>!!readyDropScreen(activeScreenId),audio=>{
     const id=activeScreenId;
     const items=audio.map(file=>({id:'effect-'+(++effectSerial),name:file.name.replace(/\.[^.]+$/,''),file,icon:effectIcons[0],volume:80,loop:false}));
@@ -2364,21 +2420,21 @@
   }
 
   let convertingMaps=false;
-  async function convertImagesToMaps(items){
-    if(convertingMaps||!libraryReady||pendingWrites||!items.length||!items.every(f=>files.includes(f)&&isImage(f)&&!f.missing))return;
+  async function convertMediaToMaps(items){
+    if(convertingMaps||!libraryReady||pendingWrites||!items.length||!items.every(f=>files.includes(f)&&(isImage(f)||isVideo(f))&&!f.missing))return;
     convertingMaps=true;
     try{
       const batch=[],targets=visualTargets(),viewport=targets.length===1?battlemapLocalTarget(targets[0])?.battlemapViewport:undefined;
       for(const file of items){
-        const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);
+        const bitmap=await openMapSource(file);
         try{const doc=defaultBattlemapDocument(file,bitmap.width,bitmap.height,viewport);
-          batch.push({id:crypto.randomUUID(),name:(metaFor(file).alias||doc.name).slice(0,120),converted:true,favorite:!!metaFor(file).favorite,tags:[...metaFor(file).tags],folders:[...metaFor(file).folders],map:globalThis.stagebornBattlemapPersistence.serialize({file,doc,kind:'image',layerFiles:[]},f=>files.includes(f)?fileKeys.get(f):null)});
+          batch.push({id:crypto.randomUUID(),name:(metaFor(file).alias||doc.name).slice(0,120),converted:true,favorite:!!metaFor(file).favorite,tags:[...metaFor(file).tags],folders:[...metaFor(file).folders],map:globalThis.stagebornBattlemapPersistence.serialize({file,doc,kind:mediaKind(file),layerFiles:[]},f=>files.includes(f)?fileKeys.get(f):null)});
         }finally{bitmap.close();}
       }
       if(items.some(f=>!files.includes(f)||f.missing)||pendingWrites)throw Error('library changed');
       mapCatalog.saveMany(batch);selection.clear();selected=-1;anchor=null;mediaCategory='map';selectedMapIds.clear();for(const entry of batch)selectedMapIds.add(entry.id);mapAnchor=batch[0].id;selectedMapId=batch[0].id;collectionId='all';
       document.querySelectorAll('#mediaTabs button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.category==='map')));render();renderMapCatalog();say(t('Карты созданы: ')+batch.length);
-    }catch(error){console.warn(error);say('Не удалось преобразовать изображения в карты.');}finally{convertingMaps=false;}
+    }catch(error){console.warn(error);say('Не удалось преобразовать файлы в карты.');}finally{convertingMaps=false;}
   }
   function mapMaterialMenu(item,event){
     if(!selectedMapIds.has(item.id)){
@@ -2440,11 +2496,11 @@
     if(!selectedMapIds.size)mapAnchor=null;
     selectedMapId=[...selectedMapIds].at(-1)??null;
     for(const item of items){
-      const row=document.createElement('button');row.type='button';row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));row.classList.toggle('selected',selectedMapIds.has(item.id));
+      const row=document.createElement('div');row.tabIndex=0;row.setAttribute('role','button');row.className='item preparedMapItem';row.dataset.mapId=item.id;row.setAttribute('aria-pressed',String(selectedMapIds.has(item.id)));row.classList.toggle('selected',selectedMapIds.has(item.id));
       const base=files.find(f=>fileKeys.get(f)===item.map.base);
       const thumb=document.createElement(base&&isImage(base)?'img':'div');thumb.className='thumb';
       if(base&&isImage(base)){thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumbFiles.set(thumb,base);thumbObserver.observe(thumb);}
-      else{thumb.textContent='▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
+      else{thumb.textContent=base&&isVideo(base)?'▶':'▧';thumb.style.cssText='display:grid;place-items:center;font-size:32px;color:var(--gold-light)';}
       const name=document.createElement('div');name.className='name';name.textContent=item.name;row.append(thumb,name);if(mapMissing(item))markUnavailable(row,thumb);
       if(item.favorite){const star=document.createElement('span');star.className='favoriteMark';star.textContent='★';star.title=t('Избранное');row.append(star);}
       row.onclick=event=>{
@@ -2455,7 +2511,7 @@
       };
       row.ondblclick=()=>{const targets=visualTargets(),id=targets.length===1?targets[0]:null,screen=id?battlemapLocalTarget(id):null;if(screen)launchPreparedBattlemap(id,screen,item.id);else loadPreparedBattlemap(item.id);};
       row.oncontextmenu=e=>{e.preventDefault();mapMaterialMenu(item,e);};
-      row.onkeydown=e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
+      row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();row.onclick(e);return;}if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();const r=row.getBoundingClientRect();mapMaterialMenu(item,{clientX:r.left,clientY:r.bottom});}};
       row.draggable=true;
       row.ondragstart=e=>{const ids=selectedMapIds.has(item.id)?[...selectedMapIds]:[item.id];beginLibraryDrag('map',ids);e.dataTransfer.setData('application/x-stageborn-map-items',JSON.stringify(ids));e.dataTransfer.effectAllowed='copy';};
       list.append(row);
@@ -2520,7 +2576,7 @@
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
   function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent=t('Оформление: ')+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,labelText] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t(labelText),v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append(t('Рамка'),select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [labelText,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t(labelText);b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
   function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [labelText,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t(labelText);b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(selectedMapIds.size){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;syncSelection();}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>isImage(f)&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertImagesToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function materialMenu(file,event){if(selectedMapIds.size){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;syncSelection();}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>(isImage(f)||isVideo(f))&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertMediaToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
@@ -3354,6 +3410,20 @@
     return true;
   }
   const battlemapDialog=document.querySelector('#battlemapDialog');
+  // Animate actual bounds so the embedded native Web Source follows the host.
+  function toggleWorkspaceSize(panel,button){
+    const before=panel.getBoundingClientRect();
+    panel.sizeAnimation?.cancel();
+    const expanded=panel.classList.toggle('mapExpanded');
+    button.setAttribute('aria-pressed',String(expanded));
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const bounds=({left,top,width,height})=>({
+      position:'fixed',inset:'auto',left:left+'px',top:top+'px',
+      width:width+'px',height:height+'px',zIndex:1000,margin:'0px'
+    });
+    panel.sizeAnimation=panel.animate([bounds(before),bounds(panel.getBoundingClientRect())],
+      {duration:220,easing:'ease-in-out'});
+  }
   function showBattlemapEditor(){
     battlemapDialog.show();battlemapDialog.classList.remove('mapExpanded');
     document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
@@ -3369,8 +3439,7 @@
   }
   battlemapDialog.addEventListener('close',()=>{
     syncBattlemapControlState();
-    battlemapDialog.classList.remove('mapExpanded');
-    document.querySelector('#mapExpand').setAttribute('aria-pressed','false');
+    battlemapDialog.sizeAnimation?.cancel();
   });
   const battlemapForm=document.querySelector('#battlemapForm');
   let battlemapEdit=null,battlemapOpening=false;
@@ -3755,6 +3824,11 @@
     const view=globalThis.stagebornBattlemapGeometry.fitMapView(doc.map,viewport||doc.map,0);doc.view={...view,zoom:Math.max(.01,Math.min(32,view.zoom))};
     return globalThis.stagebornBattlemapFog.enable(doc,crypto.randomUUID());
   }
+  async function openMapSource(file){
+    if(isVideo(file))return globalThis.stagebornBattlemapVideo.preview(file);
+    const image=await globalThis.stagebornBattlemapAssets.bitmap(file);
+    return {image,width:image.width,height:image.height,close:()=>image.close()};
+  }
   async function editBattlemap(event=null,prepared=null,catalogId=null,targetId=null,enterBattle=false){
     if(battlemapOpening||battlemapDialog.open)return;
     if(battlemapEdit){
@@ -3764,20 +3838,21 @@
     const ids=targetId?[targetId]:visualTargets(),id=ids[0],screen=ids.length===1?battlemapLocalTarget(id):null;
     // Draft preparation does not require a player display.
     if(!prepared&&typeof selectedMapId!=='undefined'&&selectedMapId&&(!screen?.battlemap||screen.battlemapWorld||selectedMapId!==screen.battlemapCatalogId)){loadPreparedBattlemap(selectedMapId,targetId,enterBattle);return;}
-    const chosen=chosenFiles();
+    // Only a catalog selection or an existing map assignment can supply a base.
     const existing=prepared||screen?.battlemap;
-    const file=prepared?prepared.file:chosen.length===0?existing?.file:chosen.length===1?chosen[0]:null;
-    if(!prepared&&existing?.file===file&&screen?.battlemapCatalogId)catalogId=screen.battlemapCatalogId;
-    if(!globalThis.stagebornBattlemapAssets.available(file)||file.missing||!isImage(file)){openBattlemapCatalog(targetId,enterBattle);return;}
-    let doc=existing?.file===file?existing.doc:null;
+    const file=existing?.file;
+    if(!existing?.doc || !globalThis.stagebornBattlemapAssets.available(file) ||
+       !(isImage(file)||isVideo(file)) || existing.kind!==mediaKind(file)){
+      openBattlemapCatalog(targetId,enterBattle);
+      return;
+    }
+    if(!prepared)catalogId=screen.battlemapCatalogId;
+    let doc=existing.doc;
     battlemapOpening=true;
-    const kind='image';
+    const kind=existing.kind;
     let source;
     try{
-      const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(file);source={image:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()};
-      if(!doc){
-          doc=defaultBattlemapDocument(file,source.width,source.height,screen?.battlemapViewport);
-      }
+      source=await openMapSource(file);
       doc=globalThis.stagebornBattlemapFog.enable(doc,crypto.randomUUID());
       if(screen&&battlemapLocalTarget(id)!==screen)return;
       releaseLayerBitmaps();
@@ -3797,11 +3872,31 @@
   }
   function openBattlemapCatalog(targetId,enterBattle=false){
     if(!mapCatalog)return;
-    const items=mapCatalog.list();if(!items.length){say('Выбери одно доступное изображение или видео в медиатеке.');return;}
-    const dialog=document.createElement('dialog'),form=document.createElement('form');form.method='dialog';
-    const label=document.createElement('label'),select=document.createElement('select');label.textContent=t('Подготовленные карты');for(const item of items)select.add(new Option(item.name,item.id));label.append(select);
-    const open=document.createElement('button');open.value='open';open.textContent=t('Открыть подготовленную карту');const cancel=document.createElement('button');cancel.value='cancel';cancel.textContent=t('Закрыть');form.append(label,open,cancel);dialog.append(form);document.body.append(dialog);
-    dialog.addEventListener('close',()=>{const id=select.value,accepted=dialog.returnValue==='open';dialog.remove();if(accepted)loadPreparedBattlemap(id,targetId,enterBattle);},{once:true});dialog.showModal();
+    const items=mapCatalog.list();
+    if(!items.length){
+      say('В медиатеке выбери изображение или видео и нажми ПКМ → Сделать боевой картой.');
+      return;
+    }
+    const dialog=document.createElement('dialog');
+    dialog.className='mapPicker';
+    const title=document.createElement('h2');
+    title.textContent=t('Подготовленные карты');
+    dialog.setAttribute('aria-label',title.textContent);
+    const list=document.createElement('div');
+    for(const item of items){
+      const button=document.createElement('button');
+      button.textContent=item.name;
+      button.disabled=mapMissing(item);
+      button.onclick=()=>{dialog.close();loadPreparedBattlemap(item.id,targetId,enterBattle);};
+      list.append(button);
+    }
+    const cancel=document.createElement('button');
+    cancel.textContent=t('Закрыть');
+    cancel.onclick=()=>dialog.close();
+    dialog.append(title,list,cancel);
+    document.body.append(dialog);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.showModal();
   }
   const catalogSelect=document.querySelector('#battlemapCatalogSelect');
   const mapCatalog=catalogSelect?globalThis.stagebornBattlemapCatalog.open(localStorage):null;
@@ -3864,8 +3959,7 @@
   const revealAll=document.querySelector('#battlemapFogRevealAll');
   if(revealAll)revealAll.onclick=()=>{if(!battlemapEdit)return;try{const doc=readBattlemapFields(battlemapEdit.doc),fog=globalThis.stagebornBattlemapFog;const points=fog.rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map);battlemapEdit.doc=fog.edit(doc,'reveal',points,crypto.randomUUID());battlemapEdit.liveFailed=false;if(fogToggle)fogToggle.checked=true;redrawBattlemapPreview();}catch{battlemapError('Недопустимые настройки карты.');}};
   document.querySelector('#mapExpand')?.addEventListener('click',event=>{
-    const expanded=battlemapDialog.classList.toggle('mapExpanded');
-    event.currentTarget.setAttribute('aria-pressed',String(expanded));
+    toggleWorkspaceSize(battlemapDialog,event.currentTarget);
     paintBattlemapPreview();
   });
   document.querySelector('#mapGridShortcut')?.addEventListener('click',()=>{

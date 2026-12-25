@@ -993,7 +993,7 @@ html[data-theme=relic] .library-column-heading span {
 
 .dashboard{grid-template-columns:minmax(210px,15%) minmax(0,1fr) minmax(270px,28%)} .screenSelector{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 1 auto;max-height:32vh;gap:5px}.screenCard{padding:4px;gap:2px}.screenHeading{display:flex;flex-direction:column;align-items:stretch;gap:2px}.screenActions{justify-content:flex-end}.screenSelect{padding:3px;min-width:0;width:100%}.screenConnection{font-size:10px}.noScreens{grid-column:1/-1} #mixerDock{overflow:auto;min-height:0} #mixerDock .audioPanel{padding:5px} #playerDock{position:relative;flex:none;border:1px solid var(--border);border-radius:5px;padding:6px;background:var(--leather-light)} #miniPlayer{display:flex;gap:6px;align-items:center} #miniTrack{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #miniPlayer button{padding:5px 12px} #inspectorPlaylist{position:absolute;bottom:100%;left:15%;right:15%;max-height:65vh;overflow:auto;z-index:30;background:var(--leather);border:1px solid var(--gold);padding:12px;border-radius:5px} #inspectorPlaylist .playlistSection{background:var(--leather);color:var(--parchment)} #inspectorPlaylist .playlist-item{color:var(--ink)} #playlistMode{background:var(--leather);color:var(--parchment);border:1px solid var(--border);padding:5px} #soundboard{margin-top:12px;border-top:1px solid var(--border);padding-top:8px} #effectList>div{display:flex;gap:4px;margin-top:5px} #effectList>div>button:first-child{flex:1;min-width:0;overflow-wrap:anywhere} #selectionCount{font-size:12px;color:var(--ink)} @media(max-width:950px),(max-height:620px){.dashboard{grid-template-columns:1fr}#inspectorPlaylist{left:0;right:0}.screenSelector{max-height:none}}
 
-.dashboard{grid-template-columns:minmax(240px,20%) minmax(0,1fr) minmax(250px,25%)}
+.dashboard{grid-template-columns:minmax(240px,20%) minmax(0,1fr) minmax(300px,25%)}
 #screenSelector{flex:0 0 auto;max-height:34vh;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}.screenHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.screenActions{display:flex;gap:2px}.screenActions button{min-width:20px;width:20px;padding:2px;min-height:24px}.screenSelect{padding:2px;font-size:12px}.screenTitle{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.screenConnection{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.screenCard{padding:3px}#mixerDock{flex:1;overflow:auto;min-height:0}#mixerDock .mixerChannel{padding:2px;gap:1px}#mixerDock .audioPanel{gap:3px}#mixerDock input[type=range]{margin:0}#mixerDock label{font-size:12px}
 .inspector{overflow:hidden}#inspectorSettings{flex:0 1 auto;overflow:auto;min-height:0;max-height:53%}#soundboard{display:flex;flex:1 1 170px;min-height:120px;flex-direction:column;gap:4px;overflow:hidden;margin-top:4px}#effectList{display:grid;flex:1;min-height:48px;gap:4px;overflow:hidden;container-type:size}#effectList .effectPad{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:0;min-width:0;padding:3px;overflow:hidden;font-size:clamp(10px,4cqh,16px)}.effectPad span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.effectPad.effectActive{outline:2px solid var(--gold-light);outline-offset:-2px;background:var(--burgundy)!important}.effectTools,#effectPages{display:flex;align-items:center;gap:4px;justify-content:space-between}.effectTools button,#effectPages button{padding:4px 6px;font-size:12px}#soundboard small{font-size:10px}#effectPage{font-size:11px}.effectDialog{background:var(--leather);color:var(--parchment);border:1px solid var(--gold);border-radius:8px;max-width:min(90vw,440px);padding:18px}.effectDialog::backdrop{background:#0009}.effectDialog form,.effectDialog label{display:grid;gap:8px}.effectDialog input,.effectDialog select{max-width:100%;color:var(--ink);background:var(--parchment-light);padding:5px}.effectDialog label:has(input[type=checkbox]){display:flex}.effectDialog input[type=file]{display:block!important}.playlistHelp{font-size:12px;color:var(--parchment);margin:3px 0}#musicSeek{width:clamp(70px,14vw,240px)}#musicTime{font-size:11px;white-space:nowrap}#miniPlayer{flex-wrap:wrap}#inspectorPlaylist .playlist-controls{grid-template-columns:repeat(4,minmax(0,1fr))}#inspectorPlaylist #addToPlaylist{grid-column:1/-1}#inspectorPlaylist #playlist{max-height:30vh;overflow:auto}html[data-theme=relic] #quickAdd{background:linear-gradient(var(--burgundy-light),var(--burgundy));background-blend-mode:normal}
 @media(max-width:950px),(max-height:620px){.dashboard{grid-template-columns:1fr}#screenSelector{max-height:240px}#mixerDock{max-height:340px}.inspector{overflow:visible}#inspectorSettings{max-height:none}#soundboard{flex:none;height:300px}#inspectorPlaylist .playlist-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -1203,15 +1203,13 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 /* Non-modal battlemap drawer: cover the left two dashboard columns only. */
 .dashboard{position:relative}
 .dashboard>#battlemapDialog{position:absolute;inset:0 auto 0 0;margin:0;width:calc(100% - max(270px,28%) - 12px);height:100%;max-width:none;max-height:none;z-index:24;padding:8px}
-.dashboard>#battlemapDialog[open]{display:block;animation:battlemapDrawerIn .18s ease-out}
-@keyframes battlemapDrawerIn{from{transform:translateX(-100%);opacity:0}to{transform:translateX(0);opacity:1}}
+.dashboard>#battlemapDialog[open]{display:block}
 .dashboard>#battlemapDialog.mapExpanded{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1000;border-radius:0}
 
 #battlemapDialog .mapWorkspace{grid-template-columns:48px minmax(0,1fr) minmax(175px,29%)}
 #battlemapDialog .mapTools button{min-width:32px;min-height:36px}
 #playerDock{z-index:25}
 @media(max-width:950px),(max-height:620px){.dashboard>#battlemapDialog:not(.mapExpanded){position:relative;inset:auto;width:100%;height: min(760px,85vh);grid-column:1/-1;order:-1}.dashboard:has(>#battlemapDialog[open]:not(.mapExpanded))>#mediaPanel,.dashboard:has(>#battlemapDialog[open]:not(.mapExpanded))>.screensPane:not(.inspector){display:none}}
-@media(prefers-reduced-motion:reduce){.dashboard>#battlemapDialog[open]{animation:none}}
 
 .dashboard>.webSourceDock{position:absolute;inset:0 auto 0 0;width:calc(100% - max(250px,25%) - 12px);height:100%;z-index:24;display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--gold);border-radius:6px;background:var(--leather);box-sizing:border-box}.webDockBar{display:flex;align-items:center;gap:4px}.webDockBar h2{margin:0;flex:1}.webDockHost{flex:1;min-height:0;background:#000}.dashboard>.webSourceDock.mapExpanded{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1000}.webDockBar button{width:36px;height:34px;padding:4px;font-size:18px}
 
@@ -1222,9 +1220,6 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 .dashboard>#mediaPanel{grid-column:2;grid-row:1}
 .dashboard>.inspector{grid-column:3;grid-row:1}
 }
-.dashboard>#battlemapDialog[open],.dashboard>.webSourceDock{animation:battlemapDrawerIn .18s ease-out}
-@keyframes battlemapDrawerIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
-@media(prefers-reduced-motion:reduce){.dashboard>#battlemapDialog[open],.dashboard>.webSourceDock{animation:none}}
 .library-column-files .item.missingMaterial{border:2px solid #a74036;box-shadow:inset 0 0 0 1px #a74036}
 .missingThumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#2b2018}
 .missingThumb .thumb{width:100%;height:100%;object-fit:cover;filter:brightness(.45)}
@@ -1256,34 +1251,28 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 @media(prefers-reduced-motion:reduce){#inspectorPlaylist{animation:none}}
 
 /* Drawer edges stay anchored; clipping never moves the workspace or native views. */
-.dashboard>#battlemapDialog:not(.mapExpanded),#inspectorPlaylist{
+#inspectorPlaylist{
   animation:none;
   transition:clip-path .18s ease,opacity .18s ease,display .18s allow-discrete;
 }
-.dashboard>#battlemapDialog:not([open]):not(.mapExpanded){clip-path:inset(0 0 0 100%);opacity:0;pointer-events:none}
-.dashboard>#battlemapDialog[open]:not(.mapExpanded){clip-path:inset(0);opacity:1}
 #inspectorPlaylist[hidden]{clip-path:inset(100% 0 0 0);opacity:0;pointer-events:none}
 #inspectorPlaylist:not([hidden]){clip-path:inset(0);opacity:1}
 @starting-style{
-  .dashboard>#battlemapDialog[open]:not(.mapExpanded){clip-path:inset(0 0 0 100%);opacity:0}
   #inspectorPlaylist:not([hidden]){clip-path:inset(100% 0 0 0);opacity:0}
 }
-.dashboard>.webSourceDock{animation:none}
 .webDockHost{min-width:0}
 @media(min-width:1001px) and (min-height:621px){
   .dashboard{overflow:clip}
   .dashboard>.screensPane:not(.inspector){overflow:visible}
 }
-.dashboard>.screensPane:not(.inspector)>#playerDock{margin-top:auto;min-width:0;flex:none;z-index:25}
 #miniPlayer{display:flex;flex-direction:column;align-items:stretch;gap:5px}
-#miniPlayer .playerControls{order:-1;flex-wrap:wrap;justify-content:flex-start}
+#miniPlayer .playerControls{order:-1;flex-wrap:nowrap;justify-content:flex-start}
 #miniPlayer .miniVolume{flex:1 1 80px;justify-content:flex-start}
 #miniPlayer .miniVolume input{flex:1;min-width:35px;width:60px;max-width:100px}
-#inspectorPlaylist{left:0;right:auto;bottom:100%;width:min(400px,calc(100vw - 48px));max-width:none}
 #currentMaterial{flex:none;min-width:0;overflow-wrap:anywhere}
 .audioDropTarget{outline:2px solid var(--gold-light);outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){
-  .dashboard>#battlemapDialog:not(.mapExpanded),#inspectorPlaylist{transition:none}
+  #inspectorPlaylist{transition:none}
 }
 
 /* Keep narrow workspaces in normal flow; native views must not cover other panes. */
@@ -1291,5 +1280,42 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
  .dashboard>.webSourceDock:not(.mapExpanded){position:relative;inset:auto;width:100%;height:min(760px,85vh);grid-column:1/-1;order:-1}
  .dashboard:has(>.webSourceDock:not(.mapExpanded))>#mediaPanel{display:none}
  .dashboard>.screensPane:not(.inspector){overflow:visible}
- #inspectorPlaylist{width:min(400px,100%);height:min(50vh,420px)}
+ #inspectorPlaylist{height:min(50vh,420px)}
+}
+
+/* Align the drawer to the outer edges of its positioned parent. */
+.inspector>#playerDock{margin-top:auto;min-width:0;flex:none;--dock-edge:-1px;container-type:inline-size}
+html[data-theme=relic] #playerDock{--dock-edge:-2px}
+#playerDock>#inspectorPlaylist{inset:auto var(--dock-edge) 100%;width:auto;max-width:none}
+#clearPlaylist{margin-inline-start:auto}
+#miniPlayer .playerControls>*{flex-shrink:0}
+#miniPlayer .playerControls .miniVolume{flex:1;min-width:0}
+#miniPlayer .miniVolume input{min-width:0;width:0}
+@container (max-width:410px){
+  #miniPlayer :is(.playerControls,.transport,.modeControls){gap:2px}
+  #miniPlayer .modeControls{padding-left:2px}
+  #miniPlayer .playerIcon{width:clamp(19px,7cqw,26px);height:26px;min-width:0;padding:1px}
+  #miniPlayer .miniVolume :is(span,svg){display:none}
+  #miniPlayer #togglePlaylist{min-width:26px}
+}
+@container (max-width:300px){
+  #miniPlayer #playlistCount{display:none}
+  #miniPlayer .playerIcon svg{width:13px;height:13px}
+}
+.mapPicker>div{display:grid;gap:5px;max-height:55vh;overflow:auto;margin:12px 0}
+.mapPicker>div button{text-align:left;overflow-wrap:anywhere}
+
+/* Only entering and leaving the workspace use a horizontal reveal. */
+.dashboard>:is(#battlemapDialog,.webSourceDock){
+  clip-path:inset(0);
+  transition:clip-path .18s ease,display .18s allow-discrete;
+}
+.dashboard>:is(#battlemapDialog:not([open]),.webSourceDock.closing){
+  clip-path:inset(0 0 0 100%);pointer-events:none;
+}
+@starting-style{
+  .dashboard>:is(#battlemapDialog[open],.webSourceDock){clip-path:inset(0 0 0 100%)}
+}
+@media(prefers-reduced-motion:reduce){
+  .dashboard>:is(#battlemapDialog,.webSourceDock){transition:none}
 }

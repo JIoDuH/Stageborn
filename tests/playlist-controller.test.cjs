@@ -21,7 +21,7 @@ function setup({ language='ru', ready = true, missing = false, empty = false, co
     askDialog: async () => confirm,
     document: { querySelector: () => ({ replaceChildren() {} }) }
   });
-  const api = vm.runInContext(source + '\nrenderPlaylist = () => {}; renderMusicTargets = () => {};\n;({startPlaylist, playNextTrack, pausePlaylist, resumePlaylist, stopPlaylist, clearPlaylist})', context);
+  const api = vm.runInContext(source + '\nrenderPlaylist = () => {}; renderMusicTargets = () => {};\n;({playlistSelection, removePlaylistTrack, startPlaylist, playNextTrack, pausePlaylist, resumePlaylist, stopPlaylist, clearPlaylist})', context);
   return { api, screen, messages, notices };
 }
 
@@ -124,3 +124,34 @@ test('automatic selection stops when all originals are missing',()=>{const {api,
 
 test('resume refuses a track whose original disappeared during pause',()=>{const {api,screen,messages,notices}=setup();api.startPlaylist();api.pausePlaylist();screen.playlist[0].file.missing=true;api.resumePlaylist();assert.deepEqual(messages.map(m=>m.type),['PLAY_AUDIO','PAUSE_AUDIO','STOP_AUDIO']);assert.equal(screen.currentTrackId,null);assert.match(notices.at(-1),/недоступен/);});
 test('empty active playlist stops the renderer',()=>{const {api,screen,messages}=setup();api.startPlaylist();screen.playlist=[];api.playNextTrack('controller');assert.deepEqual(messages.map(m=>m.type),['PLAY_AUDIO','STOP_AUDIO']);assert.equal(screen.playing,false);});
+
+test('bulk removal keeps another track playing and prunes the shuffle queue', () => {
+  const {api,screen,messages}=setup();
+  screen.playlist.push({id:2,name:'second',file:{}},{id:3,name:'third',file:{}});
+  screen.shuffleBag=[1,2,3];
+  screen.playing=true;
+  screen.currentTrackId=2;
+  const selected=api.playlistSelection(screen).ids;
+  selected.add(1);
+  selected.add(3);
+  api.removePlaylistTrack();
+  assert.deepEqual(screen.playlist.map(t=>t.id),[2]);
+  assert.deepEqual(screen.shuffleBag,[2]);
+  assert.equal(screen.currentTrackId,2);
+  assert.equal(messages.length,0);
+  api.removePlaylistTrack();
+  assert.equal(screen.playlist.length,1);
+});
+
+test('removing a playing single stops it without clearing the other tracks', () => {
+  const {api,screen,messages}=setup();
+  screen.playlist.push({id:2,name:'second',file:{}});
+  screen.playlistMode='single';
+  screen.currentTrackId=1;
+  screen.playing=true;
+  api.playlistSelection(screen).ids.add(1);
+  api.removePlaylistTrack();
+  assert.equal(messages.at(-1).type,'STOP_AUDIO');
+  assert.equal(screen.playing,false);
+  assert.equal(screen.playlist[0].id,2);
+});

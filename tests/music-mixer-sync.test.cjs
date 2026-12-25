@@ -14,3 +14,34 @@ test('player mute and mixer music mute use the same audio settings',()=>{
  mute.onclick();assert.equal(music.muted,true);assert.equal(check.checked,true);assert.equal(music.volume,65);
  mute.onclick();assert.equal(music.muted,false);assert.deepEqual(sent,[true,false]);
 });
+
+test('drag hover and direct drop both route to the indicated playlist tab',()=>{
+ const source=read('src/audio/controller-soundboard.js'),added=[];
+ let drop,hover,accept;
+ const ctx=vm.createContext({
+   musicId:'controller',document:{querySelector:()=>({})},
+   bindLibraryAudioDrop:(_,ready,apply,over)=>{accept=ready;drop=apply;hover=over;},
+   readyDropScreen:id=>id!=='offline',selectScreen:id=>{ctx.musicId=id;},
+   addFilesToPlaylist:audio=>added.push([ctx.musicId,audio])
+ });
+ vm.runInContext(source.slice(source.indexOf('const playlistDropId'),source.indexOf("bindLibraryAudioDrop(document.querySelector('#soundboard')")),ctx);
+ const event=id=>({target:{closest:()=>id?{musicTarget:id}:null}});
+ assert.equal(accept(event('offline')),false);
+ hover(event('screen-1'));
+ assert.equal(ctx.musicId,'screen-1');
+ drop(['a','b'],event(null));
+ drop(['c'],event('controller'));
+ assert.deepEqual(added,[['screen-1',['a','b']],['controller',['c']]]);
+});
+
+test('hovered playlist tab survives re-render until the browser delivers drop',()=>{
+ const source=read('src/audio/controller-playlist.js');
+ const tab={musicTarget:'screen-1',setAttribute(){}};
+ const root={children:[tab]};
+ const ctx=vm.createContext({document:{querySelector:()=>root},screens:new Map([['screen-1',{playlist:[]}]]),
+   musicId:'screen-1',getScreenName:id=>id});
+ vm.runInContext(source.slice(source.indexOf('function renderMusicTargets'),source.indexOf('function renderPlaylist')),ctx);
+ ctx.renderMusicTargets();
+ assert.equal(root.children[0],tab);
+ assert.equal(tab.textContent,'screen-1 (0)');
+});

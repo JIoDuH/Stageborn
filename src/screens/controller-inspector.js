@@ -47,7 +47,9 @@
   async function closeWebDock(){
     const dock=webDock;if(!dock)return;
     if(screens.has(dock.id)&&!screens.get(dock.id).window?.closed)await window.stagebornWebSource.command(dock.id,'control-close');
-    releaseWebDock(dock.id);renderScreens();
+    dock.panel.classList.add('closing');
+    await Promise.allSettled(dock.panel.getAnimations().map(animation=>animation.finished));
+    if(webDock===dock){releaseWebDock(dock.id);renderScreens();}
   }
   function releaseWebDock(id){
     const dock=webDock;if(!dock||dock.id!==id)return;
@@ -68,8 +70,11 @@
     panel.addEventListener('transitionend',resize);
     webDock={id,panel,observer,mutations,resize};
     const dismiss=()=>closeWebDock().catch(error=>say('Web Source: '+error.message));
-    minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{panel.classList.toggle('mapExpanded');resize();};
-    try{await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
+    minimize.onclick=close.onclick=dismiss;expand.onclick=()=>{toggleWorkspaceSize(panel,expand);resize();};
+    try{
+      await Promise.allSettled(panel.getAnimations().map(animation=>animation.finished));
+      if(webDock?.panel!==panel||panel.classList.contains('closing'))return;
+      await window.stagebornWebSource.command(id,'control',screen.webURL,{bounds:webDockBounds(host)});active=true;observer.observe(host);observer.observe(panel);observer.observe(document.querySelector('.dashboard'));const playlist=document.querySelector('#inspectorPlaylist');if(playlist){mutations.observe(playlist,{attributes:true});observer.observe(playlist);}const map=document.querySelector('#battlemapDialog');if(map)mutations.observe(map,{attributes:true,attributeFilter:['open','class']});window.addEventListener('resize',resize);resize();requestAnimationFrame(()=>requestAnimationFrame(resize));}
     catch(error){observer.disconnect();mutations.disconnect();panel.remove();webDock=null;throw error;}
   }
   function webSourcePanel(id,screen){
