@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 const {app,BrowserWindow,dialog,shell,session,ipcMain,WebContentsView}=require('electron');
 const path=require('node:path');
+// Stageborn is an operator-controlled desktop playback application. Apply before Chromium starts.
+app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 const {startServer}=require('../network/desktop-server.cjs');
 const root=path.resolve(__dirname,'../..');
 const origin='http://127.0.0.1:8765';
@@ -23,7 +25,19 @@ function guard(win,isController=false){
     return {action:'deny'};
   });
 }
-if(!app.requestSingleInstanceLock())app.quit();
+const receiver=require('./receiver.cjs');
+let receiverTarget=null,receiverError=null;
+try{receiverTarget=receiver.receiverURL(process.argv);}catch(error){receiverError=error;}
+if(receiverTarget||receiverError){
+ app.whenReady().then(async()=>{
+   if(receiverError)throw receiverError;
+   const {win,ready}=receiver.openReceiver({BrowserWindow,url:receiverTarget});
+   win.on('closed',()=>app.quit());
+   await ready;
+ }).catch(error=>{dialog.showErrorBox('Stageborn Receiver',error.message);app.quit();});
+ app.on('window-all-closed',()=>app.quit());
+}
+else if(!app.requestSingleInstanceLock())app.quit();
 else {
  app.on('second-instance',()=>{if(controller&&!controller.isDestroyed()){if(controller.isMinimized())controller.restore();controller.focus();}});
  app.whenReady().then(async()=>{
@@ -49,11 +63,19 @@ else {
    });
    ipcMain.handle('stageborn-scan-drop',async(event,roots)=>{authorize(event);return require('../media/drop-import.cjs').scan(roots);});
    ipcMain.handle('stageborn-reveal',(event,file)=>{authorize(event);if(typeof file==='string'&&path.isAbsolute(file))shell.showItemInFolder(file);});
+   let closeGuard=false;
+   controller.on('close',event=>{
+     if(!closeGuard||controller.webContents.isDestroyed()||controller.webContents.isCrashed())return;
+     event.preventDefault();
+     controller.webContents.send('stageborn-close-request');
+   });
+   controller.webContents.on('did-start-navigation',(_event,_url,inPlace,mainFrame)=>{if(mainFrame&&!inPlace)closeGuard=false;});
    ipcMain.handle('stageborn-window-action',(event,action)=>{
      if(event.sender!==controller.webContents||event.senderFrame!==controller.webContents.mainFrame)throw Error('Unauthorized');
      if(action==='minimize')controller.minimize();
      else if(action==='maximize'){if(controller.isMaximized())controller.unmaximize();else controller.maximize();}
-     else if(action==='close')controller.close();
+     else if(action==='guard-close')closeGuard=true;
+     else if(action==='close'){closeGuard=false;controller.close();}
    });
    guard(controller,true);
    controller.webContents.on('did-create-window',win=>{children.add(win);guard(win);win.once("ready-to-show",()=>{if(!win.isDestroyed())win.show();});win.on('closed',()=>children.delete(win));});

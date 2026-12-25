@@ -1,13 +1,13 @@
   /* Отправка изображения или видео */
 
-  function sendSelected() {
+  async function sendSelected() { return sendVisualFile(selectedVisualFile(),visualTargets()); }
+
+  async function sendVisualFile(file,targets) {
     pruneClosedScreens();
-    const targets=visualTargets(),ready=readyVisualTargets();
+    const ready=targets.filter(id=>id!=='controller'&&screens.get(id)?.ready&&!screens.get(id).window?.closed);
     if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
-    if (chosenFiles().length!==1 || selected < 0 || !files[selected]) return;
-
-    const file = files[selected];
+    if(!file)return;
     if(file.missing)return say(t('Оригинальный файл недоступен: ')+file.name);
 
     if (isAudio(file)) {
@@ -20,7 +20,20 @@
       return;
     }
 
+    let sent=0;
     for(const id of ready){const screen=screens.get(id);
+    if(!screen?.ready||screen.window?.closed)continue;
+    if(screen.webBusy)continue;
+    if(screen.webMode==='battle'){
+      screen.webBusy=true;
+      try{
+        if(typeof webDock!=='undefined'&&webDock?.id===id)await closeWebDock();
+        await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none',duration:0});
+        screen.webMode='world';
+      }catch(error){console.warn('Web Source:',error);continue;}
+      finally{screen.webBusy=false;}
+      if(screens.get(id)!==screen||screen.window?.closed||!screen.ready)continue;
+    }
     screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
     sendToScreen(id, {
       type: 'OPEN_FILE',
@@ -28,10 +41,10 @@
       kind: isImage(file) ? 'image' : 'video',
       name: file.name, profile:{frameId:screen.frameId,visualSettings:{...screen.visualSettings}}
     });
-
+    sent++;
     }
     renderScreens();
-    say(t('Отправлено на экраны: ')+ready.length+t(' из ')+targets.length+' · '+file.name+(ready.length<targets.length?t(' (неподключённые пропущены)'):''));
+    say(t('Отправлено на экраны: ')+sent+t(' из ')+targets.length+' · '+file.name);
   }
 
   function supportedMediaFiles(items) {

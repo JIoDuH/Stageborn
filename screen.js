@@ -21,11 +21,12 @@ if (controllerWindow) {
 
 if(params.has('lang'))window.stagebornUI.setLanguage(params.get('lang'));
 let customScreenName=false;
-let screenName = window.stagebornUI.t('Экран ') + screenId.replace('screen-', '');
+let displayNumber=Number(params.get('number'))||screenId.replace('screen-', '');
+let screenName = window.stagebornUI.t('Экран ') + displayNumber;
 function setScreenLanguage(language){
   if(!['ru','en'].includes(language))return;
   window.stagebornUI.setLanguage(language);
-  if(!customScreenName){screenName=window.stagebornUI.t('Экран ')+screenId.replace('screen-','');document.title='Stageborn — '+screenName;}
+  if(!customScreenName){screenName=window.stagebornUI.t('Экран ')+displayNumber;document.title='Stageborn — '+screenName;}
 }
 
 document.title = 'Stageborn — ' + screenName;
@@ -46,6 +47,975 @@ let currentAudioTrackId = null;
 
 /* Орнамент */
 
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.stagebornBattlemapGeometry = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const SQRT3 = Math.sqrt(3);
+
+  function finite(value, name) {
+    if (!Number.isFinite(value)) throw new TypeError(name + ' must be a finite number');
+    return value;
+  }
+
+  function positive(value, name) {
+    finite(value, name);
+    if (value <= 0) throw new RangeError(name + ' must be greater than zero');
+    return value;
+  }
+
+  function normalizeTransform(transform) {
+    if (!transform || typeof transform !== 'object') throw new TypeError('transform is required');
+    return {
+      centerX: finite(transform.centerX, 'centerX'),
+      centerY: finite(transform.centerY, 'centerY'),
+      zoom: positive(transform.zoom, 'zoom'),
+      rotation: finite(transform.rotation === undefined ? 0 : transform.rotation, 'rotation')
+    };
+  }
+
+  function mapToScreen(point, transform, viewport) {
+    const t = normalizeTransform(transform);
+    const width = positive(viewport && viewport.width, 'viewport.width');
+    const height = positive(viewport && viewport.height, 'viewport.height');
+    const x = finite(point && point.x, 'point.x') - t.centerX;
+    const y = finite(point && point.y, 'point.y') - t.centerY;
+    const angle = (t.rotation % 360) * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return {
+      x: width / 2 + (x * cos - y * sin) * t.zoom,
+      y: height / 2 + (x * sin + y * cos) * t.zoom
+    };
+  }
+
+  function screenToMap(point, transform, viewport) {
+    const t = normalizeTransform(transform);
+    const width = positive(viewport && viewport.width, 'viewport.width');
+    const height = positive(viewport && viewport.height, 'viewport.height');
+    const x = (finite(point && point.x, 'point.x') - width / 2) / t.zoom;
+    const y = (finite(point && point.y, 'point.y') - height / 2) / t.zoom;
+    const angle = -(t.rotation % 360) * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return {
+      x: t.centerX + x * cos - y * sin,
+      y: t.centerY + x * sin + y * cos
+    };
+  }
+
+  function distanceBetween(a, b) {
+    const dx = finite(b && b.x, 'b.x') - finite(a && a.x, 'a.x');
+    const dy = finite(b && b.y, 'b.y') - finite(a && a.y, 'a.y');
+    return Math.hypot(dx, dy);
+  }
+
+  function squareCellAt(point, grid) {
+    const size = positive(grid && grid.cellSize, 'grid.cellSize');
+    const originX = finite(grid.originX === undefined ? 0 : grid.originX, 'grid.originX');
+    const originY = finite(grid.originY === undefined ? 0 : grid.originY, 'grid.originY');
+    const x = finite(point && point.x, 'point.x');
+    const y = finite(point && point.y, 'point.y');
+    return {
+      column: Math.floor((x - originX) / size),
+      row: Math.floor((y - originY) / size)
+    };
+  }
+
+  function roundAxial(q, r) {
+    const x = q;
+    const z = r;
+    const y = -x - z;
+    let rx = Math.round(x);
+    let ry = Math.round(y);
+    let rz = Math.round(z);
+    const dx = Math.abs(rx - x);
+    const dy = Math.abs(ry - y);
+    const dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dy > dz) ry = -rx - rz;
+    else rz = -rx - ry;
+    return {q: rx || 0, r: rz || 0};
+  }
+
+  function hexCellAt(point, grid) {
+    const size = positive(grid && grid.cellSize, 'grid.cellSize');
+    const originX = finite(grid.originX ?? 0, 'grid.originX');
+    const originY = finite(grid.originY ?? 0, 'grid.originY');
+    const x = (finite(point && point.x, 'point.x') - originX) / size;
+    const y = (finite(point && point.y, 'point.y') - originY) / size;
+    const orientation = grid.orientation ?? 'pointy';
+    let q;
+    let r;
+    if (orientation === 'pointy') {
+      q = (SQRT3 / 3 * x - y / 3);
+      r = 2 / 3 * y;
+    } else if (orientation === 'flat') {
+      q = 2 / 3 * x;
+      r = (-x / 3 + SQRT3 / 3 * y);
+    } else {
+      throw new RangeError('grid.orientation must be pointy or flat');
+    }
+    return roundAxial(q, r);
+  }
+
+  // Hex cellSize is the circumradius; square cellSize is the side length.
+  function cellCenter(cell, grid) {
+    const size = positive(grid.cellSize, 'grid.cellSize');
+    const ox = finite(grid.originX ?? 0, 'grid.originX');
+    const oy = finite(grid.originY ?? 0, 'grid.originY');
+    if (grid.type === 'square') {
+      return {x: ox + (finite(cell.column, 'column') + 0.5) * size,
+        y: oy + (finite(cell.row, 'row') + 0.5) * size};
+    }
+    if (grid.type !== 'hex') throw new RangeError('unsupported grid type');
+    const q = finite(cell.q, 'q'), r = finite(cell.r, 'r');
+    const orientation = grid.orientation ?? 'pointy';
+    if (orientation === 'pointy') return {x: ox + size * SQRT3 * (q + r / 2), y: oy + size * 1.5 * r};
+    if (orientation === 'flat') return {x: ox + size * 1.5 * q, y: oy + size * SQRT3 * (r + q / 2)};
+    throw new RangeError('grid.orientation must be pointy or flat');
+  }
+
+  function cellVertices(cell, grid) {
+    const center = cellCenter(cell, grid);
+    const size = grid.cellSize;
+    if (grid.type === 'square') {
+      const h = size / 2;
+      return [[-h,-h],[h,-h],[h,h],[-h,h]].map(([x,y]) => ({x:center.x+x,y:center.y+y}));
+    }
+    const offset = (grid.orientation ?? 'pointy') === 'pointy' ? -30 : 0;
+    return Array.from({length:6}, (_, i) => {
+      const angle = (offset + i * 60) * Math.PI / 180;
+      return {x:center.x + size*Math.cos(angle), y:center.y + size*Math.sin(angle)};
+    });
+  }
+
+  function calibratedDistance(a, b, calibration) {
+    const mapDistance = positive(calibration.mapDistance, 'mapDistance');
+    const realDistance = positive(calibration.realDistance, 'realDistance');
+    if (!['mm','cm','m','in','ft'].includes(calibration.unit)) throw new RangeError('invalid calibration unit');
+    return {value: distanceBetween(a,b) / mapDistance * realDistance, unit:calibration.unit};
+  }
+
+  // Grid cell cost derives from existing fictional calibration; hex spacing is center-to-center.
+  function gridMeasurement(a,b,grid,calibration,map){
+    const mode=calibration.measurement||'auto';
+    const free=()=>({a:{...a},b:{...b},...calibratedDistance(a,b,calibration)});
+    if(!grid.visible||grid.type==='none'||mode==='free')return free();
+    const locate=grid.type==='hex'?hexCellAt:squareCellAt;
+    const first=locate(a,grid),last=locate(b,grid);
+    const clamp=p=>map?{x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))}:p;
+    let cells,spacing=grid.cellSize;
+    if(grid.type==='hex'){
+      const q=last.q-first.q,r=last.r-first.r;cells=Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r));spacing*=SQRT3;
+    }else{
+      const x=Math.abs(last.column-first.column),y=Math.abs(last.row-first.row),diagonal=Math.min(x,y),straight=Math.max(x,y)-diagonal;
+      cells=mode==='orthogonal'?x+y:mode==='alternating'?straight+diagonal+Math.floor(diagonal/2):mode==='euclidean'?Math.hypot(x,y):Math.max(x,y);
+    }
+    return {a:clamp(cellCenter(first,grid)),b:clamp(cellCenter(last,grid)),cells,value:cells*spacing/calibration.mapDistance*calibration.realDistance,unit:calibration.unit};
+  }
+
+  // Physical output calibration is independent of fictional map distance.
+  function physicalZoom(mapLength, targetMillimeters, cssPixelsPerMillimeter) {
+    return positive(targetMillimeters,'targetMillimeters') *
+      positive(cssPixelsPerMillimeter,'cssPixelsPerMillimeter') / positive(mapLength,'mapLength');
+  }
+
+  // Preserve the map point beneath a screen anchor during navigation.
+  function anchoredView(view, viewport, anchor, zoom, rotation=view.rotation) {
+    const before=screenToMap(anchor,view,viewport);
+    const next={...view,zoom:positive(zoom,'zoom'),rotation:finite(rotation,'rotation')};
+    const after=screenToMap(anchor,next,viewport);
+    return {...next,centerX:next.centerX+before.x-after.x,centerY:next.centerY+before.y-after.y};
+  }
+  function panView(view, viewport, dx, dy) {
+    const a=screenToMap({x:0,y:0},view,viewport);
+    const b=screenToMap({x:finite(dx,'dx'),y:finite(dy,'dy')},view,viewport);
+    return {...view,centerX:view.centerX+a.x-b.x,centerY:view.centerY+a.y-b.y};
+  }
+  function fitViewport(container,target){
+    const scale=Math.min(positive(container.width,'width')/positive(target.width,'target.width'),positive(container.height,'height')/positive(target.height,'target.height'));
+    const width=target.width*scale,height=target.height*scale;
+    return {width,height,scale,x:(container.width-width)/2,y:(container.height-height)/2};
+  }
+  function viewportCorners(view,viewport){
+    return [[0,0],[viewport.width,0],[viewport.width,viewport.height],[0,viewport.height]].map(([x,y])=>screenToMap({x,y},view,viewport));
+  }
+  function fitMapView(map,viewport,rotation=0){
+    const angle=(finite(rotation,'rotation')%360)*Math.PI/180,w=positive(map.width,'map.width'),h=positive(map.height,'map.height');
+    const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
+    return {centerX:w/2,centerY:h/2,rotation,zoom:Math.min(positive(viewport.width,'width')/(w*c+h*s),positive(viewport.height,'height')/(w*s+h*c))};
+  }
+  return Object.freeze({
+    viewportCorners,fitMapView,fitViewport,
+    anchoredView,panView,
+    cellCenter, cellVertices, calibratedDistance, gridMeasurement, physicalZoom,
+    mapToScreen,
+    screenToMap,
+    distanceBetween,
+    squareCellAt,
+    hexCellAt
+  });
+});
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.stagebornBattlemapDocument = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const VERSION = 1;
+  const MAX_MAP_DIMENSION = 100000;
+  const MAX_LAYERS = 128;
+  const MAX_FOG_REGIONS = 4096;
+  const MAX_POLYGON_POINTS = 2048;
+  const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function isFiniteNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+  }
+
+  function inRange(value, min, max) {
+    return isFiniteNumber(value) && value >= min && value <= max;
+  }
+
+  function validId(value) {
+    return typeof value === 'string' && ID_PATTERN.test(value);
+  }
+
+  function validateMapDocument(doc) {
+    const errors = [];
+    if (!isObject(doc)) return {valid: false, errors: ['document must be an object']};
+    if (doc.schemaVersion !== VERSION) errors.push('unsupported schemaVersion');
+    if (!validId(doc.id)) errors.push('id is invalid');
+    if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) errors.push('name is invalid');
+    if (!isObject(doc.map) ||
+        !inRange(doc.map.width, 1, MAX_MAP_DIMENSION) ||
+        !inRange(doc.map.height, 1, MAX_MAP_DIMENSION) ||
+        (doc.map.assetId !== null && (typeof doc.map.assetId !== 'string' || !doc.map.assetId.trim() || doc.map.assetId.length > 256))) {
+      errors.push('map dimensions or assetId are invalid');
+    }
+    if (!isObject(doc.view) ||
+        !isFiniteNumber(doc.view.centerX) || !isFiniteNumber(doc.view.centerY) ||
+        !inRange(doc.view.zoom, 0.01, 32) || !isFiniteNumber(doc.view.rotation)) {
+      errors.push('view is invalid');
+    }
+    if (!isObject(doc.grid) ||
+        !['none', 'square', 'hex'].includes(doc.grid.type) ||
+        typeof doc.grid.visible !== 'boolean' ||
+        !isFiniteNumber(doc.grid.originX) || !isFiniteNumber(doc.grid.originY) ||
+        (doc.grid.type !== 'none' && !inRange(doc.grid.cellSize, 0.01, MAX_MAP_DIMENSION)) ||
+        !inRange(doc.grid.opacity, 0, 1) ||
+        typeof doc.grid.color !== 'string' || doc.grid.color.length > 32 ||
+        (doc.grid.type === 'hex' && !['pointy', 'flat'].includes(doc.grid.orientation))) {
+      errors.push('grid is invalid');
+    }
+    if (!Array.isArray(doc.layers) || doc.layers.length > MAX_LAYERS) {
+      errors.push('layers are invalid');
+    } else {
+      const ids = new Set();
+      for (const layer of doc.layers) {
+        if (!isObject(layer) || !validId(layer.id) || ids.has(layer.id) ||
+            typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 120 ||
+            typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean' ||
+            !inRange(layer.opacity, 0, 1) || !Number.isInteger(layer.order) ||
+            (layer.bounds !== undefined && (!isObject(layer.bounds) || !inRange(layer.bounds.x,-MAX_MAP_DIMENSION,MAX_MAP_DIMENSION) || !inRange(layer.bounds.y,-MAX_MAP_DIMENSION,MAX_MAP_DIMENSION) || !inRange(layer.bounds.width,0.01,MAX_MAP_DIMENSION) || !inRange(layer.bounds.height,0.01,MAX_MAP_DIMENSION))) ||
+            (layer.assetId !== null && (typeof layer.assetId !== 'string' || !layer.assetId.trim() || layer.assetId.length > 256))) {
+          errors.push('layer entry is invalid');
+          break;
+        }
+        ids.add(layer.id);
+      }
+    }
+    if (!isObject(doc.fog) || typeof doc.fog.enabled !== 'boolean' ||
+        !Array.isArray(doc.fog.regions) || doc.fog.regions.length > MAX_FOG_REGIONS) {
+      errors.push('fog is invalid');
+    } else {
+      const regionIds = new Set();
+      for (const region of doc.fog.regions) {
+        if (!isObject(region) || !validId(region.id) || regionIds.has(region.id) || (region.operation !== undefined && !['reveal','hide'].includes(region.operation)) || !Array.isArray(region.points) ||
+            region.points.length < 3 || region.points.length > MAX_POLYGON_POINTS ||
+            region.points.some(point => !isObject(point) ||
+              !isFiniteNumber(point.x) || !isFiniteNumber(point.y) ||
+              Math.abs(point.x) > MAX_MAP_DIMENSION || Math.abs(point.y) > MAX_MAP_DIMENSION)) {
+          errors.push('fog region is invalid');
+          break;
+        }
+        regionIds.add(region.id);
+      }
+    }
+    if (!isObject(doc.calibration) ||
+        !inRange(doc.calibration.mapDistance, 0.000001, MAX_MAP_DIMENSION) ||
+        !inRange(doc.calibration.realDistance, 0.000001, MAX_MAP_DIMENSION) ||
+        !['mm', 'cm', 'm', 'in', 'ft'].includes(doc.calibration.unit) ||
+        (doc.calibration.measurement !== undefined && !['auto','free','equal','alternating','orthogonal','euclidean'].includes(doc.calibration.measurement))) {
+      errors.push('calibration is invalid');
+    }
+    return {valid: errors.length === 0, errors};
+  }
+
+  function createMapDocument(options) {
+    const input = options || {};
+    const doc = {
+      schemaVersion: VERSION,
+      id: input.id || 'map-1',
+      name: input.name || 'New map',
+      map: {
+        width: input.width === undefined ? 1000 : input.width,
+        height: input.height === undefined ? 1000 : input.height,
+        assetId: input.assetId || null
+      },
+      view: {centerX: (input.width === undefined ? 1000 : input.width) / 2, centerY: (input.height === undefined ? 1000 : input.height) / 2, zoom: 1, rotation: 0},
+      grid: {
+        type: 'none', visible: false, originX: 0, originY: 0,
+        cellSize: 100, orientation: 'pointy', color: '#ffffff', opacity: 0.35
+      },
+      layers: [],
+      fog: {enabled: false, regions: []},
+      calibration: {mapDistance: 100, realDistance: 5, unit: 'ft'}
+    };
+    const validation = validateMapDocument(doc);
+    if (!validation.valid) throw new TypeError(validation.errors.join('; '));
+    return doc;
+  }
+
+  function normalizeMapDocument(input) {
+    if (!isObject(input)) throw new TypeError('document must be an object');
+    const initial = validateMapDocument(input);
+    if (!initial.valid) throw new TypeError(initial.errors.join('; '));
+    const doc = JSON.parse(JSON.stringify(input));
+    const validation = validateMapDocument(doc);
+    if (!validation.valid) throw new TypeError(validation.errors.join('; '));
+    doc.layers.sort((a, b) => a.order - b.order);
+    return doc;
+  }
+
+  return Object.freeze({
+    VERSION,
+    createMapDocument,
+    validateMapDocument,
+    normalizeMapDocument
+  });
+});
+(function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
+  else root.stagebornBattlemapFog=factory(root.stagebornBattlemapDocument);
+})(globalThis,function(model){
+  'use strict';
+  function edit(doc,operation,points,id){
+    if(!['reveal','hide'].includes(operation))throw new RangeError('invalid fog operation');
+    return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[...doc.fog.regions,{id,operation,points}]}});
+  }
+  function rectangle(a,b,map){
+    if(!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return [];
+    const clamp=(v,max)=>Math.max(0,Math.min(max,v));
+    const x1=clamp(Math.min(a.x,b.x),map.width),x2=clamp(Math.max(a.x,b.x),map.width);
+    const y1=clamp(Math.min(a.y,b.y),map.height),y2=clamp(Math.max(a.y,b.y),map.height);
+    if(![x1,x2,y1,y2].every(Number.isFinite)||x2<=x1||y2<=y1)return [];
+    return [{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}];
+  }
+  function sampleTrail(trail,point,start){
+    const last=trail[trail.length-1]||start;
+    if(!point||!last||![point.x,point.y,last.x,last.y].every(Number.isFinite)||Math.hypot(point.x-last.x,point.y-last.y)<2)return trail;
+    if(trail.length>=2048)trail=trail.filter((_,i)=>i%2===0);
+    trail.push(point);return trail;
+  }
+  function selection(shape,a,b,map,trail=[],square=false){
+    if(!a||!b||!map||![a.x,a.y,b.x,b.y,map.width,map.height].every(Number.isFinite)||map.width<=0||map.height<=0)return [];
+    if(square&&shape!=='lasso'){const size=Math.min(Math.abs(b.x-a.x),Math.abs(b.y-a.y));b={x:a.x+Math.sign(b.x-a.x)*size,y:a.y+Math.sign(b.y-a.y)*size};}
+    if(shape==='rectangle')return rectangle(a,b,map);
+    if(shape==='ellipse'){
+      const rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2;if(!rx||!ry)return [];
+      const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+      trail=Array.from({length:96},(_,i)=>({x:cx+rx*Math.cos(i*Math.PI/48),y:cy+ry*Math.sin(i*Math.PI/48)}));
+    }else if(shape==='lasso'){trail=[a,...trail,b];}else return [];
+    if(trail.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return [];
+    const stride=Math.max(1,Math.ceil(trail.length/1024));
+    const points=trail.filter((p,i)=>i%stride===0||i===trail.length-1).map(p=>({x:Math.max(0,Math.min(map.width,p.x)),y:Math.max(0,Math.min(map.height,p.y))})).filter((p,i,all)=>!i||p.x!==all[i-1].x||p.y!==all[i-1].y);
+    if(points.length<3)return [];
+    const first=points[0],second=points.find(p=>p.x!==first.x||p.y!==first.y);
+    return second&&points.some(p=>Math.abs((second.x-first.x)*(p.y-first.y)-(second.y-first.y)*(p.x-first.x))>1e-8)?points:[];
+  }
+  function revealAll(doc,id){return edit(reset(doc),'reveal',rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map),id);}
+  function enable(doc,id){return doc.fog.enabled?doc:revealAll(doc,id);}
+  function coverage(doc){
+    const full=rectangle({x:0,y:0},{x:doc.map.width,y:doc.map.height},doc.map);let state='hidden';
+    if(!doc.fog.enabled)return 'revealed';
+    for(const region of doc.fog.regions){const whole=JSON.stringify(region.points)===JSON.stringify(full);if(whole)state=region.operation==='hide'?'hidden':'revealed';else if((state==='hidden'&&region.operation==='reveal')||(state==='revealed'&&region.operation==='hide'))state='partial';}
+    return state;
+  }
+  function undo(doc){return model.normalizeMapDocument({...doc,fog:{...doc.fog,regions:doc.fog.regions.slice(0,-1)}});}
+  function reset(doc){return model.normalizeMapDocument({...doc,fog:{enabled:true,regions:[]}});}
+  // Ordered operations are composited only on a separate transparent mask.
+  function transitionKind(before,after){
+    if(JSON.stringify(before)===JSON.stringify(after))return 'unchanged';
+    if(!before.enabled||!after.enabled)return 'replace';
+    const a=before.regions,b=after.regions;
+    if(b.length===a.length+1&&JSON.stringify(a)===JSON.stringify(b.slice(0,-1)))return 'append';
+    if(b.length===0&&a.length>1)return 'reset';
+    if(a.length===b.length+1&&JSON.stringify(b)===JSON.stringify(a.slice(0,-1)))return 'undo';
+    return 'replace';
+  }
+  function blendStates(transition,target){
+    if(!transition)return [{fog:target,weight:1}];
+    const states=transition.from.map(s=>({fog:s.fog,weight:s.weight*(1-transition.progress)}));
+    states.push({fog:target,weight:transition.progress});
+    const merged=new Map();for(const s of states){const key=JSON.stringify(s.fog);const old=merged.get(key);if(old)old.weight+=s.weight;else merged.set(key,s);}
+    const kept=[...merged.values()].filter(s=>s.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,8);
+    const sum=kept.reduce((a,s)=>a+s.weight,0);return kept.map(s=>({...s,weight:s.weight/sum}));
+  }
+  function transitionProgress(elapsed){return Math.max(0,Math.min(1,elapsed/350));}
+  function paintMask(ctx,fog,map,progress=1,resetProgress=0){
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
+      ctx.fillRect(0,0,map.width,map.height);
+      for(const [index,region] of fog.regions.entries()){
+        ctx.globalAlpha=index===fog.regions.length-1?progress:1;
+        ctx.globalCompositeOperation=region.operation==='hide'?'source-over':'destination-out';
+        ctx.beginPath();ctx.moveTo(region.points[0].x,region.points[0].y);
+        for(const point of region.points.slice(1))ctx.lineTo(point.x,point.y);
+        ctx.closePath();ctx.fill();
+      }
+      if(resetProgress>0){ctx.globalAlpha=resetProgress;ctx.globalCompositeOperation='source-over';ctx.fillRect(0,0,map.width,map.height);}
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({edit,revealAll,enable,coverage,rectangle,selection,sampleTrail,undo,reset,paintMask,transitionKind,transitionProgress,blendStates});
+});
+(function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-document.js'));
+  else root.stagebornBattlemapLayers=factory(root.stagebornBattlemapDocument);
+})(globalThis,function(model){
+  'use strict';
+  const ordered=doc=>[...doc.layers].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id,'en'));
+  function replace(doc,layers){return model.normalizeMapDocument({...doc,layers:layers.map((layer,order)=>({...layer,order}))});}
+  function add(doc,layer){return replace(doc,[...ordered(doc),{visible:true,locked:false,opacity:1,...layer}]);}
+  function change(doc,id,patch){
+    if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('invalid layer patch');
+    const layer=doc.layers.find(l=>l.id===id);
+    if(!layer)throw Error('unknown layer');
+    const allowed=['name','visible','locked','opacity','bounds'];
+    if(Object.keys(patch).some(k=>!allowed.includes(k)))throw Error('invalid layer property');
+    if(layer.locked&&Object.keys(patch).some(k=>k!=='locked'))throw Error('layer locked');
+    return replace(doc,ordered(doc).map(l=>l.id===id?{...l,...patch}:l));
+  }
+  function remove(doc,id){
+    const l=doc.layers.find(l=>l.id===id);if(!l||l.locked)throw Error('unknown or locked layer');
+    return replace(doc,ordered(doc).filter(l=>l.id!==id));
+  }
+  function move(doc,id,delta){
+    if(delta!==1&&delta!==-1)throw Error('invalid direction');
+    const layers=ordered(doc),i=layers.findIndex(l=>l.id===id),j=i+delta;
+    if(i<0||layers[i].locked)throw Error('unknown or locked layer');
+    if(j<0||j>=layers.length)return doc;
+    if(layers[j].locked)throw Error('layer locked');
+    [layers[i],layers[j]]=[layers[j],layers[i]];return replace(doc,layers);
+  }
+  function paint(ctx,doc,images){
+    for(const layer of ordered(doc)){
+      if(!layer.visible||layer.opacity===0)continue;
+      const image=images?.get(layer.id);if(!image)throw Error('missing layer image');
+      const b=layer.bounds||{x:0,y:0,width:doc.map.width,height:doc.map.height};
+      ctx.save();try{ctx.globalAlpha=layer.opacity;ctx.drawImage(image,b.x,b.y,b.width,b.height);}finally{ctx.restore();}
+    }
+  }
+  return Object.freeze({ordered,add,change,remove,move,paint});
+});
+(function(root,factory){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./map-geometry.js'));
+  else root.stagebornBattlemapTools=factory(root.stagebornBattlemapGeometry);
+})(globalThis,function(geometry){
+  'use strict';
+  function validPoint(p,map){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=map.width&&p.y<=map.height;}
+  const POINTER_DURATION=5000,ECHO_DURATION=1350,FLASH_DURATION=ECHO_DURATION;
+  function pointerAnimating(tool,time=Date.now()){return tool?.kind==='pointer'&&time-(tool.startedAt??time)<POINTER_DURATION;}
+  function normalize(tool,doc){
+    if(tool===null)return null;
+    if(!tool||!validPoint(tool.a,doc.map))throw Error('invalid tool point');
+    const a={x:tool.a.x,y:tool.a.y};
+    if(tool.kind==='pointer')return {kind:'pointer',a,startedAt:Number.isFinite(tool.startedAt)?Math.min(Date.now(),tool.startedAt):Date.now()};
+    if(tool.kind==='measure'&&validPoint(tool.b,doc.map))return {kind:'measure',a,b:{x:tool.b.x,y:tool.b.y}};
+    throw Error('invalid tool');
+  }
+  function paint(ctx,tool,doc,viewport,language='en',time=Date.now()){
+    if(!tool)return;
+    const distance=tool.kind==='measure'?geometry.gridMeasurement(tool.a,tool.b,doc.grid,doc.calibration,doc.map):null;
+    const a=geometry.mapToScreen(distance?.a||tool.a,doc.view,viewport);
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.strokeStyle='#ffda64';ctx.fillStyle='#ffda64';ctx.lineWidth=3;
+      if(tool.kind==='pointer'){
+        const elapsed=Math.max(0,time-(tool.startedAt??0));
+        if(elapsed<FLASH_DURATION){
+          const phase=Math.max(0,Math.min(1,elapsed/FLASH_DURATION)),radius=8+phase*36,intensity=Math.sin(Math.PI*phase);
+          ctx.globalAlpha=.2+.72*intensity;ctx.beginPath();ctx.arc(a.x,a.y,radius,0,Math.PI*2);ctx.fill();
+        }
+        if(elapsed<POINTER_DURATION)for(let i=0;i<3;i++){const phase=((elapsed/ECHO_DURATION+i/3)%1+1)%1;ctx.globalAlpha=(1-phase)*.9;ctx.beginPath();ctx.arc(a.x,a.y,8+phase*36,0,Math.PI*2);ctx.stroke();}
+        else{ctx.globalAlpha=1;ctx.beginPath();ctx.arc(a.x,a.y,9,0,Math.PI*2);ctx.stroke();}
+        ctx.globalAlpha=1;ctx.fillStyle='#fff2b8';
+        ctx.beginPath();ctx.arc(a.x,a.y,3,0,Math.PI*2);ctx.fill();return;
+      }
+      const b=geometry.mapToScreen(distance.b,doc.view,viewport);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
+      const number=new Intl.NumberFormat(language,{maximumFractionDigits:2});
+      const label=number.format(distance.value)+' '+distance.unit+(distance.cells===undefined?'':' · '+number.format(distance.cells)+(language==='ru'?' кл.':' cells'));
+      ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const mx=Math.min(40,viewport.width/2),my=Math.min(16,viewport.height/2);
+      const x=Math.max(mx,Math.min(viewport.width-mx,(a.x+b.x)/2)),y=Math.max(my,Math.min(viewport.height-my,(a.y+b.y)/2-18));
+      ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText(label,x,y);ctx.fillText(label,x,y);
+    }finally{ctx.restore();}
+  }
+  return Object.freeze({normalize,paint,pointerAnimating,POINTER_DURATION});
+});
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapAssets=api;
+})(globalThis,function(){
+  'use strict';
+  function available(file){
+    return !!file&&!file.missing&&(file instanceof Blob||(
+      typeof file.url==='string'&&/^\/network\/local-media\?id=[A-Za-z0-9_-]+$/.test(file.url)));
+  }
+  function source(file,urls=URL){
+    if(!available(file))throw Error('unavailable local media');
+    const owned=file instanceof Blob,url=owned?urls.createObjectURL(file):file.url;
+    let closed=false;
+    return {url,close:()=>{if(closed)return;closed=true;if(owned)urls.revokeObjectURL(url);}};
+  }
+  const MAX_LAYER_PIXELS=64*1024*1024;
+  function checkBudget(images,extra){
+    let total=0;
+    for(const image of [...images,extra].filter(Boolean)){
+      if(!Number.isSafeInteger(image.width)||image.width<=0||!Number.isSafeInteger(image.height)||image.height<=0)throw Error('invalid image dimensions');
+      const pixels=image.width*image.height;
+      if(!Number.isSafeInteger(pixels)||pixels<=0)throw Error('invalid image dimensions');
+      total+=pixels;if(total>MAX_LAYER_PIXELS)throw Error('layer pixel budget exceeded');
+    }
+    return total;
+  }
+  async function bitmap(file,decode=globalThis.createImageBitmap,fetcher=globalThis.fetch,signal){
+    if(!available(file))throw Error('unavailable local media');
+    signal?.throwIfAborted();
+    let blob=file;
+    if(!(file instanceof Blob)){
+      const response=await fetcher(file.url,{credentials:'same-origin',redirect:'error',signal});
+      if(!response.ok)throw Error('media unavailable');
+      blob=await response.blob();
+    }
+    signal?.throwIfAborted();
+    const image=await decode(blob);
+    if(signal?.aborted){image.close();signal.throwIfAborted();}
+    return image;
+  }
+  return Object.freeze({available,source,bitmap,checkBudget,MAX_LAYER_PIXELS});
+});
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.stagebornBattlemapVideo=api;
+})(globalThis,function(){
+  'use strict';
+  // At most one scheduled callback; stop is idempotent.
+  function watch(video,draw,scheduler=globalThis){
+    let active=true,handle=null,lastTime=-1;
+    const native=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function';
+    const schedule=()=>{if(active)handle=native?video.requestVideoFrameCallback(tick):scheduler.requestAnimationFrame(tick);};
+    function tick(){
+      handle=null;if(!active)return;
+      try{if(video.readyState>=2&&(native||video.currentTime!==lastTime)){draw();lastTime=video.currentTime;}else if(video.readyState<2){lastTime=-1;}}
+      catch{active=false;}
+      finally{schedule();}
+    }
+    schedule();
+    return ()=>{if(!active)return;active=false;if(handle!==null){if(native)video.cancelVideoFrameCallback(handle);else scheduler.cancelAnimationFrame(handle);}handle=null;};
+  }
+  async function preview(file,doc=globalThis.document,urls=globalThis.URL,timeoutMs=30000){
+    const video=doc.createElement('video'),asset=globalThis.stagebornBattlemapAssets.source(file,urls),url=asset.url;
+    let timer,closed=false,disposeListeners=()=>{};
+    const close=()=>{if(closed)return;closed=true;disposeListeners();try{video.pause();}finally{try{video.removeAttribute('src');video.load();}finally{asset.close();}}};
+    try{
+      await new Promise((resolve,reject)=>{
+        let settled=false;
+        const done=error=>{if(settled)return;settled=true;disposeListeners();error?reject(error):resolve();};
+        const loaded=()=>done(),failed=()=>done(Error('video decode failed'));
+        disposeListeners=()=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);};
+        video.addEventListener('loadeddata',loaded);video.addEventListener('error',failed);
+        timer=setTimeout(failed,timeoutMs);video.muted=true;video.loop=true;video.playsInline=true;video.preload='auto';video.src=url;video.load();
+        if(video.readyState>=2)loaded();
+      });
+      return {image:video,width:video.videoWidth,height:video.videoHeight,close};
+    }catch(error){try{close();}catch{/* Preserve the original decode error. */}throw error;}
+  }
+  return Object.freeze({watch,preview});
+});
+(function(root,factory){
+  if(typeof module==='object' && module.exports) module.exports=factory(require('./map-geometry.js'),require('./map-fog.js'),require('./map-layers.js'),require('./map-tools.js'));
+  else root.stagebornBattlemapPainter=factory(root.stagebornBattlemapGeometry,root.stagebornBattlemapFog,root.stagebornBattlemapLayers,root.stagebornBattlemapTools);
+})(globalThis,function(geometry,fog,layers,tools){
+  'use strict';
+  const MAX_CELLS=20000;
+  const maskCache=new WeakMap();
+  const gridCache=new WeakMap();
+  function gridVertices(ctx,doc,viewport){
+    const g=doc.grid;
+    const key=JSON.stringify([doc.map.width,doc.map.height,doc.view,g.type,g.visible,g.cellSize,g.originX,g.originY,g.orientation,viewport.width,viewport.height]);
+    const cached=gridCache.get(ctx);
+    if(cached?.key===key)return cached.vertices;
+    const vertices=visibleCells(doc,viewport).map(cell=>geometry.cellVertices(cell,doc.grid));
+    gridCache.set(ctx,{key,vertices});
+    return vertices;
+  }
+  // Enumerate only visible cells, with a conservative margin for hex corners.
+  function visibleCells(doc,viewport){
+    const g=doc.grid;
+    if(!g.visible || g.type==='none' || g.cellSize*doc.view.zoom<4)return [];
+    const corners=[{x:0,y:0},{x:viewport.width,y:0},{x:0,y:viewport.height},{x:viewport.width,y:viewport.height}]
+      .map(p=>geometry.screenToMap(p,doc.view,viewport));
+    const left=Math.max(0,Math.min(...corners.map(p=>p.x)));
+    const right=Math.min(doc.map.width,Math.max(...corners.map(p=>p.x)));
+    const top=Math.max(0,Math.min(...corners.map(p=>p.y)));
+    const bottom=Math.min(doc.map.height,Math.max(...corners.map(p=>p.y)));
+    if(left>right||top>bottom)return [];
+    const square=g.type==='square', keys=square?['column','row']:['q','r'];
+    const locate=square?geometry.squareCellAt:geometry.hexCellAt;
+    const cells=[{x:left,y:top},{x:right,y:top},{x:left,y:bottom},{x:right,y:bottom}].map(p=>locate(p,g));
+    const ranges=keys.map(k=>[Math.min(...cells.map(c=>c[k]))-2,Math.max(...cells.map(c=>c[k]))+2]);
+    if(ranges.some(r=>!r.every(Number.isSafeInteger)))return [];
+    if((ranges[0][1]-ranges[0][0]+1)*(ranges[1][1]-ranges[1][0]+1)>MAX_CELLS)return [];
+    const result=[];
+    for(let a=ranges[0][0];a<=ranges[0][1];a++)for(let b=ranges[1][0];b<=ranges[1][1];b++)
+      result.push({[keys[0]]:a,[keys[1]]:b});
+    return result;
+  }
+  function paint(ctx,image,doc,viewport,options={}){
+    const {width,height}=viewport;
+    ctx.save();
+    try{
+      ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
+      const origin=geometry.mapToScreen({x:0,y:0},doc.view,viewport);
+      const x=geometry.mapToScreen({x:1,y:0},doc.view,viewport);
+      const y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      ctx.transform(x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,origin.x,origin.y);
+      ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
+      ctx.drawImage(image,0,0,doc.map.width,doc.map.height);
+      layers.paint(ctx,doc,options.layerImages);
+      const cells=gridVertices(ctx,doc,viewport);
+      if(cells.length){
+        ctx.strokeStyle=doc.grid.color;
+        ctx.globalAlpha=doc.grid.opacity;ctx.lineWidth=1/doc.view.zoom;
+        ctx.beginPath();
+        for(const vertices of cells){
+          ctx.moveTo(vertices[0].x,vertices[0].y);
+          for(let i=1;i<vertices.length;i++)ctx.lineTo(vertices[i].x,vertices[i].y);
+          ctx.closePath();
+        }
+        ctx.stroke();
+      }
+    }catch(error){
+      // Never leave an unmasked intermediate frame visible after a drawing error.
+      ctx.restore();
+      ctx.save();try{ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);}finally{ctx.restore();}
+      throw error;
+    }
+    ctx.restore();
+    if(doc.fog.enabled||options.fogTransition)paintFog(ctx,doc,viewport,options);
+    tools.paint(ctx,options.tool,doc,viewport,options.language);
+  }
+  // Both transition endpoints use identical clipping and camera transforms.
+  function renderFogMask(canvas,doc,viewport,state,progress=1,reset=0){
+    const ctx=canvas.getContext('2d');
+    if(!ctx)throw Error('missing fog context');
+    ctx.save();
+    try{
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      if(!state.enabled)return;
+      const o=geometry.mapToScreen({x:0,y:0},doc.view,viewport);
+      const x=geometry.mapToScreen({x:1,y:0},doc.view,viewport);
+      const y=geometry.mapToScreen({x:0,y:1},doc.view,viewport);
+      ctx.setTransform(canvas.width/viewport.width,0,0,canvas.height/viewport.height,0,0);
+      ctx.transform(x.x-o.x,x.y-o.y,y.x-o.x,y.y-o.y,o.x,o.y);
+      ctx.beginPath();ctx.rect(0,0,doc.map.width,doc.map.height);ctx.clip();
+      fog.paintMask(ctx,state,doc.map,progress,reset);
+    }finally{ctx.restore();}
+  }
+  function paintFog(ctx,doc,viewport,options){
+    const target=ctx.canvas,mask=options.mask,transition=options.fogTransition;
+    ctx.save();
+    try{
+      ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';
+      if(!mask||!target)throw Error('missing fog surface');
+      const key=JSON.stringify([target.width,target.height,viewport.width,viewport.height,doc.map.width,doc.map.height,doc.view,doc.fog,options.fogProgress??1,options.fogResetProgress??0]);
+      if(transition||maskCache.get(mask)!==key||mask.width!==target.width||mask.height!==target.height){
+        maskCache.delete(mask);
+        if(mask.width!==target.width)mask.width=target.width;
+        if(mask.height!==target.height)mask.height=target.height;
+        renderFogMask(mask,doc,viewport,doc.fog,options.fogProgress??1,options.fogResetProgress??0);
+        if(!transition)maskCache.set(mask,key);
+      }
+      if(transition){
+        const from=options.transitionMask;
+        if(!from||from===mask)throw Error('missing independent transition surface');
+        if(from.width!==target.width)from.width=target.width;
+        if(from.height!==target.height)from.height=target.height;
+        const m=mask.getContext('2d');m.save();
+        try{
+          m.setTransform(1,0,0,1,0,0);
+          m.globalCompositeOperation='destination-in';m.globalAlpha=transition.progress;
+          m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);
+          m.globalCompositeOperation='lighter';
+          for(const state of transition.from){
+            renderFogMask(from,doc,viewport,state.fog);
+            m.globalAlpha=(1-transition.progress)*state.weight;
+            m.drawImage(from,0,0);
+          }
+        }finally{m.restore();}
+      }
+      ctx.globalAlpha=options.gmPreview?.35:1;
+      ctx.drawImage(mask,0,0,viewport.width,viewport.height);
+    }catch{if(mask)maskCache.delete(mask);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#000';ctx.fillRect(0,0,viewport.width,viewport.height);}
+    finally{ctx.restore();}
+  }
+  return Object.freeze({visibleCells,paint});
+});
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.stagebornBattlemapPointerSound=factory();})(globalThis,function(){
+'use strict';
+const presets=Object.freeze({
+ ping:Object.freeze({type:'sine',start:880,end:660,duration:.17,volume:.12,partials:[1]}),
+ magic:Object.freeze({type:'sine',start:540,end:1080,duration:.32,volume:.09,partials:[1,2.01]}),
+ chime:Object.freeze({type:'triangle',start:1320,end:990,duration:.24,volume:.085,partials:[1]})
+});
+function normalizeSettings(value){return {enabled:value?.enabled===true,sound:Object.prototype.hasOwnProperty.call(presets,value?.sound)?value.sound:'ping'};}
+function play(context,destination,sound){
+ const p=presets[sound];if(!context||!destination||!p)return false;const now=context.currentTime;
+ for(const partial of p.partials){const oscillator=context.createOscillator(),gain=context.createGain();oscillator.type=p.type;oscillator.frequency.setValueAtTime(p.start*partial,now);oscillator.frequency.exponentialRampToValueAtTime(p.end*partial,now+p.duration);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(p.volume/p.partials.length,now+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+p.duration);oscillator.connect(gain);gain.connect(destination);oscillator.start(now);oscillator.stop(now+p.duration);}
+ return true;
+}
+function createGate(playSound){let lastEventId=null;return function(settings,eventId){if(typeof eventId!=='string'||!eventId||eventId===lastEventId)return false;lastEventId=eventId;const s=normalizeSettings(settings);if(!s.enabled)return false;try{playSound(s.sound);return true;}catch{return false;}};}
+return Object.freeze({presets,normalizeSettings,play,createGate});
+});
+// Local-only static and animated map presentation. Existing media and audio remain independent.
+let battlemapPresentation=null;
+let battlemapFrozen=false,battlemapFrozenFrame=null,battlemapThawAnimation=null;
+function cancelBattlemapThaw(){
+  const animation=battlemapThawAnimation;battlemapThawAnimation=null;
+  animation?.cancel();
+}
+function thawBattlemap(animate=false){
+  const frame=battlemapFrozenFrame;
+  if(!frame)return true;
+  if(!animate||typeof frame.animate!=='function'||!battlemapPresentation||visualSettings.transition==='none'){freezeBattlemap(false);return true;}
+  cancelBattlemapThaw();
+  const duration=Math.max(500,Math.min(8000,(Number(visualSettings.duration)||3)*1000));
+  const animation=frame.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
+  battlemapThawAnimation=animation;
+  return animation.finished.then(()=>{if(battlemapThawAnimation!==animation)return false;battlemapThawAnimation=null;freezeBattlemap(false);return true;},()=>false);
+}
+function freezeBattlemap(show){
+  if(window.stagebornNetwork?.token)return;
+  if(!show){cancelBattlemapThaw();battlemapFrozen=false;battlemapFrozenFrame?.remove();battlemapFrozenFrame=null;return true;}
+  if(battlemapFrozen){cancelBattlemapThaw();return true;}
+  if(!battlemapPresentation||pendingMedia)return false;
+  const source=battlemapPresentation.canvas;
+  if(!source.width||!source.height)return false;
+  const frame=document.createElement('canvas');frame.width=source.width;frame.height=source.height;
+  const ctx=frame.getContext('2d');if(!ctx)return false;
+  try{ctx.drawImage(source,0,0);}catch{return false;}
+  frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9000;pointer-events:none';
+  frame.style.filter=source.style.filter||'';
+  stage.append(frame);battlemapFrozenFrame=frame;battlemapFrozen=true;return true;
+}
+function stopBattlemapToolAnimation(p){if(p.toolFrame!=null){cancelAnimationFrame(p.toolFrame);p.toolFrame=null;}}
+function animateBattlemapTool(p){
+  stopBattlemapToolAnimation(p);
+  if(!globalThis.stagebornBattlemapTools.pointerAnimating(p.tool)||typeof requestAnimationFrame!=='function')return;
+  const tick=()=>{p.toolFrame=null;if(battlemapPresentation!==p||p.tool?.kind!=='pointer')return;try{p.redraw();}catch{return;}if(globalThis.stagebornBattlemapTools.pointerAnimating(p.tool))p.toolFrame=requestAnimationFrame(tick);};
+  p.toolFrame=requestAnimationFrame(tick);
+}
+let battlemapPendingPointerSound=null,battlemapAudioUnlockButton=null;
+function requestBattlemapAudioUnlock(sound){
+  battlemapPendingPointerSound=sound;
+  if(battlemapAudioUnlockButton?.isConnected)return;
+  const button=document.createElement('button');button.id='battlemapAudioUnlock';button.type='button';
+  button.textContent=window.stagebornUI?.t?.('Включить звук указателя')||'Включить звук указателя';
+  button.setAttribute('aria-label',button.textContent);
+  button.addEventListener('click',async()=>{
+    const m=ensureMixer();if(!routeEpoch)routeOutput();
+    const resume=m.ctx.state==='running'?Promise.resolve():m.ctx.resume();
+    try{await routing;await resume;}catch(error){console.warn('Battlemap audio unlock failed',error);}
+    if(m.ctx.state!=='running')return;
+    const pending=battlemapPendingPointerSound;battlemapPendingPointerSound=null;button.remove();battlemapAudioUnlockButton=null;
+    if(pending)window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,pending);
+  });
+  document.body.append(button);battlemapAudioUnlockButton=button;
+}
+function playBattlemapPointerSound(sound){
+  try{
+    const m=ensureMixer();if(!routeEpoch)routeOutput();
+    const start=async()=>{
+      try{
+        if(m.ctx.state!=='running'){const resume=m.ctx.resume();await Promise.race([resume,new Promise(resolve=>setTimeout(resolve,180))]);}
+        if(m.ctx.state!=='running'){requestBattlemapAudioUnlock(sound);return false;}
+        return window.stagebornBattlemapPointerSound?.play(m.ctx,m.channels.effects,sound)===true;
+      }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);return false;}
+    };
+    routing.then(start,start);
+  }catch(error){console.warn('Battlemap pointer sound unavailable',error);requestBattlemapAudioUnlock(sound);}
+}
+const battlemapPointerSoundGate=window.stagebornBattlemapPointerSound?.createGate(playBattlemapPointerSound);
+function setBattlemapTool(id,tool){
+  const p=battlemapPresentation;if(window.stagebornNetwork?.token||!p||pendingMedia||p.doc.id!==id)return;
+  const previous=p.tool;
+  try{p.tool=globalThis.stagebornBattlemapTools.normalize(tool,p.doc);p.redraw();animateBattlemapTool(p);}
+  catch{p.tool=previous;try{p.redraw();}catch{}}
+}
+function cleanupBattlemap(...actions){
+  for(const action of actions){try{action();}catch(error){console.error('Battlemap cleanup failed',error);}}
+}
+function releaseBattlemapLayers(images){
+  for(const bitmap of images.values()){try{bitmap.close();}catch(error){console.error('Battlemap bitmap cleanup failed',error);}}
+  images.clear();
+}
+function disposeBattlemap(){
+  if(!battlemapPresentation)return;
+  const p=battlemapPresentation;battlemapPresentation=null;
+  cleanupBattlemap(()=>p.observer?.disconnect(),()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);},()=>stopBattlemapToolAnimation(p),()=>p.stopVideo?.(),()=>releaseBattlemapLayers(p.layerImages));
+}
+function battlemapAllowed(doc){
+  return !window.stagebornNetwork?.token &&
+    globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
+}
+async function openBattlemap(file,doc,layerFiles=[],kind='image'){
+  if(!globalThis.stagebornBattlemapAssets.available(file)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
+  const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
+  if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
+  const assets=new Map();
+  for(const item of layerFiles){if(!item||!globalThis.stagebornBattlemapAssets.available(item.file)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
+  const layerImages=new Map();
+  cancelTransition();
+  const token=visualGeneration;
+  const pending=prepareMedia(file,kind,'');
+  const abort=new AbortController();
+  pending.cancelAssets=()=>abort.abort();
+  if(kind==='video')pending.el.muted=true;
+  pendingMedia=pending;
+  try{await pending.ready;
+    for(const [id,blob] of assets){
+      if(token!==visualGeneration)break;
+      const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob,undefined,undefined,abort.signal);
+      if(token!==visualGeneration){bitmap.close();break;}
+      try{globalThis.stagebornBattlemapAssets.checkBudget(layerImages.values(),bitmap);}catch(error){bitmap.close();throw error;}
+      layerImages.set(id,bitmap);
+    }
+  }catch{releaseBattlemapLayers(layerImages);
+    if(token===visualGeneration)cancelTransition();
+    return;
+  }
+  if(token!==visualGeneration){releaseBattlemapLayers(layerImages);return;}
+  const canvas=document.createElement('canvas');
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  const ctx=canvas.getContext('2d');
+  if(!ctx){releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  const image=pending.el;
+  const mask=document.createElement('canvas');
+  const transitionMask=document.createElement('canvas');
+  const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
+  if(kind==='video')presentation.stopVideo=()=>cleanupBattlemap(()=>stopFrames?.(),()=>image.pause(),()=>image.removeAttribute('src'),()=>image.load());
+  let stopFrames=null;
+  presentation.redraw=()=>{
+    const width=stage.clientWidth,height=stage.clientHeight;
+    if(!width||!height)throw Error('display has no drawable area');
+    const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16777216/(width*height)));
+    const w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
+    if(canvas.width!==w)canvas.width=w;
+    if(canvas.height!==h)canvas.height=h;
+    ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
+    globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
+  };
+  try{presentation.redraw();}catch{releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  const commit=()=>{
+  disposeBattlemap();
+  pendingMedia=null;
+  commitMedia({el:canvas,url:pending.url},'battlemap',snapshot.name);
+  battlemapPresentation=presentation;
+  let failed=false;
+  const redrawSafely=()=>{
+    if(battlemapPresentation!==presentation||!stage.clientWidth||!stage.clientHeight)return;
+    try{presentation.redraw();failed=false;}
+    catch(error){if(!failed){failed=true;console.error('Battlemap rendering failed',error);report('Ошибка отрисовки карты.');}}
+  };
+  presentation.observer=new ResizeObserver(redrawSafely);
+  presentation.observer.observe(stage);
+  if(kind==='video'){
+    stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
+    image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+  }
+  };
+  if(typeof animateVisual!=='function'||typeof visualSettings==='undefined'||visualSettings.transition==='none'||battlemapFrozen){commit();return true;}
+  return new Promise(resolve=>{
+    const cancel=pending.cancelAssets;
+    pending.cancelAssets=()=>{cancel?.();releaseBattlemapLayers(layerImages);canvas.remove();resolve(false);};
+    try{animateVisual(visualSettings.transition,token,canvas,()=>{commit();resolve(true);},'none',visualSettings.duration);}
+    catch{cancelTransition();resolve(false);}
+  });
+}
+function updateBattlemap(doc){
+  const p=battlemapPresentation;
+  if(!p||pendingMedia||!battlemapAllowed(doc)||doc.id!==p.doc.id||
+    doc.map.assetId!==p.doc.map.assetId||doc.map.width!==p.doc.map.width||doc.map.height!==p.doc.map.height)return;
+  if(doc.layers.length!==p.doc.layers.length||doc.layers.some(l=>!p.doc.layers.some(old=>old.id===l.id&&old.assetId===l.assetId)))return;
+  const previous=p.doc,tool=p.tool;
+  const previousTransition=p.fogTransition;
+  p.doc=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
+  // Tool coordinates belong to the map, not its camera or fog state.
+  // Keep the current tool and animation when updating the same map.
+  const fog=globalThis.stagebornBattlemapFog;
+  const kind=fog?fog.transitionKind(previous.fog,p.doc.fog):'replace';
+  try{
+  if(kind!=='unchanged'){
+    if(p.fogFrame!=null){cancelAnimationFrame(p.fogFrame);p.fogFrame=null;}
+    p.fogTransition=null;
+    if(fog&&typeof requestAnimationFrame==='function'){
+      const start=performance.now();
+      const from=fog.blendStates(previousTransition,previous.fog);
+      p.fogTransition={from,progress:0};
+      const tick=now=>{
+        p.fogFrame=null;if(battlemapPresentation!==p)return;
+        const progress=fog.transitionProgress(now-start);
+        p.fogTransition=progress===1?null:{from,progress};
+        try{p.redraw();}catch(error){p.fogTransition=null;try{p.redraw();}catch{}console.error('Fog transition failed',error);report('Ошибка отрисовки карты.');return;}
+        if(progress<1)p.fogFrame=requestAnimationFrame(tick);
+      };
+      p.fogFrame=requestAnimationFrame(tick);
+    }
+  }
+  p.redraw();return true;
+  }catch{cleanupBattlemap(()=>{if(p.fogFrame!=null)cancelAnimationFrame(p.fogFrame);});p.fogFrame=null;p.fogTransition=null;p.doc=previous;p.tool=tool;try{p.redraw();animateBattlemapTool(p);}catch{}return false;}
+}
+
+let battlemapRuler=null;
+function showBattlemapRuler(show){
+  if(window.stagebornNetwork?.token||show&&battlemapFrozen)return;
+  if(!show){battlemapRuler?.remove();battlemapRuler=null;return;}
+  if(battlemapRuler)return;
+  if(stage.clientWidth<420)return;
+  const ruler=document.createElement('div');
+  ruler.style.cssText='position:fixed;inset:0;z-index:10000;background:#000e;display:grid;place-content:center;justify-items:center;gap:24px;color:white;pointer-events:none;font:20px system-ui';
+  const line=document.createElement('div');
+  line.style.cssText='width:400px;height:24px;border:2px solid white;border-top:0;box-sizing:border-box;background:linear-gradient(white,white) center bottom/100% 2px no-repeat';
+  const label=document.createElement('div');label.textContent='400 CSS px';
+  ruler.append(line,label);document.body.append(ruler);battlemapRuler=ruler;
+}
 const ornament = `
 <svg viewBox="0 0 100 100"
      xmlns="http://www.w3.org/2000/svg"
@@ -213,15 +1183,17 @@ function ensureMixer(){
  master.gain.value=0;master.connect(ctx.destination);
  for(const name of buses){channels[name]=ctx.createGain();channels[name].connect(master);}
  mixer={ctx,master,channels};
- const gate=()=>{if(window.stagebornNetwork?.token)channel.postMessage({type:'AUDIO_GATE',screenId,state:ctx.state});};
- gate();ctx.addEventListener('statechange',gate);
+ if(networkAudioGate)ctx.addEventListener('statechange',()=>{
+   if(networkAudioGate.unlocked&&ctx.state!=='running')networkAudioGate.reset();
+   else networkAudioGate.publish();
+ });
  ctx.addEventListener('statechange',()=>{if(ctx.state==='running')outputStatus(routeOK?'Микшер активен':'Ожидание аудиовыхода');});
  return mixer;
 }
 function refreshGains(){
  if(!mixer)return;
  for(const name of buses){const c=outputSettings.channels?.[name]||{};smoothGain(mixer.channels[name],c.muted?0:clampVolume(c.volume??100));}
- smoothGain(mixer.master,routeOK&&!outputSettings.muted?clampVolume(outputSettings.volume):0);
+ smoothGain(mixer.master,routeOK&&(!networkAudioGate||networkAudioGate.unlocked)&&!outputSettings.muted?clampVolume(outputSettings.volume):0);
 }
 function mediaGain(media){
  const node=nodes.get(media);if(!node)return;
@@ -348,10 +1320,17 @@ function playAudio(file, name, trackId) {
     });
   });
 
-  routeMedia(audio).then(()=>{if(currentAudio===audio)return audio.play();}).catch(() => {
+  routeMedia(audio).then(()=>{
+    if(currentAudio!==audio)return;
+    if(networkAudioGate&&!networkAudioGate.unlocked){audio.stagebornPending=true;return;}
+    return audio.play();
+  }).catch(error => {
     if (currentAudio !== audio) return;
 
-    if(window.stagebornNetwork?.token)audio.stagebornPending=true;
+    if(networkAudioGate&&error.name==='NotAllowedError'){
+      audio.stagebornPending=true;
+      if(networkAudioGate.unlocked)networkAudioGate.reset(true);
+    }
     reportAudio('AUDIO_BLOCKED');
 
     report(
@@ -365,6 +1344,7 @@ function playAudio(file, name, trackId) {
 /* Пауза */
 
 function pauseAudio() {
+  if(currentAudio)currentAudio.stagebornPending=false;
   if (!currentAudio || currentAudio.paused) return;
 
   currentAudio.pause();
@@ -375,7 +1355,14 @@ function pauseAudio() {
 function resumeAudio() {
   if (!currentAudio || !currentAudio.paused) return;
 
-  currentAudio.play().catch(() => {
+  if(networkAudioGate&&!networkAudioGate.unlocked){currentAudio.stagebornPending=true;return;}
+  const audio=currentAudio;
+  audio.play().catch(error => {
+    if(audio!==currentAudio)return;
+    if(networkAudioGate&&error.name==='NotAllowedError'){
+      audio.stagebornPending=true;
+      networkAudioGate.reset(true);
+    }
     report(
       'Не удалось продолжить музыку. ' +
       'Проверь разрешение на воспроизведение звука.'
@@ -387,6 +1374,8 @@ function resumeAudio() {
 
 function clearScreen(immediate=false) {
   if(!immediate){transitionPlaceholder();return;}
+  freezeBattlemap(false);
+  disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
   if (currentMedia && currentMedia.tagName === 'VIDEO') {
@@ -500,7 +1489,7 @@ function stopAtmosphere(){
   atmosphereWorker?.terminate();atmosphereWorker=null;clearTimeout(thunderTimer);stopAmbient();if(thunderAudio){thunderAudio.pause();detachMedia(thunderAudio);thunderAudio.removeAttribute('src');thunderAudio.load();thunderAudio=null;}cancelAnimationFrame(atmosphereRAF);atmosphereRAF=0;atmosphereCanvas?.remove();atmosphereCanvas=null;particles=[];atmosphereMode='none';}
 function syncAtmosphere(){
   const mode=visualSettings.atmosphere;
-  if(!currentMedia||!['rain','storm','snow','fog','fireflies','embers','leaves','magic'].includes(mode)||Number(visualSettings.atmosphereIntensity)<=0){stopAtmosphere();atmosphereStatus('Ожидание изображения или активной атмосферы');return;}
+  if(!currentMedia||currentMedia.tagName==='CANVAS'||!['rain','storm','snow','fog','fireflies','embers','leaves','magic'].includes(mode)||Number(visualSettings.atmosphereIntensity)<=0){stopAtmosphere();atmosphereStatus('Ожидание изображения или активной атмосферы');return;}
   if(atmosphereCanvas&&mode===atmosphereMode){syncAmbient();return;}
   stopAtmosphere();atmosphereMode=mode;
   if(mode==='storm'){thunderAudio=new Audio();thunderAudio.preload='auto';routeMedia(thunderAudio);ambientDecks.forEach(routeMedia);}
@@ -693,7 +1682,7 @@ function cancelTransition(){
   if(fadeComposition){if(hint.parentNode===fadeComposition)stage.insertBefore(hint,stage.firstChild);fadeComposition.remove();fadeComposition=null;}
   hint.style.opacity=initialVisual?'0':'1';hint.style.zIndex='';if(currentMedia&&hint.parentNode===stage)hint.remove();
   transitionLayer?.remove();transitionLayer=null;
-  if(pendingMedia){const p=pendingMedia;pendingMedia=null;p.abort?.();disposeMedia(p.el,p.url);}
+  if(pendingMedia){const p=pendingMedia;pendingMedia=null;p.cancelAssets?.();p.abort?.();disposeMedia(p.el,p.url);}
 }
 function filterMedia(el){if(el)el.style.filter=`brightness(${visualSettings.brightness}%) contrast(${visualSettings.contrast}%) saturate(${visualSettings.saturation}%)`;}
 function applyVisual(){filterMedia(currentMedia);filterMedia(pendingMedia?.el);}
@@ -718,6 +1707,8 @@ function prepareMedia(file,kind,name){
   return p;
 }
 function commitMedia(p,kind,name){
+  if(kind!=='battlemap')freezeBattlemap(false);
+  disposeBattlemap();
   const old=currentMedia,oldURL=currentURL;
   initialVisual=false;currentMedia=p.el;currentURL=p.url;pendingMedia=null;
   p.el.style.opacity='';p.el.style.zIndex='';
@@ -752,7 +1743,7 @@ async function transitionFile(file,kind,name,profile){
 function transitionPlaceholder(){
   cancelTransition();const token=visualGeneration;const mode=visualSettings.transition;
   if(mode==='none'){clearScreen(true);return;}
-  const commit=()=>{const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
+  const commit=()=>{freezeBattlemap(false);disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
   if(!currentMedia&&!initialVisual){commit();return;}
   animateVisual(mode,token,hint,commit);
 }
@@ -874,25 +1865,199 @@ function toggleFullscreen() {
     document.exitFullscreen().catch(() => {});
   }
 }
+// Web Audio and HTMLMediaElement playback can have different autoplay policies.
+function createNetworkAudioGate(button){
+  let unlocked=false, pending=false, generation=0, lastState;
+  const message=button.querySelector('small');
+  const initial='Без нажатия браузер может заблокировать звук.';
+  function publish(force=false){
+    const state=unlocked && routeOK && mixer?.ctx.state==='running'?'running':'blocked';
+    if(force||state!==lastState){
+      lastState=state;
+      channel.postMessage({type:'AUDIO_GATE',screenId,state});
+    }
+  }
+  function reset(failed=false){
+    generation++;
+    unlocked=false;
+    pending=false;
+    button.hidden=false;
+    button.disabled=false;
+    message.textContent=window.stagebornUI.t(failed?'Браузер не разрешил звук. Нажмите, чтобы повторить.':initial);
+    refreshGains();
+    publish();
+  }
+  button.hidden=false;
+  button.onclick=async()=>{
+    if(pending||unlocked)return;
+    const attempt=++generation;
+    pending=true;
+    button.disabled=true;
+    // 50 ms of silent PCM. Keep the element unmuted so autoplay checks apply.
+    let timer,probe;
+    try{
+      probe=new Audio('data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACA'+'gICA'.repeat(133));
+      const {ctx}=ensureMixer();
+      if(!routeEpoch)routeOutput();
+      // Both calls must start in the user's gesture, before the first await.
+      const checks=[probe.play(),ctx.state==='running'?null:ctx.resume(),routing];
+      await Promise.race([Promise.all(checks),new Promise((_,reject)=>{timer=setTimeout(reject,5000);})]);
+      if(attempt!==generation)return;
+      if(!routeOK||ctx.state!=='running')return reset(true);
+      unlocked=true;
+      pending=false;
+      refreshGains();
+      button.hidden=true;
+      // Use the latest assignment, even if it changed while the probe was playing.
+      const music=currentAudio;
+      if(music?.stagebornPending){
+        music.stagebornPending=false;
+        music.play().catch(error=>{
+          if(currentAudio===music&&error.name==='NotAllowedError'){
+            music.stagebornPending=true;
+            reset(true);
+          }
+        });
+      }
+      const video=currentMedia;
+      if(video?.tagName==='VIDEO'&&video.muted){
+        video.muted=false;
+        video.play().catch(error=>{
+          if(currentMedia===video&&error.name==='NotAllowedError'){
+            video.muted=true;
+            reset(true);
+          }
+        });
+      }
+      publish();
+    }catch{
+      if(attempt===generation)reset(true);
+    }finally{
+      clearTimeout(timer);
+      probe?.pause();
+    }
+  };
+  return {publish,reset,get unlocked(){return unlocked;}};
+}
+const networkAudioGate=window.stagebornNetwork?.token
+  ?createNetworkAudioGate(document.getElementById('networkAudioGate')):null;
+// One independent Web Audio source per group track or overlay, sharing the screen mixer.
+function createSyncReceiver({mixerForPlayback,read,now,reply}){
+  const tracks=new Map();
+  function stop(id){
+    const track=tracks.get(id);
+    if(!track)return;
+    tracks.delete(id);
+    track.abort.abort();
+    if(track.source){
+      track.source.onended=null;
+      if(track.started)track.source.stop();
+      track.source.disconnect();
+    }
+    track.gain?.disconnect();
+  }
+  async function receive(data){
+    const id=data.run;
+    if(typeof id!=='string')return;
+    if(data.type==='SYNC_STOP')return stop(id);
+    let track=tracks.get(id);
+    const respond=(type,extra)=>reply({type,run:id,...extra});
+    try{
+      if(data.type==='SYNC_PREPARE'){
+        if(track)return;
+        track={abort:new AbortController()};
+        tracks.set(id,track);
+        const m=await mixerForPlayback();
+        if(!m||!['effects','music'].includes(data.bus))throw Error();
+        const bytes=await read(data.file,track.abort.signal);
+        if(tracks.get(id)!==track)return;
+        const buffer=await m.ctx.decodeAudioData(bytes);
+        if(tracks.get(id)!==track)return;
+        track.ctx=m.ctx;
+        track.gain=m.ctx.createGain();
+        track.gain.gain.value=Math.min(1,Math.max(0,(data.volume??100)/100));
+        track.gain.connect(m.channels[data.bus]);
+        const source=track.source=m.ctx.createBufferSource();
+        source.buffer=buffer;
+        source.loop=!!data.loop;
+        source.connect(track.gain);
+        source.onended=()=>{if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}};
+        respond('SYNC_READY',{duration:buffer.duration});
+      }else if(track?.source&&data.type==='SYNC_PING'){
+        respond('SYNC_PONG',{clock:now(),sample:data.sample});
+      }else if(track?.source&&data.type==='SYNC_START'&&!track.started){
+        const ctx=track.ctx;
+        const delay=(data.at-now())/1000;
+        if(!Number.isFinite(delay)||delay<=0||ctx.state!=='running')throw Error();
+        // Account for device output latency where the browser provides a timestamp.
+        const stamp=ctx.getOutputTimestamp?.();
+        const when=stamp?.performanceTime>0&&stamp.contextTime>0
+          ?stamp.contextTime+(data.at-stamp.performanceTime)/1000:ctx.currentTime+delay;
+        if(when<=ctx.currentTime)throw Error();
+        track.source.start(when);
+        track.started=true;
+        respond('SYNC_ARMED');
+      }
+    }catch{
+      if(track&&tracks.get(id)===track){stop(id);respond('SYNC_FAILED');}
+    }
+  }
+  return {receive,clear(){for(const id of tracks.keys())stop(id);}};
+}
+const syncReceiver=createSyncReceiver({
+  async mixerForPlayback(){
+    if(networkAudioGate&&!networkAudioGate.unlocked)return null;
+    const m=ensureMixer();
+    if(!routeEpoch)routeOutput();
+    await routing;
+    return routeOK&&m.ctx.state==='running'?m:null;
+  },
+  async read(file,signal){
+    if(file instanceof Blob)return file.arrayBuffer();
+    const url=new URL(file.url,location.origin);
+    if(url.origin!==location.origin||!['/network/local-media','/remote/media'].includes(url.pathname))throw Error();
+    const response=await fetch(url,{signal});
+    if(!response.ok)throw Error();
+    return response.arrayBuffer();
+  },
+  now:()=>performance.now(),reply:message=>channel.postMessage({...message,screenId})
+});
+function ackBattlemap(data,ok){
+  if(!window.stagebornNetwork?.token&&typeof data.requestId==='string')channel.postMessage({type:'BATTLEMAP_ACK',screenId,requestId:data.requestId,ok});
+}
 
-if(window.stagebornNetwork?.token){const unlock=()=>{if(mixer?.ctx.state!=='running')mixer?.ctx.resume().catch(()=>{});if(currentAudio?.stagebornPending){const a=currentAudio;a.play().then(()=>a.stagebornPending=false).catch(()=>{});}if(currentMedia?.tagName==='VIDEO'&&currentMedia.muted){currentMedia.muted=false;currentMedia.play().catch(()=>{});}};document.addEventListener('click',unlock);document.addEventListener('keydown',unlock);}
 /* Сообщения от панели управления */
 
+function unlockBattlemapAudio(){
+ try{const m=ensureMixer();if(!routeEpoch)routeOutput();if(m.ctx.state!=='running')m.ctx.resume().catch(()=>{});}catch{}
+}
+document.addEventListener('pointerdown',unlockBattlemapAudio,{once:true});
+document.addEventListener('keydown',unlockBattlemapAudio,{once:true});
 channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){syncReceiver.clear();networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
+  if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncReceiver.receive(data);
+  // Battlemap commands are local-only, including transient tools and overlays.
+  if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
 
   switch (data.type) {
 
+    case 'BATTLEMAP_VIEWPORT_REQUEST':
+      if(!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight});
+      break;
+    case 'SET_THEME':
+      window.stagebornUI.applyScreenTheme(data.theme);
+      break;
     case 'SET_LANGUAGE':
       setScreenLanguage(data.language);
       break;
 
     case 'SET_AUDIO_OUTPUT':
       updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
+      networkAudioGate?.publish(true);
       break;
 
     case 'SET_FRAME':
@@ -903,7 +2068,26 @@ channel.onmessage = event => {
       if(!visualSettings.atmosphereSound)atmosphereStatus('Включите звуки атмосферы');else if(!currentMedia)atmosphereStatus('Сначала выведите изображение или видео');else if(atmosphereMode==='none')atmosphereStatus('Выберите атмосферу и интенсивность выше нуля');else syncAmbient();break;
     case 'SET_VISUAL':
       visualSettings={...visualSettings,...data.settings}; applyVisual(); syncAtmosphere(); break;
+    case 'BATTLEMAP_TOOL':
+      battlemapPointerSoundGate?.(data.pointerSound,data.pointerSoundEventId);
+      setBattlemapTool(data.mapId,data.tool);
+      break;
+    case 'BATTLEMAP_FREEZE':
+      {const acknowledge=ok=>{if(typeof data.requestId==='string'&&!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_FREEZE_ACK',screenId,requestId:data.requestId,ok:ok===true,frozen:battlemapFrozen});};
+      try{if(typeof data.show!=='boolean')acknowledge(false);else if(data.show)acknowledge(freezeBattlemap(true));else if(typeof data.requestId!=='string')freezeBattlemap(false);else Promise.resolve(thawBattlemap(true)).then(acknowledge,()=>acknowledge(false));}catch{acknowledge(false);}}
+      break;
+    case 'BATTLEMAP_RULER':
+      showBattlemapRuler(data.show===true);
+      break;
+    case 'OPEN_BATTLEMAP':
+      Promise.resolve().then(()=>openBattlemap(data.file,data.document,data.layerFiles,data.kind)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
+      break;
+    case 'UPDATE_BATTLEMAP':
+      Promise.resolve().then(()=>updateBattlemap(data.document)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
+      break;
     case 'OPEN_FILE':
+      freezeBattlemap(false);
+      showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
       break;
 
@@ -933,12 +2117,15 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
+      freezeBattlemap(false);
+      showBattlemapRuler(false);
       clearScreen();
       break;
 
     case 'RENAME_SCREEN':
       if (typeof data.name === 'string' && data.name.trim()) {
-        customScreenName=true;
+        customScreenName=!Number.isSafeInteger(data.defaultNumber);
+        if(!customScreenName)displayNumber=data.defaultNumber;
         screenName = data.name.trim();
         document.title = 'Stageborn — ' + screenName;
       }
@@ -961,6 +2148,7 @@ channel.onmessage = event => {
 /* Горячие клавиши */
 
 document.addEventListener('keydown', event => {
+  if(networkAudioGate&&!networkAudioGate.unlocked)return;
   if (event.key.toLowerCase() === 'f') {
     toggleFullscreen();
   }
@@ -975,6 +2163,10 @@ document.addEventListener('keydown', event => {
 /* Освобождение медиаресурсов при закрытии окна экрана */
 
 window.addEventListener('beforeunload', () => {
+  syncReceiver.clear();
+  freezeBattlemap(false);
+  showBattlemapRuler(false);
+  disposeBattlemap();
   stopAtmosphere();
   cancelTransition();
   stopAudio(false, false);
@@ -986,8 +2178,11 @@ window.addEventListener('beforeunload', () => {
   revokeCurrentURL();
 });
 
+/* Initialize local screen audio before the first playback command, without a click. */
+if(!window.stagebornNetwork?.token)unlockBattlemapAudio();
+
 /* Сообщаем панели о готовности */
 setTimeout(()=>{if(initialVisual&&!pendingMedia&&visualGeneration===0)transitionPlaceholder();},2000);
 
-if(window.stagebornNetwork?.token){const q=new URLSearchParams(location.search);if(q.get("debug")==="1"){const panel=document.createElement("pre");panel.style.cssText="position:fixed;top:8px;left:8px;z-index:9999;background:#000b;color:#9f9;padding:8px;font:12px monospace;pointer-events:none";document.body.append(panel);setInterval(async()=>{const t=performance.now();try{await window.stagebornNetwork.request(window.stagebornNetwork.endpoint("/remote/ping",window.stagebornNetwork.token));panel.textContent=`HTTP RTT: ${Math.round(performance.now()-t)} ms\nEffect FPS: ${Math.round(window.stagebornEffectFPS||0)}\nQuality: ${q.get("quality")||"auto"}`;}catch{panel.textContent="Disconnected";}},2000);}}
-if(!window.stagebornNetwork?.token)channel.postMessage({type:'READY',screenId});
+if(window.stagebornNetwork?.token){const q=new URLSearchParams(location.search);if(q.get("debug")==="1"){const panel=document.createElement("pre");panel.style.cssText="position:fixed;top:8px;left:8px;z-index:9999;background:var(--leather);color:var(--gold-light);padding:8px;font:12px monospace;pointer-events:none";document.body.append(panel);setInterval(async()=>{const t=performance.now();try{await window.stagebornNetwork.request(window.stagebornNetwork.endpoint("/remote/ping",window.stagebornNetwork.token));panel.textContent=`HTTP RTT: ${Math.round(performance.now()-t)} ms\nEffect FPS: ${Math.round(window.stagebornEffectFPS||0)}\nQuality: ${q.get("quality")||"auto"}`;}catch{panel.textContent="Disconnected";}},2000);}}
+if(!window.stagebornNetwork?.token){channel.postMessage({type:'READY',screenId});if(typeof ResizeObserver==='function'&&typeof stage!=='undefined'){new ResizeObserver(()=>channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight})).observe(stage);}}

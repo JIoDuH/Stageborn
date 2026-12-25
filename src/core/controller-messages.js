@@ -1,5 +1,9 @@
   /* Сообщения от экранов */
 
+  function sendScreenTheme(id){
+    sendToScreen(id,{type:'SET_THEME',theme:window.stagebornUI.theme});
+  }
+
   function sendScreenLanguage(id){
     if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
   }
@@ -11,6 +15,11 @@
     const screen = screens.get(data.screenId);
     if (!screen) return;
 
+    if(data.type==='BATTLEMAP_VIEWPORT'){if(!screen.remote&&!screen.window?.closed&&Number.isFinite(data.width)&&Number.isFinite(data.height)&&data.width>0&&data.height>0&&data.width<=32768&&data.height<=32768){screen.battlemapViewport={width:data.width,height:data.height};if(typeof redrawBattlemapPreview==='function')redrawBattlemapPreview();}return;}
+    if(data.type==='BATTLEMAP_FREEZE_ACK'){if(!screen.remote&&!screen.window?.closed&&typeof data.ok==='boolean'&&typeof data.frozen==='boolean'&&typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.accept(data.screenId,data.requestId,data.ok);return;}
+    if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&!screen.window?.closed&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
+    if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncPlayer.receive(data);
+    if(typeof syncPlayer!=='undefined'&&(data.type==='READY'||(data.type==='NETWORK_PRESENCE'&&!data.online)||(data.type==='AUDIO_GATE'&&data.state!=='running')))syncPlayer.lost(data.screenId);
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
@@ -22,17 +31,28 @@
       return;
     }
     if (data.type === 'READY') {
+      if(screen.remote)screen.audioGate='Звук заблокирован';
+      if(!screen.remote&&screen.everReady){
+        if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(data.screenId);
+        if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(data.screenId);
+        if(typeof battlemapEdit!=='undefined'&&battlemapEdit?.id===data.screenId){
+          battlemapFreezeActive=false;battlemapEdit.thawRequested=false;battlemapEdit.closeRequested=false;battlemapEdit.liveFailed=false;
+          freezeButton?.setAttribute('aria-pressed','false');
+        }
+      }
       screen.everReady=true;
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
       sendScreenLanguage(data.screenId);
+      sendScreenTheme(data.screenId);
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
-      if (screen.name) {
+      if (screen.name || screen.displayNumber) {
         sendToScreen(data.screenId, {
           type: 'RENAME_SCREEN',
-          name: screen.name
+          name: screen.name || getScreenName(data.screenId),
+          defaultNumber: screen.name ? null : screen.displayNumber
         });
       }
 
@@ -40,7 +60,10 @@
       // Restore only content explicitly assigned to this screen, never library selection.
       screen.restoring = false;
       const file = screen.visualFile;
-      if (file && !file.missing) {
+      if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
+        screen.battlemapConfirmed=false;
+        submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
+      } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {
         sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});

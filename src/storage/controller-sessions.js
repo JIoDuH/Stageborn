@@ -1,14 +1,29 @@
   const sessionSelect = document.querySelector('#sessionSelect');
   const sessionKey = 'stageborn.sessions.v1';
-  let sessions = [];
-  try { sessions = JSON.parse(localStorage.getItem(sessionKey) || '[]'); if (!Array.isArray(sessions)) sessions=[]; else sessions=sessions.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.every(screen=>screen&&Array.isArray(screen.tracks))&&(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks)))); } catch (_) {}
+  let sessions = [],sessionReadError=null,sessionSnapshot=null;
+  try {
+    sessionSnapshot=localStorage.getItem(sessionKey);
+    const parsed=JSON.parse(sessionSnapshot??'[]');
+    if(!Array.isArray(parsed))throw Error('invalid session storage');
+    const ids=new Set();
+    sessions=parsed.filter(item=>{
+      if(!item||typeof item.id!=='string'||typeof item.name!=='string'||!Array.isArray(item.screens)||!item.screens.every(screen=>screen&&Array.isArray(screen.tracks))||!(item.controller==null||(typeof item.controller==='object'&&Array.isArray(item.controller.tracks)))||ids.has(item.id))return false;
+      ids.add(item.id);return true;
+    });
+    if(sessions.length!==parsed.length)sessionReadError=Error('invalid session entries; original storage preserved');
+  }catch(error){sessionReadError=error;}
   function renderSessions(id = sessionSelect.value) {
     sessionSelect.replaceChildren(new Option(t('Выбери сессию'), ''));
     for (const item of sessions) sessionSelect.add(new Option(item.name,item.id));
     sessionSelect.value = sessions.some(x=>x.id===id) ? id : '';
   }
   function commitSessions(next,id) {
-    try { localStorage.setItem(sessionKey,JSON.stringify(next)); }
+    try {
+      if(sessionReadError)throw sessionReadError;
+      if(localStorage.getItem(sessionKey)!==sessionSnapshot)throw Error('session storage changed; reopen before editing');
+      const encoded=JSON.stringify(next);
+      localStorage.setItem(sessionKey,encoded);sessionSnapshot=encoded;
+    }
     catch(e) { say(t('Не удалось сохранить сессии: ')+e.message); return false; }
     sessions=next; renderSessions(id); return true;
   }
@@ -17,29 +32,48 @@
     pruneClosedScreens();
 
     const existing = !asNew && sessions.find(x=>x.id===sessionSelect.value);
-    const name = existing ? existing.name : await askDialog(t('Название игровой сессии:'),'','Сохранить');
+    const name = existing ? existing.name : await askDialog(t('Название игровой сессии:'),sessionName(),'Сохранить');
     if (!name?.trim()) return;
     const id = existing ? existing.id : crypto.randomUUID();
+    return storeSession(id,name);
+  }
+  function captureSession(){
     const libraryFiles=new Set(files);
     const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
     const trackKeys=playlist=>playlist.map(t=>key(t.file)).filter(k=>{if(k==null)missing++;return k!=null;});
-    const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
+    const pads=id=>(effects.get(id)||[]).flatMap(pad=>{
+      const file=key(pad.file);
+      if(file==null){missing++;return [];}
+      return [{file,name:pad.name,icon:pad.icon,volume:pad.volume,loop:pad.loop}];
+    });
+    const saveMap=screen=>{if(!screen.battlemap||screen.battlemapWorld)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
+    const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
-      visual:screen.visualFile ? key(screen.visualFile) : null,
+      visual:screen.battlemap&&!screen.battlemapWorld?null:screen.visualFile ? key(screen.visualFile) : null,
+      battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
-    const local=screens.get('controller');const controller={audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
-    if(missing && !await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить')) return;
-    const item={id,name:name.trim(),controller,screens:saved,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
-    if(commitSessions([...sessions.filter(x=>x.id!==id),item],id)) say(t('Сессия сохранена: ')+item.name);
+    const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
+    const groups=typeof captureGroups==='function'?captureGroups(trackKeys):[];
+    return {missing,controller,screens:saved,groups,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
+  }
+  async function storeSession(id,name){
+    const {missing,...state}=captureSession();
+    const baseline=JSON.stringify({missing,...state});
+    const item=JSON.parse(JSON.stringify({id,name:name.trim(),...state}));
+    if(missing && !await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить')) return false;
+    if(!commitSessions([...sessions.filter(x=>x.id!==id),item],id))return false;
+    rememberSession(item,baseline);
+    say(t('Сессия сохранена: ')+item.name);
+    return true;
   }
   document.querySelector('#sessionSave').onclick=()=>saveSession(false);
   document.querySelector('#sessionNew').onclick=()=>saveSession(true);
   document.querySelector('#sessionDelete').onclick=async()=>{
     const item=sessions.find(x=>x.id===sessionSelect.value);
-    if(item && await askDialog(t('Удалить сессию «')+item.name+t('»?'),null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')) say(t('Сессия удалена. Медиатека сохранена.'));
+    if(item && await askDialog(t('Удалить сессию «')+item.name+t('»?'),null,'Удалить')) if(commitSessions(sessions.filter(x=>x!==item),'')){forgetSession(item.id);say(t('Сессия удалена. Медиатека сохранена.'));}
   };
   // Reuse only an unambiguous, live local screen with the same configured URL.
   function reusableWebScreen(old,saved,opened){
@@ -48,28 +82,41 @@
     const matches=old.filter(([id,screen])=>!opened.includes(id)&&!screen.remote&&screen.ready&&!screen.window?.closed&&!screen.webBusy&&screen.webURL===url&&getScreenName(id)===saved.name);
     return matches.length===1?matches[0]:null;
   }
-  document.querySelector('#sessionLoad').onclick=async()=>{
+  let sessionRestoring=false;
+  document.querySelector('#sessionLoad').onclick=()=>restoreSession();
+  async function restoreSession(recovery=null,fromDraft=false){
+    if(sessionRestoring)return;
+    sessionRestoring=true;
+    try{
     if(!libraryReady || pendingWrites) return say(t('Дождись готовности медиатеки.'));
-    const item=sessions.find(x=>x.id===sessionSelect.value);
+    const item=recovery||sessions.find(x=>x.id===sessionSelect.value);
     if(!item) return say(t('Выбери сессию.'));
-    if(screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
+    if(!recovery && screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
     const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
+    const previousActive=activeScreenId;
+    function discardOpened(){
+      for(const sid of opened){
+        if(old.some(([oid])=>oid===sid))continue;
+        const screen=screens.get(sid);if(!screen)continue;
+        closeScreenWindow(screen).catch(error=>say(t('Не удалось закрыть временный экран: ')+error.message));
+        releaseScreenState(sid);screens.delete(sid);
+      }
+      activeScreenId=screens.has(previousActive)?previousActive:'controller';renderScreens();renderPlaylist();
+    }
     const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f;});
     for(const saved of item.screens) {
-      const visual=lookup.get(saved.visual)||null;
-      if(saved.visual!=null && (!visual||visual.missing)) missing++;
+      // A saved battlemap must not fall back to an unmasked original.
+      const visual=saved.battlemap?null:lookup.get(saved.visual)||null;
+      if(!saved.battlemap&&saved.visual!=null && (!visual||visual.missing)) missing++;
       const tracks=resolveTracks(saved.tracks);
-      let id;try{const reusable=window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork({...saved,visual,tracks});else id=openScreen({...saved,visual,tracks});}}catch(e){say(e.message);}
+      let battlemap=null;
+      if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
+      const config={...saved,visual,tracks,battlemap};
+      if(saved.battlemap){delete config.webSource;}
+      let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&!s.window?.closed&&!s.remote.closed&&(saved.type==='network'||!saved.type)&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork(config);else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {
-        for(const sid of opened){
-          if(old.some(([oid])=>oid===sid))continue;
-          const screen=screens.get(sid);if(!screen)continue;
-          closeScreenWindow(screen).catch(error=>say(t('Не удалось закрыть временный экран: ')+error.message));
-          releaseScreenState(sid);
-          screens.delete(sid);
-        }
-        activeScreenId=old[0]?.[0]||'controller'; renderScreens();renderPlaylist();
+        discardOpened();
         return say(t('Восстановление отменено: разреши всплывающие окна и повтори.'));
       }
       opened.push(id);
@@ -78,16 +125,15 @@
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       try{await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none'});}
       catch(e){
-        for(const sid of opened){if(old.some(([oid])=>oid===sid))continue;screens.get(sid)?.window.close();screens.delete(sid);}
-        renderScreens();renderPlaylist();return say(t('Восстановление отменено: ')+e.message);
+        discardOpened();return say(t('Восстановление отменено: ')+e.message);
       }
       screen.webMode='world';
     }
     for(const {id,screen,saved,visual,tracks} of reusedNetwork){
-      Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
+      delete screen.battlemap;delete screen.battlemapConfirmed;Object.assign(screen,{name:saved.name,frameId:saved.frameId,visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});sendToScreen(id,{type:'STOP_AUDIO'});handleMessage({type:'READY',screenId:id});
     }
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
-      Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
+      delete screen.battlemap;delete screen.battlemapConfirmed;Object.assign(screen,{name:saved.name,frameId:saved.frameId||'original',visualFile:visual,visualSettings:{...visualDefaults,...saved.visualSettings},audioSettings:saved.audio,playlist:tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:saved.playlistMode,playing:false,paused:false,currentTrackId:null,shuffleBag:[]});
       sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});handleMessage({type:'READY',screenId:id});
     }
     for(const [id,screen] of old){
@@ -98,8 +144,17 @@
     }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
     activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
+    if(typeof restoreGroups==='function')restoreGroups(item.groups,opened,resolveTracks);
+    if(typeof restoreSessionEffects==='function'){
+      restoreSessionEffects(item,opened,lookup,()=>missing++);
+      renderEffects();
+    }
     render();renderScreens();renderPlaylist();
+    if(typeof rememberSession==='function'&&!fromDraft)rememberSession(item);
+
     say(t('Сессия восстановлена: ')+item.name+(missing?t(' — отсутствует файлов: ')+missing:''));
+    return true;
+    }finally{sessionRestoring=false;}
   };
   renderSessions();
 

@@ -21,6 +21,16 @@
   }
 
   function sendToScreen(screenId, message) {
+    const target=screens.get(screenId);
+    if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_VIEWPORT_REQUEST'].includes(message.type)) {
+      if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
+    } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
+      if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
+      if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
+      delete target.battlemapConfirmed;
+      if(!target.battlemapWorld&&typeof battlemapEdit!=='undefined'&&battlemapEdit?.id===screenId){target.battlemapWorld=true;battlemapEdit.thawRequested=false;battlemapEdit.closeRequested=false;}
+      if(!target.battlemapWorld)delete target.battlemap;
+    }
     if (screenId === 'controller') {
       localAudio(message);
       return;
@@ -38,6 +48,11 @@
   /* Освобождение состояния экрана принадлежит профильным модулям. */
 
   function releaseScreenState(screenId) {
+    if(typeof removeGroupMember==='function')removeGroupMember(screenId);
+    if(typeof releaseWebDock==='function')releaseWebDock(screenId);
+    if(typeof discardBattlemapEditor==='function')discardBattlemapEditor(screenId);
+    if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
+      if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
     forgetScreenSelection(screenId);
     forgetScreenPlaylistState(screenId);
     forgetScreenEffects(screenId);

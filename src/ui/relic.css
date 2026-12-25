@@ -1,0 +1,40 @@
+/* Relic adds surface detail and depth. Classic owns fills, text and states. */
+html[data-theme=relic] {
+  --leather-texture:url('assets/ui/leather.png');
+  --paper-texture:url('assets/ui/wood.png');
+  --metal-texture:url('assets/ui/brass.png');
+  --raised:inset 0 1px 1px var(--highlight),inset 0 -2px 2px var(--shade),0 2px var(--gold-dark),0 4px 5px var(--shade);
+  --recessed:inset 0 3px 7px var(--shade),0 1px var(--highlight);
+}
+html[data-theme=relic] :where(body,body *):not(img,video,canvas,iframe),
+html[data-theme=relic] input::-webkit-slider-thumb,
+html[data-theme=relic] input::file-selector-button {
+  background-blend-mode:soft-light,normal;
+}
+html[data-theme=relic] header {
+  position:relative;padding:10px;outline:1px solid var(--gold-dark);border-radius:8px;
+}
+html[data-theme=relic] :is(header,.screensPane) {
+  position:relative;box-shadow:inset 0 0 0 2px var(--leather-deep),inset 0 0 0 3px var(--border),inset 0 0 20px var(--shadow),0 4px 7px var(--shade);
+}
+html[data-theme=relic] :is(header,.screensPane)::after {
+  content:"";position:absolute;inset:5px;border:1px dashed var(--gold-dark);border-radius:var(--control-radius);pointer-events:none
+}
+html[data-theme=relic] :is(.panel,#inspectorPlaylist,.sessionMenu>div,dialog:not(.mapPicker),.materialPopup,.webSourceDock) {
+  box-shadow:inset 0 0 0 2px var(--gold-dark),inset 0 0 16px var(--shade),0 6px 14px var(--shadow);
+}
+html[data-theme=relic] :is(.screenCard,.networkAddress,.mapTools,.mapSidebar,.mapSettings,.mixerChannel,.audioPanel,.screenSettingsBody details,.playerInfo,#playerDock,.library-column,#playlist,.effectIcons) {
+  box-shadow:var(--recessed)
+}
+html[data-theme=relic] :is(.item,.playlist-item):not(.selected),html[data-theme=relic] .library-column-heading {
+  box-shadow:inset 0 1px var(--highlight),0 2px 3px var(--shade)
+}
+html[data-theme=relic] :is(button,.pick,.sessionMenu summary):not(:disabled,.screenSelect,.item,.materialPopup button,.collectionRow button) {
+  box-shadow:var(--raised);
+}
+html[data-theme=relic] :is(button,.pick,.sessionMenu summary):not(:disabled,.screenSelect,.item)[aria-pressed=true],
+html[data-theme=relic] :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select) {
+  box-shadow:var(--recessed)
+}
+html[data-theme=relic] input[type=range]::-webkit-slider-thumb {box-shadow:var(--raised)}
+html[data-theme=relic] input::file-selector-button {box-shadow:var(--raised)}

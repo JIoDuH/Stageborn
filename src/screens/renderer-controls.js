@@ -30,5 +30,3 @@ function toggleFullscreen() {
     document.exitFullscreen().catch(() => {});
   }
 }
-
-if(window.stagebornNetwork?.token){const unlock=()=>{if(mixer?.ctx.state!=='running')mixer?.ctx.resume().catch(()=>{});if(currentAudio?.stagebornPending){const a=currentAudio;a.play().then(()=>a.stagebornPending=false).catch(()=>{});}if(currentMedia?.tagName==='VIDEO'&&currentMedia.muted){currentMedia.muted=false;currentMedia.play().catch(()=>{});}};document.addEventListener('click',unlock);document.addEventListener('keydown',unlock);}

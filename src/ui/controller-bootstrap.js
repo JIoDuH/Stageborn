@@ -25,7 +25,8 @@
     document.querySelector('#nativeTitle').hidden=false;
     document.querySelector('#nativeMin').onclick=()=>window.stagebornWindow.action('minimize');
     document.querySelector('#nativeMax').onclick=()=>window.stagebornWindow.action('maximize');
-    document.querySelector('#nativeClose').onclick=async()=>{if(pendingWrites)return say('Дождись завершения записи медиатеки.');if(await askDialog('Закрыть Stageborn и завершить трансляции?',null,'Закрыть')){if(!pendingWrites)window.stagebornWindow.action('close');}};
+    document.querySelector('#nativeClose').onclick=()=>requestSessionExit();
+
   }
   const channel = new BroadcastChannel('stageborn-v1');
 
@@ -59,6 +60,11 @@
 
   const screens = new Map();
 
+  document.addEventListener('pointerdown',event=>{
+    for(const menu of document.querySelectorAll('.sessionMenu[open]')){
+      if(!menu.contains(event.target))menu.open=false;
+    }
+  },true);
   let nextScreenNumber = 1;
   let activeScreenId = 'controller'; let musicId='controller'; const musicSelections=new Map();
   let nextTrackId = 1;
@@ -72,6 +78,6 @@
     if(screenId==='controller')return t('Пульт');
     const screen = screens.get(screenId);
     if (screen && screen.name) return screen.name;
-    return t(screen?.remote?'Сетевой экран ':'Экран ') + screenId.replace('screen-', '');
+    return t(screen?.remote?'Сетевой экран ':'Экран ') + (screen?.displayNumber ?? screenId.replace('screen-', ''));
   }
 

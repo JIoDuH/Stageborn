@@ -1,0 +1,81 @@
+// One independent Web Audio source per group track or overlay, sharing the screen mixer.
+function createSyncReceiver({mixerForPlayback,read,now,reply}){
+  const tracks=new Map();
+  function stop(id){
+    const track=tracks.get(id);
+    if(!track)return;
+    tracks.delete(id);
+    track.abort.abort();
+    if(track.source){
+      track.source.onended=null;
+      if(track.started)track.source.stop();
+      track.source.disconnect();
+    }
+    track.gain?.disconnect();
+  }
+  async function receive(data){
+    const id=data.run;
+    if(typeof id!=='string')return;
+    if(data.type==='SYNC_STOP')return stop(id);
+    let track=tracks.get(id);
+    const respond=(type,extra)=>reply({type,run:id,...extra});
+    try{
+      if(data.type==='SYNC_PREPARE'){
+        if(track)return;
+        track={abort:new AbortController()};
+        tracks.set(id,track);
+        const m=await mixerForPlayback();
+        if(!m||!['effects','music'].includes(data.bus))throw Error();
+        const bytes=await read(data.file,track.abort.signal);
+        if(tracks.get(id)!==track)return;
+        const buffer=await m.ctx.decodeAudioData(bytes);
+        if(tracks.get(id)!==track)return;
+        track.ctx=m.ctx;
+        track.gain=m.ctx.createGain();
+        track.gain.gain.value=Math.min(1,Math.max(0,(data.volume??100)/100));
+        track.gain.connect(m.channels[data.bus]);
+        const source=track.source=m.ctx.createBufferSource();
+        source.buffer=buffer;
+        source.loop=!!data.loop;
+        source.connect(track.gain);
+        source.onended=()=>{if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}};
+        respond('SYNC_READY',{duration:buffer.duration});
+      }else if(track?.source&&data.type==='SYNC_PING'){
+        respond('SYNC_PONG',{clock:now(),sample:data.sample});
+      }else if(track?.source&&data.type==='SYNC_START'&&!track.started){
+        const ctx=track.ctx;
+        const delay=(data.at-now())/1000;
+        if(!Number.isFinite(delay)||delay<=0||ctx.state!=='running')throw Error();
+        // Account for device output latency where the browser provides a timestamp.
+        const stamp=ctx.getOutputTimestamp?.();
+        const when=stamp?.performanceTime>0&&stamp.contextTime>0
+          ?stamp.contextTime+(data.at-stamp.performanceTime)/1000:ctx.currentTime+delay;
+        if(when<=ctx.currentTime)throw Error();
+        track.source.start(when);
+        track.started=true;
+        respond('SYNC_ARMED');
+      }
+    }catch{
+      if(track&&tracks.get(id)===track){stop(id);respond('SYNC_FAILED');}
+    }
+  }
+  return {receive,clear(){for(const id of tracks.keys())stop(id);}};
+}
+const syncReceiver=createSyncReceiver({
+  async mixerForPlayback(){
+    if(networkAudioGate&&!networkAudioGate.unlocked)return null;
+    const m=ensureMixer();
+    if(!routeEpoch)routeOutput();
+    await routing;
+    return routeOK&&m.ctx.state==='running'?m:null;
+  },
+  async read(file,signal){
+    if(file instanceof Blob)return file.arrayBuffer();
+    const url=new URL(file.url,location.origin);
+    if(url.origin!==location.origin||!['/network/local-media','/remote/media'].includes(url.pathname))throw Error();
+    const response=await fetch(url,{signal});
+    if(!response.ok)throw Error();
+    return response.arrayBuffer();
+  },
+  now:()=>performance.now(),reply:message=>channel.postMessage({...message,screenId})
+});

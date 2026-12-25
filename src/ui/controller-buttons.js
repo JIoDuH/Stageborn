@@ -2,7 +2,7 @@
 
   function updateButtons() {
     const chosen=chosenFiles();const has = chosen.length>0;
-    const selectedFile = files[selected];
+    const selectedFile = selectedVisualFile();
     const visual=getActiveScreen(); const visualConnected=!!visual?.ready&&activeScreenId!=='controller';
     const screen = getMusicScreen();
     const connected = !!screen && screen.ready;
@@ -11,7 +11,7 @@
 
     playButton.textContent=t(sendLabel());
     playButton.disabled =
-      chosen.length!==1 || !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
+      !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
     clearScreenButton.disabled = !visualConnected;
 
@@ -31,7 +31,7 @@
     stopPlaylistButton.disabled =
       !connected || !screen || (!screen.playing && !screen.currentTrackId);
 
-    shufflePlaylistButton.disabled = !connected || playlist.length < 2 || screen.playlistMode !== 'shuffle';
+    shufflePlaylistButton.disabled = !connected || playlist.length < 2;
     document.querySelector('#playlistMode').disabled=!connected;
     document.querySelector('#playlistMode').value=screen?.playlistMode || 'shuffle';
     for(const id of ['prevTrack','nextTrack']) document.querySelector('#'+id).disabled=!connected||!hasPlaylist;
@@ -43,7 +43,7 @@
       !playlist[selectedPlaylistIndex];
 
     clearPlaylistButton.disabled = !connected || !hasPlaylist;
-    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+chosen.length;
+    document.querySelector('#selectionCount').textContent=t('Выбрано: ')+ (chosen.length+(typeof selectedMapIds!=='undefined'?selectedMapIds.size:0));
     document.querySelector('#miniTrack').textContent=(screen?getScreenName(musicId)+' · ':'')+(getActiveTrack()?.name||t('Музыка не играет'));
     for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).disabled=document.getElementById(b).disabled;
     document.querySelector('#miniPlay').disabled=screen?.playing||screen?.paused?pausePlaylistButton.disabled:startPlaylistButton.disabled;

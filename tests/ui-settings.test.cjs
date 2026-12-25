@@ -59,7 +59,7 @@ test('screen language changes preserve custom titles and reject invalid values',
  const source=fs.readFileSync(require('node:path').join(__dirname,'../src/screens/renderer-bootstrap.js'),'utf8');
  const fn=source.match(/function setScreenLanguage\(language\)\{[\s\S]*?\n\}/)[0];
  let language='ru';const {translate}=require('../src/ui/theme.js');
- const context={window:{stagebornUI:{setLanguage:v=>language=v,t:v=>translate(v,language)}},document:{title:''},screenId:'screen-2',customScreenName:false,screenName:'Экран 2'};
+ const context={window:{stagebornUI:{setLanguage:v=>language=v,t:v=>translate(v,language)}},document:{title:''},screenId:'screen-9',displayNumber:2,customScreenName:false,screenName:'Экран 2'};
  vm.createContext(context);vm.runInContext(fn,context);
  context.setScreenLanguage('en');assert.equal(context.document.title,'Stageborn — Screen 2');
  context.customScreenName=true;context.document.title='Stageborn — Гроза';context.setScreenLanguage('ru');assert.equal(context.document.title,'Stageborn — Гроза');
@@ -136,4 +136,30 @@ test('unnamed media notices are translated without mistaking real names for plac
  for(const [raw,en] of [["Музыка остановлена.","Music stopped."],["♫ Музыка играет.","♫ Music playing."],["Композиция завершена.","Track finished."],["Ошибка воспроизведения аудио.","Audio playback error."],["Воспроизводится видео.","Video playing."],["Изображение открыто.","Image opened."]]){assert.equal(translateStatus(raw,'en'),en);assert.equal(translateStatus(raw,'ru'),raw);}
  assert.equal(translateStatus('Изображение открыто: без названия','en'),'Image opened: без названия');
  assert.equal(translateStatus('♫ Музыка играет: Без названия','en'),'♫ Music playing: Без названия');
+});
+
+test('remote display theme is validated without changing local preferences or echoing',()=>{
+  const {mount}=require('../src/ui/theme.js');
+  const document={documentElement:{dataset:{}},getElementById:()=>null,querySelectorAll:()=>[]};
+  const ui=mount(document,{getItem:()=>null,setItem:()=>assert.fail('unexpected preference write')});
+  ui.onThemeChange(()=>assert.fail('unexpected echo'));
+  ui.applyScreenTheme('relic');
+  assert.equal(document.documentElement.dataset.theme,'relic');
+  ui.applyScreenTheme('unknown');
+  assert.equal(ui.theme,'classic');
+});
+
+test('both renderers start with Classic and Relic cannot replace its palette',()=>{
+  const manifest=require('../scripts/renderer-manifest.json');
+  for(const bundle of ['controller.css','screen.css']){
+    assert.equal(manifest[bundle][0],'src/ui/classic.css');
+  }
+  const fs=require('node:fs');
+  const read=name=>fs.readFileSync(require.resolve('../src/ui/'+name+'.css'),'utf8');
+  const relic=read('relic');
+  assert.doesNotMatch(relic,/(?:^|[;{])\s*(?:color|background(?:-color)?|border-color)\s*:/m);
+  for(const [,key] of read('classic').matchAll(/(--[\w-]+):/g)){
+    assert.ok(!relic.includes(key+':'),key);
+  }
+  assert.doesNotMatch(read('controller'),/data-theme=relic/);
 });

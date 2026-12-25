@@ -1,9 +1,10 @@
-
+/* Classic owns the palette shared by both renderers. */
 :root {
   --leather: #211811;
   --leather-light: #302219;
   --leather-deep: #17110d;
   --parchment: #dfc99e;
+  --paper-surface: radial-gradient(ellipse at 50% 0%, #f0dfb9, transparent 75%), var(--parchment);
   --parchment-light: #ead9b5;
   --parchment-dark: #c4aa7b;
   --ink: #34251a;
@@ -11,8 +12,31 @@
   --gold: #c5a15e;
   --gold-light: #e0c17e;
   --gold-dark: #806035;
+  --burgundy: #713a32;
+  --burgundy-light: #914c40;
+  --border: #8d7048;
+  --shadow: #0009;
+  --control-radius: 5px;
+  --button-face: linear-gradient(180deg, #493426, #2d2018);
+  --button-hover: linear-gradient(180deg, #62472f, #3c291c);
+  --primary-face: linear-gradient(180deg, #914d3e, #612e29);
+  --primary-hover: linear-gradient(180deg, #aa5d49, #783b32);
+  --tray: color-mix(in srgb, #d3bd95 40%, var(--parchment));
+  --warning: #a74036;
+  --warning-text: #fff;
+  --online: #8ab878;
+  --waiting: #d6b66e;
+  --offline: #bd7063;
+  --idle: #929292;
+  --card: #e6d5b0;
+  --card-hover: #efdfbb;
+  --card-selected: #d7bd91;
+  --paper-border: #b39a6c;
+  --paper-heading: #d9c49d;
+  --danger-text: #d68a7e;
+  --highlight: #fff4;
+  --shade: #0008;
 }
-
 * { box-sizing: border-box; }
 
 html, body {
@@ -69,7 +93,7 @@ html, body {
   overflow: hidden;
   color: var(--ink);
   text-align: center;
-  background:
+  background: var(--screen-grain,none),
     radial-gradient(
       ellipse at center,
       var(--parchment-light) 0%,
@@ -239,3 +263,27 @@ html, body {
 #stage .artistic-frame {position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;display:none;}
 
 #hint{opacity:0}#stage .fade-composition{position:absolute;inset:0;z-index:7;pointer-events:none}#stage .fade-composition>img,#stage .fade-composition>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#stage .fade-composition>video{object-fit:contain;background:#000}
+#battlemapAudioUnlock{position:fixed;right:16px;bottom:16px;z-index:10001;padding:10px 14px;border:1px solid var(--gold);border-radius:var(--control-radius);background:var(--screen-grain,none),var(--button-face);color:var(--parchment-light);font:600 14px system-ui;box-shadow:0 3px 14px #000a;cursor:pointer}#battlemapAudioUnlock:hover{background:var(--screen-grain,none),var(--button-hover)}
+/* Remote displays need no additional requests for texture assets. */
+html[data-theme=relic] {
+  --screen-grain: repeating-linear-gradient(12deg,transparent 0 2px,var(--highlight) 3px,transparent 4px);
+}
+html[data-theme=relic] #battlemapAudioUnlock {
+  box-shadow:inset 0 1px var(--highlight),0 3px var(--gold-dark),0 6px 10px var(--shadow);
+}
+
+/* The stage keeps receiving scenes behind an opaque, full-screen button. */
+#networkAudioGate:not([hidden]){
+  position:fixed;inset:0;z-index:10000;width:100%;height:100%;overflow:auto;
+  display:grid;place-items:center;padding:20px;border:0;cursor:pointer;
+  background:radial-gradient(ellipse at center,var(--leather-light),var(--leather-deep) 75%);
+  color:var(--parchment-light);font:inherit;text-align:center;
+}
+.gatePanel{display:grid;justify-items:center;gap:clamp(12px,3vh,26px);max-width:34em}
+.gateBrand{font-size:13px;letter-spacing:.32em;color:var(--gold)}
+.gatePanel svg{width:clamp(48px,10vmin,82px);color:var(--gold-light)}
+.gatePanel strong{font-size:clamp(22px,4vmin,36px);font-weight:normal;text-wrap:balance}
+.gatePanel small{font-size:clamp(15px,2vmin,18px);color:var(--parchment-dark);line-height:1.45;text-wrap:balance}
+#networkAudioGate:focus-visible{outline:2px solid var(--gold);outline-offset:-10px}
+#networkAudioGate:active svg{transform:translateY(2px)}
+#networkAudioGate:disabled{cursor:progress;opacity:1}

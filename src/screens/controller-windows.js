@@ -11,19 +11,35 @@
 
   /* Открытие нового экрана */
 
+  // Routing IDs remain unique even while a removed window is shutting down.
+  function freeDisplayNumber(){
+    const used=new Set();
+    for(const screen of screens.values()){
+      used.add(screen.displayNumber);
+      const match=/^(?:Экран|Сетевой экран|Screen|Network screen) (\d+)$/i.exec(screen.name);
+      if(match)used.add(Number(match[1]));
+    }
+    let number=1;
+    while(used.has(number))number++;
+    return number;
+  }
+
   function openScreen(saved = null) {
     const screenId = 'screen-' + nextScreenNumber++;
+    const displayNumber=freeDisplayNumber();
     const url = new URL('/screen.html', location.origin);
+    url.searchParams.set('number',displayNumber);
     url.searchParams.set('id', screenId);url.searchParams.set('v','stageborn-foundation-8');
     const win = window.open(url.toString(), 'stageborn-' + screenId, 'popup=yes,width=960,height=540,resizable=yes');
     if (!win) return null;
-    const screen = {window:win, ready:false, name:saved?.name || null,
+    const screen = {displayNumber,window:win, ready:false, name:saved?.name || null,
       frameId:saved?.frameId || 'original', playlist:[], shuffleBag:[], playlistMode:['shuffle','sequence','single'].includes(saved?.playlistMode)?saved.playlistMode:'shuffle',
       currentTrackId:null, playing:false, paused:false, settingsExpanded:false, atmosphereExpanded:false, visualExpanded:false, visualSettings:{...visualDefaults}};
     if (saved) {
       screen.audioSettings = {...saved.audio};
       screen.visualSettings = {...visualDefaults,...saved.visualSettings};
       screen.visualFile = saved.visual;
+      if(saved.battlemap)screen.battlemap=saved.battlemap;
       screen.restoring = true;
       // Restore configuration, not a live external page. Explicitly select Battle.
       if(window.stagebornWebSource&&typeof saved.webSource?.url==='string'){
@@ -64,7 +80,7 @@
     n.invalidate(info.token);
     const remote={token:info.token,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
-    screens.set(id,{window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
+    screens.set(id,{displayNumber:freeDisplayNumber(),window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
   document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};

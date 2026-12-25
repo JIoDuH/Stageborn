@@ -1,5 +1,16 @@
 {
   "controller.js": [
+    "src/battlemap/map-geometry.js",
+    "src/battlemap/map-document.js",
+    "src/battlemap/map-fog.js",
+    "src/battlemap/map-layers.js",
+    "src/battlemap/map-tools.js",
+    "src/battlemap/map-assets.js",
+    "src/battlemap/map-video.js",
+    "src/battlemap/map-persistence.js",
+    "src/battlemap/map-catalog.js",
+    "src/battlemap/map-command.js",
+    "src/battlemap/map-painter.js",
     "src/ui/controller-bootstrap.js",
     "src/media/media-kind.js",
     "src/audio/playlist-state.js",
@@ -9,7 +20,9 @@
     "src/screens/controller-inspector.js",
     "src/audio/controller-playlist.js",
     "src/screens/controller-actions.js",
+    "src/media/selection-model.js",
     "src/media/controller-selection.js",
+    "src/audio/effect-glyphs.js",
     "src/audio/controller-soundboard.js",
     "src/media/controller-catalog.js",
     "src/storage/controller-library.js",
@@ -17,26 +30,45 @@
     "src/screens/controller-windows.js",
     "src/storage/controller-sessions.js",
     "src/ui/controller-actions.js",
+    "src/audio/controller-sync.js",
+    "src/screens/controller-groups.js",
     "src/core/controller-messages.js",
+    "src/battlemap/controller-battlemap.js",
+    "src/storage/controller-recovery.js",
     "src/core/controller-startup.js"
   ],
   "controller.css": [
-    "src/ui/controller.css"
+    "src/ui/classic.css",
+    "src/ui/controller.css",
+    "src/ui/relic.css"
   ],
   "theme.js": [
     "src/ui/theme.js"
   ],
   "screen.js": [
     "src/screens/renderer-bootstrap.js",
+    "src/battlemap/map-geometry.js",
+    "src/battlemap/map-document.js",
+    "src/battlemap/map-fog.js",
+    "src/battlemap/map-layers.js",
+    "src/battlemap/map-tools.js",
+    "src/battlemap/map-assets.js",
+    "src/battlemap/map-video.js",
+    "src/battlemap/map-painter.js",
+    "src/battlemap/pointer-sound.js",
+    "src/battlemap/renderer-battlemap.js",
     "src/screens/renderer-frame.js",
     "src/audio/renderer-playback.js",
     "src/screens/renderer-clear.js",
     "src/atmosphere/renderer-atmosphere.js",
     "src/screens/renderer-transitions.js",
     "src/screens/renderer-controls.js",
+    "src/audio/network-audio-gate.js",
+    "src/audio/renderer-sync.js",
     "src/core/renderer-messages.js"
   ],
   "screen.css": [
+    "src/ui/classic.css",
     "src/ui/screen.css"
   ]
 }

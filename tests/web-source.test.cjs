@@ -18,13 +18,13 @@ function fixture(fail=false,snapshot=false){
   class Popup extends EventEmitter{constructor(){super();this.contentView={addChildView:v=>{this.view=v;},removeChildView:v=>{if(this.view===v)this.view=null;}};popups.push(this);}isDestroyed(){return !!this.dead;}getContentSize(){return [800,600];}show(){}focus(){}close(){this.emit('close');this.destroy();}destroy(){this.dead=true;this.emit('closed');}}
   const views=[];
   class View{
-    constructor(options){this.options=options;this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.executeJavaScript=async code=>{(this.scripts??=[]).push(code);(this.layers??=[]).push([...win.children]);};wc.focus=()=>{};wc.capturePage=async()=>({isEmpty:()=>!snapshot,toDataURL:()=> 'data:image/png;base64,AA=='});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
+    constructor(options){this.options=options;this.webContents=new EventEmitter();const wc=this.webContents;wc.setWindowOpenHandler=()=>{};wc.executeJavaScript=async code=>{(this.scripts??=[]).push(code);(this.layers??=[]).push([...win.children]);};wc.focus=()=>{};wc.getZoomFactor=()=>this.zoom??1;wc.setZoomFactor=value=>{this.zoom=value;};wc.capturePage=async()=>({isEmpty:()=>!snapshot,toDataURL:()=> 'data:image/png;base64,AA=='});wc.setAudioMuted=v=>this.muted=v;wc.loadURL=async()=>{this.loads=(this.loads||0)+1;if(fail)throw Error('offline');};wc.isDestroyed=()=>!!this.closed;wc.close=()=>{this.closed=true;};views.push(this);}
     setVisible(v){this.visible=v;}setBounds(){}setBackgroundColor(){}
   }
   const ses=new EventEmitter();ses.setPermissionRequestHandler=()=>{};ses.setPermissionCheckHandler=()=>{};ses.webRequest={onBeforeRequest(){}};
   const win=new EventEmitter();win.isDestroyed=()=>false;win.getContentSize=()=>[960,540];win.children=new Set();win.contentView={addChildView(v){win.children.delete(v);win.children.add(v);},removeChildView(v){win.children.delete(v);}};
   win.webContents={capturePage:async()=>({isEmpty:()=>!snapshot,toDataURL:()=> 'data:image/png;base64,AA=='})};
-  return {win,views,popups,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>({isDestroyed:()=>false,getBounds:()=>({x:0,y:0,width:1200,height:800})})})};
+  const parent=new EventEmitter();parent.isDestroyed=()=>false;parent.getBounds=()=>({x:0,y:0,width:1200,height:800});parent.getContentSize=()=>[1200,800];parent.children=new Set();parent.contentView={addChildView:v=>parent.children.add(v),removeChildView:v=>parent.children.delete(v)};return {win,views,popups,parent,api:createWebSources({WebContentsView:View,session:{fromPartition:()=>ses},BrowserWindow:Popup,getController:()=>parent})};
 }
 test('switching preserves the live page and closes it with its screen',async()=>{
   const {win,views,api}=fixture();
@@ -143,4 +143,37 @@ for(const mode of ['fade','shadow','radiance','mist','sunblind'])test('frame bar
   assert.equal(curtain.closed,true);
  }
  assert.equal(win.children.size,0);
+});
+
+test('explicit prepare reconnects in World without exposing or unmuting the source',async()=>{
+ const {win,views,api}=fixture();await api.command(win,'prepare','http://localhost:30000');assert.equal((await api.command(win,'status')).mode,'world');assert.equal(views[0].visible,false);assert.equal(views[0].muted,true);assert.equal(win.children.size,0);
+ await api.command(win,'reset');await api.command(win,'prepare','http://localhost:30000');assert.equal(views[0].closed,true);assert.equal(views[1].visible,false);assert.equal(views[1].muted,true);assert.equal(win.children.size,0);
+ await api.command(win,'battle','http://localhost:30000',{transition:'none'});assert.equal(views[1].loads,1);assert.equal(views[1].visible,true);
+});
+
+test('embedded controller preserves the native view and restores it without reload',async()=>{const {win,views,api,parent}=fixture();await api.command(win,'battle','http://localhost:30000',{transition:'none'});await api.command(win,'control','http://localhost:30000',{bounds:{x:20,y:50,width:700,height:400}});assert.equal(parent.children.has(views[0]),true);assert.equal(win.children.has(views[0]),false);await api.command(win,'control-bounds',null,{bounds:{x:0,y:0,width:0,height:0}});assert.equal(views[0].visible,false);await api.command(win,'control-close');assert.equal(parent.children.size,0);assert.equal(win.children.has(views[0]),true);assert.equal(views[0].loads,1);assert.equal(views[0].muted,false);});
+
+test('closing a player screen while Foundry is embedded removes the native view without destroying the controller',async()=>{const {win,views,api,parent}=fixture();await api.command(win,'control','http://localhost:30000',{bounds:{x:20,y:50,width:700,height:400}});win.emit('closed');assert.equal(parent.children.size,0);assert.equal(views[0].closed,true);assert.equal((await api.command(win,'status')).control,false);});
+
+test('control zoom fits the minimum CSS viewport without enlarging large docks',()=>{
+ const {controlZoom}=require('../src/main/web-source.cjs');
+ assert.equal(controlZoom(1024,768),1);
+ assert.equal(controlZoom(1600,900),1);
+ assert.equal(controlZoom(1029,630),630/768);
+ assert.equal(controlZoom(370,630),370/1024);
+ assert.equal(controlZoom(0,0),1);
+ assert.equal(controlZoom(1,1),0.25);
+});
+test('docked control zoom responds to bounds, survives hiding, and restores player zoom',async()=>{
+ const {win,views,api}=fixture();
+ await api.command(win,'battle','http://localhost:30000',{transition:'none'});
+ views[0].zoom=0.9;
+ await api.command(win,'control','http://localhost:30000',{bounds:{x:10,y:10,width:1029,height:630}});
+ assert.equal(views[0].zoom,630/768);
+ await api.command(win,'control-bounds',null,{bounds:{x:10,y:10,width:370,height:630}});
+ assert.equal(views[0].zoom,370/1024);
+ await api.command(win,'control-bounds',null,{bounds:{x:0,y:0,width:0,height:0}});
+ assert.equal(views[0].visible,false);assert.equal(views[0].zoom,370/1024);
+ await api.command(win,'control-close');
+ assert.equal(views[0].zoom,0.9);assert.equal(views[0].visible,true);
 });

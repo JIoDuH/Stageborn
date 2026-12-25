@@ -1,0 +1,39 @@
+/* Classic owns the palette shared by both renderers. */
+:root {
+  --leather: #211811;
+  --leather-light: #302219;
+  --leather-deep: #17110d;
+  --parchment: #dfc99e;
+  --paper-surface: radial-gradient(ellipse at 50% 0%, #f0dfb9, transparent 75%), var(--parchment);
+  --parchment-light: #ead9b5;
+  --parchment-dark: #c4aa7b;
+  --ink: #34251a;
+  --ink-light: #725a3c;
+  --gold: #c5a15e;
+  --gold-light: #e0c17e;
+  --gold-dark: #806035;
+  --burgundy: #713a32;
+  --burgundy-light: #914c40;
+  --border: #8d7048;
+  --shadow: #0009;
+  --control-radius: 5px;
+  --button-face: linear-gradient(180deg, #493426, #2d2018);
+  --button-hover: linear-gradient(180deg, #62472f, #3c291c);
+  --primary-face: linear-gradient(180deg, #914d3e, #612e29);
+  --primary-hover: linear-gradient(180deg, #aa5d49, #783b32);
+  --tray: color-mix(in srgb, #d3bd95 40%, var(--parchment));
+  --warning: #a74036;
+  --warning-text: #fff;
+  --online: #8ab878;
+  --waiting: #d6b66e;
+  --offline: #bd7063;
+  --idle: #929292;
+  --card: #e6d5b0;
+  --card-hover: #efdfbb;
+  --card-selected: #d7bd91;
+  --paper-border: #b39a6c;
+  --paper-heading: #d9c49d;
+  --danger-text: #d68a7e;
+  --highlight: #fff4;
+  --shade: #0008;
+}
