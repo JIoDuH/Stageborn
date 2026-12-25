@@ -8,6 +8,7 @@ const soundboard=fs.readFileSync(
   path.join(__dirname,'../src/audio/controller-soundboard.js'),
   'utf8'
 );
+const glyphs=fs.readFileSync(path.join(__dirname,'../src/audio/effect-glyphs.js'),'utf8');
 const inspector=fs.readFileSync(
   path.join(__dirname,'../src/screens/controller-inspector.js'),
   'utf8'
@@ -52,7 +53,7 @@ function runEffects(screen,items,language='ru'){
   const start=soundboard.indexOf('  function renderEffects(){');
   const end=soundboard.indexOf('  function editEffect(',start);
   assert.ok(start>=0&&end>start);
-  vm.runInContext(soundboard.slice(start,end)+'\nrenderEffects()',context);
+  vm.runInContext(glyphs+soundboard.slice(start,end)+'\nrenderEffects()',context);
   return children;
 }
 
@@ -114,4 +115,15 @@ test('screen list rendering delegates effect refresh to the active-screen cache'
 test('English soundboard tooltip preserves effect name',()=>{
   const pads=runEffects({ready:true},[{id:'effect-1',name:'Гроза',icon:'♫'}],'en');
   assert.equal(pads[0].title,'Гроза · Right click: settings');
+});
+
+test('sound icons preserve legacy keys and render distinct scalable drawings',()=>{
+  const {effectIcons,effectGlyph}=vm.runInNewContext(glyphs+'\n;({effectIcons,effectGlyph})',{
+    document:{createElement:()=>({})}
+  });
+  const drawings=Array.from(effectIcons,key=>effectGlyph(key).innerHTML);
+  assert.equal(new Set(drawings).size,40);
+  for(const svg of drawings) assert.match(svg,/viewBox="0 0 32 32"/);
+  assert.notEqual(effectGlyph('🪤').innerHTML,drawings[0]);
+  assert.equal(effectGlyph('<unknown>').innerHTML,drawings[0]);
 });

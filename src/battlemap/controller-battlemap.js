@@ -490,11 +490,16 @@
     }
     const dialog=document.createElement('dialog');
     dialog.className='mapPicker';
-    const title=document.createElement('h2');
-    title.textContent=t('Подготовленные карты');
-    dialog.setAttribute('aria-label',title.textContent);
+    dialog.setAttribute('aria-label',t('Подготовленные карты'));
+    const panel=document.createElement('section');
+    panel.className='panel';
+    const column=document.createElement('div');
+    column.className='library-column';
+    const source=document.querySelector('#filesMaps');
+    const heading=source.previousElementSibling.cloneNode(true);
     const list=document.createElement('div');
-    list.className='library-column-files';
+    list.className=source.className;
+    column.append(heading,list);
     const observer=new IntersectionObserver(entries=>{
       for(const entry of entries)if(entry.isIntersecting){
         observer.unobserve(entry.target);
@@ -517,7 +522,8 @@
     const cancel=document.createElement('button');
     cancel.textContent=t('Закрыть');
     cancel.onclick=()=>dialog.close();
-    dialog.append(title,list,cancel);
+    panel.append(column,cancel);
+    dialog.append(panel);
     document.body.append(dialog);
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.showModal();

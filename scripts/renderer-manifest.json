@@ -22,6 +22,7 @@
     "src/screens/controller-actions.js",
     "src/media/selection-model.js",
     "src/media/controller-selection.js",
+    "src/audio/effect-glyphs.js",
     "src/audio/controller-soundboard.js",
     "src/media/controller-catalog.js",
     "src/storage/controller-library.js",

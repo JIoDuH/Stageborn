@@ -264,7 +264,7 @@
 
       const renameButton = document.createElement('button');
       renameButton.type = 'button';
-      renameButton.className = 'screenAction';
+      renameButton.className = 'screenAction renameScreen';
       renameButton.textContent = '✎';
       renameButton.title = t('Переименовать экран');
       renameButton.setAttribute('aria-label', t('Переименовать экран'));
@@ -291,8 +291,9 @@
       }
       frameSelect.value=screen.frameId || 'original';
       frameSelect.addEventListener('change',()=>{screen.frameId=frameSelect.value;sendToScreen(screenId,{type:'SET_FRAME',frameId:screen.frameId});});
-      if(screen.remote){const link=document.createElement('button');link.type='button';link.className='screenAction';link.textContent='↗';link.title=t('Показать ссылки подключения');link.setAttribute('aria-label',link.title);link.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg>';link.onclick=e=>{e.stopPropagation();showNetworkLinks(screenId).catch(e=>say(e.message));};actions.append(link);}
-      actions.append(renameButton, closeButton);
+      actions.append(closeButton);
+      if(screen.remote){const link=document.createElement('button');link.type='button';link.className='screenAction screenLink';link.title=t('Показать ссылки подключения');link.setAttribute('aria-label',link.title);link.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg>';link.onclick=e=>{e.stopPropagation();showNetworkLinks(screenId).catch(e=>say(e.message));};actions.append(link);}
+      actions.append(renameButton);
       const heading = document.createElement("div"); heading.className="screenHeading"; heading.append(selectButton, actions);
       const frameLabel=document.createElement("label"); frameLabel.className="frameField"; frameLabel.append(t('Рамка'),frameSelect);
       card.append(heading);

@@ -1075,8 +1075,6 @@ html[data-theme=relic] #miniPlayer .playerIcon:not(.mainPlay):not([aria-pressed=
 #screenSelector .screenCard:not(.controllerCard) .screenHeading {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;align-items:center;min-height:36px;}
 #screenSelector .screenCard:not(.controllerCard) .screenSelect {display:grid;grid-template-columns:7px minmax(0,1fr);gap:4px;align-items:center;justify-content:stretch;min-width:0;width:100%;text-align:left;padding:2px;}
 #screenSelector .screenCard:not(.controllerCard) .screenTitle {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;overflow-wrap:anywhere;line-height:1.2;min-width:0;}
-#screenSelector .screenCard:not(.controllerCard) .screenActions {flex-direction:row;flex-wrap:nowrap;align-items:center;gap:2px;padding-left:3px;border-left:1px solid #8d704833;}
-#screenSelector .screenActions button {flex:none;min-width:20px;width:20px;}
 .screenStatusDot {width:7px;height:7px;border-radius:50%;background:#929292;display:block;}
 .screenStatusDot.online {background:#8ab878;}.screenStatusDot.waiting {background:#d6b66e;}.screenStatusDot.offline {background:#bd7063;}
 
@@ -1192,7 +1190,7 @@ html[data-theme=relic] .materialPopup{background:#d9c49b;color:#39291c;border:2p
 
 #battlemapDialog .mapZoomBar button{width:36px;height:36px;min-width:36px;padding:5px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font-size:20px}#battlemapDialog .mapZoomBar{gap:8px}#mapGridShortcut[aria-pressed=true] .mapGridSlash{display:none}.battleSourceChoices{border:0;padding:0;margin:0 0 12px;display:grid;gap:8px}.battleSourceChoices label{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--gold-dark);border-radius:5px;cursor:pointer}.battleSourceChoices label:has(input:checked){background:var(--burgundy);border-color:var(--gold-light)}.battleSourceChoices input{accent-color:var(--gold-light);margin:0}.battleSourceChoices:disabled{opacity:.65}.battleSourceDialog h2{font-size:1.15em;padding-bottom:10px;border-bottom:1px solid var(--gold-dark)}
 
-#filesMaps .preparedMapItem{text-align:left}#filesMaps .preparedMapItem .thumb{object-fit:contain;background:var(--leather)}
+.library-column-files .preparedMapItem{text-align:left}.library-column-files .preparedMapItem .thumb{object-fit:contain;background:var(--leather)}
 
 #battlemapDialog #battlemapMiniWindow{position:absolute;top:8px;left:8px;width:min(30%,220px);height:160px;min-width:120px;min-height:95px;max-width:90%;max-height:90%;resize:both;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;background:#17110d;border:1px solid #c5a15e;padding:4px 4px 12px;gap:3px}#battlemapMiniWindow>span{color:#dfc99e;font-size:12px;text-align:center}#battlemapDialog #battlemapMiniWindow #battlemapMinimap{position:static;width:100%;height:0;flex:1;min-height:0;border:0;display:block;box-sizing:border-box}
 
@@ -1302,8 +1300,6 @@ html[data-theme=relic] #playerDock{--dock-edge:-2px}
   #miniPlayer #playlistCount{display:none}
   #miniPlayer .playerIcon svg{width:13px;height:13px}
 }
-.mapPicker>div{display:grid;gap:5px;max-height:55vh;overflow:auto;margin:12px 0}
-.mapPicker>div button{text-align:left;overflow-wrap:anywhere}
 
 /* Only entering and leaving the workspace use a horizontal reveal. */
 .dashboard>:is(#battlemapDialog,.webSourceDock){
@@ -1369,8 +1365,6 @@ body:has(.dashboard>.mapExpanded:is([open],.webSourceDock)) #nativeTitle{-webkit
 }
 #battlemapDialog .mapWindowActions,#webSourceWorkspace .webDockBar{gap:8px}
 #battlemapCancel,#webSourceWorkspace .webDockBar button:last-child{background:linear-gradient(var(--burgundy-light),var(--burgundy))!important}
-#screenSelector .screenCard:not(.controllerCard) .screenActions{flex-direction:column;gap:9px}
-#screenSelector .screenActions button{min-width:24px;min-height:26px}
 #controlPanel .footerRow{gap:10px}
 #controlPanel .footerRow :is(#status,#currentMaterial){
   margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px;
@@ -1379,18 +1373,17 @@ body:has(.dashboard>.mapExpanded:is([open],.webSourceDock)) #nativeTitle{-webkit
 #controlPanel #currentMaterial{max-width:20vw}
 #controlPanel .footerRow #status{flex:0 1 36vw}
 #controlPanel #buildVersion{margin-left:auto}
-dialog:is(.sessionExit,.mapPicker,.effectDialog){
+dialog:is(.sessionExit,.effectDialog){
   box-sizing:border-box;width:min(490px,94vw);max-width:94vw;max-height:90vh;overflow:auto;padding:18px;
   border:1px solid var(--gold-dark);border-radius:8px;color:var(--parchment);background:var(--leather)
 }
 dialog:is(.sessionExit,.mapPicker,.effectDialog)::backdrop{background:#090704a6}
-dialog:is(.sessionExit,.mapPicker,.effectDialog) h2{font-size:19px;color:var(--gold-light);margin:0 0 10px}
-dialog.mapPicker{width:min(830px,92vw)}
-dialog.mapPicker>.library-column-files{
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));max-height:60vh;
-  gap:8px;overflow:auto;padding:10px;border-radius:5px
-}
-html[data-theme=relic] dialog.mapPicker>.library-column-files{background:var(--parchment)}
+dialog:is(.sessionExit,.effectDialog) h2{font-size:19px;color:var(--gold-light);margin:0 0 10px}
+dialog.mapPicker{width:min(830px,92vw);max-height:90vh;padding:0;border:0;background:none}
+.mapPicker .panel{max-height:88vh;box-sizing:border-box}
+.mapPicker .library-column{overflow:hidden}
+.mapPicker .library-column-files{overflow:auto;max-height:62vh;flex:auto}
+.mapPicker .panel>button{align-self:flex-end}
 .mapPicker .preparedMapItem{cursor:pointer;min-width:0}
 .mapPicker .preparedMapItem[aria-disabled=true]{opacity:.6;cursor:default}
 dialog:is(.sessionExit,.effectDialog) form{display:grid;gap:10px;min-width:0}
@@ -1409,3 +1402,29 @@ dialog:is(.sessionExit,.effectDialog) form{display:grid;gap:10px;min-width:0}
 .effectDialog .effectTools{gap:8px}
 .effectDialog [value=delete]{margin-left:auto}
 @media(max-width:480px){.effectIcons{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+#screenSelector .screenCard:not(.controllerCard) .screenHeading{flex:1;min-height:90px}
+#screenSelector .screenCard:not(.controllerCard) .screenActions{
+  display:grid;grid-template-rows:repeat(3,minmax(0,1fr));align-self:stretch;
+  place-items:center;gap:0;padding-left:3px;border-left:1px solid #8d704833
+}
+#screenSelector .screenActions .screenAction{
+  width:25px;height:25px;min-width:0;min-height:0;padding:0;display:grid;place-items:center
+}
+.screenActions .closeScreen{grid-row:1}
+.screenActions .screenLink{grid-row:2}
+.screenActions .renameScreen{grid-row:3}
+
+.effectGlyph,.effectGlyph svg{display:block;pointer-events:none}
+.effectGlyph svg{width:100%;height:100%}
+.effectGlyph{color:var(--gold-light);filter:drop-shadow(0 1px 1px #0006)}
+.effectGlyph .glyphAccent{fill:#db9257}
+.effectActive .glyphAccent,.effectIcons [aria-pressed=true] .glyphAccent{fill:var(--parchment-light)}
+.effectIcons button{display:grid;place-items:center;min-height:40px}
+.effectIcons .effectGlyph{width:28px;height:28px}
+#effectList .effectPad{container-type:size;gap:clamp(2px,1vh,8px)}
+.effectPad .effectGlyph{flex:none;width:min(62cqw,58cqh);aspect-ratio:1}
+.effectPad .effectGlyph+span{font-size:clamp(11px,min(12cqw,15cqh),18px);line-height:1.15}
+@container (max-height:65px){
+  .effectPad .effectGlyph{width:min(55cqw,44cqh)}
+}
