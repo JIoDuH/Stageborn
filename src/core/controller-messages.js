@@ -1,5 +1,9 @@
   /* Сообщения от экранов */
 
+  function sendScreenTheme(id){
+    sendToScreen(id,{type:'SET_THEME',theme:window.stagebornUI.theme});
+  }
+
   function sendScreenLanguage(id){
     if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
   }
@@ -37,6 +41,7 @@
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
       sendScreenLanguage(data.screenId);
+      sendScreenTheme(data.screenId);
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 

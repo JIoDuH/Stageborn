@@ -36,7 +36,9 @@
     "src/core/controller-startup.js"
   ],
   "controller.css": [
-    "src/ui/controller.css"
+    "src/ui/classic.css",
+    "src/ui/controller.css",
+    "src/ui/relic.css"
   ],
   "theme.js": [
     "src/ui/theme.js"
@@ -62,6 +64,7 @@
     "src/core/renderer-messages.js"
   ],
   "screen.css": [
+    "src/ui/classic.css",
     "src/ui/screen.css"
   ]
 }

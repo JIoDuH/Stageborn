@@ -137,3 +137,29 @@ test('unnamed media notices are translated without mistaking real names for plac
  assert.equal(translateStatus('Изображение открыто: без названия','en'),'Image opened: без названия');
  assert.equal(translateStatus('♫ Музыка играет: Без названия','en'),'♫ Music playing: Без названия');
 });
+
+test('remote display theme is validated without changing local preferences or echoing',()=>{
+  const {mount}=require('../src/ui/theme.js');
+  const document={documentElement:{dataset:{}},getElementById:()=>null,querySelectorAll:()=>[]};
+  const ui=mount(document,{getItem:()=>null,setItem:()=>assert.fail('unexpected preference write')});
+  ui.onThemeChange(()=>assert.fail('unexpected echo'));
+  ui.applyScreenTheme('relic');
+  assert.equal(document.documentElement.dataset.theme,'relic');
+  ui.applyScreenTheme('unknown');
+  assert.equal(ui.theme,'classic');
+});
+
+test('both renderers start with Classic and Relic cannot replace its palette',()=>{
+  const manifest=require('../scripts/renderer-manifest.json');
+  for(const bundle of ['controller.css','screen.css']){
+    assert.equal(manifest[bundle][0],'src/ui/classic.css');
+  }
+  const fs=require('node:fs');
+  const read=name=>fs.readFileSync(require.resolve('../src/ui/'+name+'.css'),'utf8');
+  const relic=read('relic');
+  assert.doesNotMatch(relic,/(?:^|[;{])\s*(?:color|background(?:-color)?|border-color)\s*:/m);
+  for(const [,key] of read('classic').matchAll(/(--[\w-]+):/g)){
+    assert.ok(!relic.includes(key+':'),key);
+  }
+  assert.doesNotMatch(read('controller'),/data-theme=relic/);
+});

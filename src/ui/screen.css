@@ -1,18 +1,3 @@
-
-:root {
-  --leather: #211811;
-  --leather-light: #302219;
-  --leather-deep: #17110d;
-  --parchment: #dfc99e;
-  --parchment-light: #ead9b5;
-  --parchment-dark: #c4aa7b;
-  --ink: #34251a;
-  --ink-light: #725a3c;
-  --gold: #c5a15e;
-  --gold-light: #e0c17e;
-  --gold-dark: #806035;
-}
-
 * { box-sizing: border-box; }
 
 html, body {
@@ -69,7 +54,7 @@ html, body {
   overflow: hidden;
   color: var(--ink);
   text-align: center;
-  background:
+  background: var(--screen-grain,none),
     radial-gradient(
       ellipse at center,
       var(--parchment-light) 0%,
@@ -239,4 +224,11 @@ html, body {
 #stage .artistic-frame {position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;display:none;}
 
 #hint{opacity:0}#stage .fade-composition{position:absolute;inset:0;z-index:7;pointer-events:none}#stage .fade-composition>img,#stage .fade-composition>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#stage .fade-composition>video{object-fit:contain;background:#000}
-#battlemapAudioUnlock{position:fixed;right:16px;bottom:16px;z-index:10001;padding:10px 14px;border:1px solid #c5a15e;border-radius:5px;background:#21170f;color:#f2dfb8;font:600 14px system-ui;box-shadow:0 3px 14px #000a;cursor:pointer}#battlemapAudioUnlock:hover{background:#59352c}
+#battlemapAudioUnlock{position:fixed;right:16px;bottom:16px;z-index:10001;padding:10px 14px;border:1px solid var(--gold);border-radius:var(--control-radius);background:var(--screen-grain,none),var(--button-face);color:var(--parchment-light);font:600 14px system-ui;box-shadow:0 3px 14px #000a;cursor:pointer}#battlemapAudioUnlock:hover{background:var(--screen-grain,none),var(--button-hover)}
+/* Remote displays need no additional requests for texture assets. */
+html[data-theme=relic] {
+  --screen-grain: repeating-linear-gradient(12deg,transparent 0 2px,var(--highlight) 3px,transparent 4px);
+}
+html[data-theme=relic] #battlemapAudioUnlock {
+  box-shadow:inset 0 1px var(--highlight),0 3px var(--gold-dark),0 6px 10px var(--shadow);
+}

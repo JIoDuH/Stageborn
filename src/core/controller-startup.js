@@ -16,6 +16,9 @@
   renderPlaylist();
   window.stagebornUI.onLanguageChange(()=>{for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenLanguage(id);
     render();renderSessions();renderScreens();renderPlaylist();renderEffects();});
+  window.stagebornUI.onThemeChange(()=>{
+    for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenTheme(id);
+  });
   startSessionRecovery();
   restoreLibrary().then(offerSessionRecovery);
 

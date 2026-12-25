@@ -448,7 +448,7 @@
           thumb.style.display = 'grid';
           thumb.style.placeItems = 'center';
           thumb.style.fontSize = '23px';
-          thumb.style.color = '#d6b66b';
+          thumb.style.color = 'var(--gold-light)';
         }
 
         const info = document.createElement('div');

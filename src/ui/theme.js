@@ -615,13 +615,25 @@
       for(const element of document.querySelectorAll('[data-i18n]'))element.textContent=translate(element.dataset.i18n,settings.language);
       for(const {element,name,value} of attributes)element.setAttribute(name,translate(value,settings.language));
     }
-    const listeners=new Set();
-    const ui={t:value=>translate(value,settings.language),status:value=>translateStatus(value,settings.language),get language(){return settings.language;},setLanguage(value){change('language',value);},onLanguageChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);}};
+    const listeners=new Set(),themeListeners=new Set();
+    function applyScreenTheme(value){
+      // An incoming display preference never overwrites this device's local choice.
+      settings.theme=normalizeTheme(value);
+      document.documentElement.dataset.theme=settings.theme;
+    }
+    const ui={
+      get theme(){return settings.theme;},
+      applyScreenTheme,
+      onThemeChange(listener){themeListeners.add(listener);return ()=>themeListeners.delete(listener);},
+      t:value=>translate(value,settings.language),status:value=>translateStatus(value,settings.language),get language(){return settings.language;},setLanguage(value){change('language',value);},onLanguageChange(listener){listeners.add(listener);return ()=>listeners.delete(listener);}};
     function change(key,value){
-      settings[key]=key==='theme'?normalizeTheme(value):normalizeLanguage(value);
-      apply();
+      if(key==='theme')applyScreenTheme(value);
+      else{
+        settings.language=normalizeLanguage(value);
+        apply();
+      }
       try{storage.setItem(keys[key],settings[key]);}catch(error){console.warn('Unable to save UI preference',error);}
-      if(key==='language')for(const listener of listeners)listener();
+      for(const listener of key==='language'?listeners:themeListeners)listener();
     }
     theme?.addEventListener('change',()=>change('theme',theme.value));
     language?.addEventListener('change',()=>change('language',language.value));

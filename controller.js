@@ -2885,7 +2885,7 @@
           thumb.style.display = 'grid';
           thumb.style.placeItems = 'center';
           thumb.style.fontSize = '23px';
-          thumb.style.color = '#d6b66b';
+          thumb.style.color = 'var(--gold-light)';
         }
 
         const info = document.createElement('div');
@@ -3519,6 +3519,10 @@
 
   /* Сообщения от экранов */
 
+  function sendScreenTheme(id){
+    sendToScreen(id,{type:'SET_THEME',theme:window.stagebornUI.theme});
+  }
+
   function sendScreenLanguage(id){
     if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
   }
@@ -3556,6 +3560,7 @@
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
       sendScreenLanguage(data.screenId);
+      sendScreenTheme(data.screenId);
       visualSettings(data.screenId,screen);
       sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
@@ -4567,6 +4572,9 @@
   renderPlaylist();
   window.stagebornUI.onLanguageChange(()=>{for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenLanguage(id);
     render();renderSessions();renderScreens();renderPlaylist();renderEffects();});
+  window.stagebornUI.onThemeChange(()=>{
+    for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenTheme(id);
+  });
   startSessionRecovery();
   restoreLibrary().then(offerSessionRecovery);
 
