@@ -30,14 +30,72 @@ test('typed group templates round trip separately and legacy records remain scen
 test('saving a live group creates a group template, and a scene creates a scene template',async()=>{
  let stored='[]';const messages=[];
  const group={id:'g',kind:'group',name:'Players',ids:['a']},prepared={id:'s',kind:'scene',name:'Tavern',ids:['b']};
- const api=vm.runInNewContext(source.slice(0,source.indexOf('  function sceneDialog'))+';({saveScene})',{
+ const api=vm.runInNewContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({saveScene,updateSceneMetadata})',{
   localStorage:{getItem:()=>stored,setItem:(k,v)=>stored=v},say:x=>messages.push(x),t:x=>x,renderScenesCatalog(){},renderScreens(){},renderPlaylist(){},
   screenGroups:new Map([['g',group],['s',prepared]]),libraryReady:true,pendingWrites:0,sessionRestoring:false,crypto,
   askDialog:async(title,name)=>name,captureSession:g=>({missing:0,screens:[{type:'window',tracks:[]}],groups:[{kind:g.kind,members:[0],tracks:[]}],active:0})
  });
- await api.saveScene(group,false);await api.saveScene(prepared,false);await api.saveScene(group,false);
+ await api.saveScene(group,false);await api.saveScene(prepared,false);
+ api.updateSceneMetadata(group.sceneId,()=>({folders:['session'],favorite:true}));
+ await api.saveScene(group,false);
  const entries=JSON.parse(stored);
  assert.equal(entries.length,2);assert.equal(entries.find(e=>e.name==='Players').kind,'group');
  assert.equal(entries.find(e=>e.name==='Tavern').kind,'scene');
+ assert.deepEqual(entries.find(e=>e.name==='Players').folders,['session']);assert.equal(entries.find(e=>e.name==='Players').favorite,true);
  assert.ok(messages.includes('Группа сохранена: Players'));assert.ok(messages.includes('Сцена сохранена: Tavern'));
+});
+
+test('scene/group collection membership survives filtering and removal never deletes a template',()=>{
+ let stored=JSON.stringify([scene,{...scene,id:'group',kind:'group',name:'Players'}]);
+ const h=vm.runInNewContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({assignScenes,unlinkSceneCollections,sceneInCollection,updateSceneMetadata,get:()=>scenes})',{
+  localStorage:{getItem:()=>stored,setItem:(k,v)=>stored=v},say(){},t:x=>x,renderScenesCatalog(){},
+  catalog:{folders:[{id:'one'},{id:'two'}]}
+ });
+ assert.equal(h.assignScenes(['scene'],'one'),true);
+ assert.equal(h.assignScenes(['scene'],'two'),true);
+ assert.equal(h.assignScenes(['group'],'two'),true);
+ assert.equal(h.assignScenes(['scene'],'bad'),false);
+ assert.equal(h.assignScenes(['scene'],'two'),true);
+ const items=h.get();
+ assert.deepEqual([...items[0].folders],['one','two']);
+ assert.equal(h.sceneInCollection(items[0],'one',new Set()),true);
+ assert.equal(h.sceneInCollection(items[1],'one',new Set()),false);
+ assert.equal(h.sceneInCollection(items[0],'favorite',new Set()),false);
+ h.updateSceneMetadata('scene',()=>({favorite:true}));
+ assert.equal(h.sceneInCollection(h.get()[0],'favorite',new Set()),true);
+ assert.equal(h.unlinkSceneCollections(new Set(['two'])),true);
+ const saved=JSON.parse(stored);
+ assert.deepEqual(saved[0].folders,['one']);assert.deepEqual(saved[1].folders,[]);
+ assert.equal(saved.length,2);assert.deepEqual(saved[0].screens,scene.screens);
+});
+test('read-only preview resolves screen order, visual references and individual/group tracks without playback',()=>{
+ const item={...scene,screens:[{name:'Wall',type:'window',battlemap:{base:1},tracks:[2,2,9]},{name:'Phone',type:'network',visual:3,tracks:[]}],groups:[{...scene.groups[0],tracks:[4,2]}]};
+ const media=[{name:'map.png'},{name:'voice.mp3'},{name:'removed.png',missing:true},{name:'music.ogg'}];
+ const entries=new Map(media.map((file,i)=>[i+1,file]));
+ const context={localStorage:{getItem:()=>'[]'},say(){},t:x=>x};
+ const api=vm.runInNewContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({scenePreviewData})',context);
+ const data=api.scenePreviewData(item,entries);
+ assert.deepEqual([...data.screens.map(s=>s.name)],['Wall','Phone']);
+ assert.equal(data.screens[0].map,true);assert.equal(data.screens[0].visual.name,'map.png');
+ assert.equal(data.screens[1].visual.missing,true);
+ assert.deepEqual([...data.screens[0].tracks.map(t=>t.name)],['voice.mp3','voice.mp3','9']);
+ assert.equal(data.screens[0].tracks[2].missing,true);
+ assert.deepEqual([...data.groupTracks.map(t=>t.name)],['music.ogg','voice.mp3']);
+});
+test('scene preview renders folded group and individual track lists and never opens screens',()=>{
+ const item={...scene,screens:[{name:'Wall',type:'window',visual:1,tracks:[2]},{name:'Phone',type:'network',tracks:[]}],groups:[{...scene.groups[0],tracks:[2]}]};
+ class Node{constructor(tag){this.tag=tag;this.children=[];this.open=false;this.classList={toggle(){}};}append(...items){this.children.push(...items);}addEventListener(){}showModal(){this.open=true;}close(){this.open=false;}remove(){}}
+ const body=new Node('body'),image={name:'image.png'},track={name:'music.mp3'},thumbs=[];
+ const api=vm.runInNewContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({previewScene})',{
+  localStorage:{getItem:()=>'[]'},say(){},t:x=>x,
+  document:{body,querySelector:()=>null,createElement:tag=>new Node(tag)},
+  files:[image,track],fileKeys:new Map([[image,1],[track,2]]),attachScreenPreview:(node,screen)=>thumbs.push(screen.visualFile)
+ });
+ api.previewScene(item);
+ const flat=node=>[node,...node.children.flatMap(flat)],nodes=flat(body);
+ assert.equal(nodes.filter(n=>n.tag==='dialog'&&n.open).length,1);
+ const lists=nodes.filter(n=>n.tag==='details');assert.equal(lists.length,3);assert.ok(lists.every(n=>!n.open));
+ assert.equal(nodes.filter(n=>n.tag==='li').length,2);
+ assert.deepEqual(thumbs,[image]);
+ assert.ok(nodes.some(n=>n.textContent==='Сетевой экран'));assert.ok(nodes.some(n=>n.textContent==='Локальный экран'));
 });

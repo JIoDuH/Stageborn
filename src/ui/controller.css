@@ -1400,3 +1400,21 @@ option {background:var(--leather-deep)}
   .inspector{--player-drawer-height:min(50vh,420px)}
   .dashboard>.screensPane:not(.inspector)>#screenSelector{max-height:50vh;flex:0 1 auto}
 }
+
+/* Read-only scene preview: individual screens and folded queues. */
+dialog.scenePreviewDialog{width:min(790px,94vw);max-height:88vh;box-sizing:border-box;overflow:hidden}
+.scenePreviewDialog[open]{display:flex;flex-direction:column;gap:8px}
+.scenePreviewContent{min-height:0;overflow:auto;display:grid;gap:10px}
+.scenePreviewScreens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));align-items:start;gap:8px}
+.scenePreviewScreen,.scenePlaylistPreview{border:1px solid var(--border);border-radius:var(--control-radius);padding:8px;min-width:0;overflow-wrap:anywhere}
+.scenePreviewScreen{display:grid;gap:5px;background:var(--leather-texture,none),var(--leather-light)}
+.scenePreviewScreen h3{font-size:15px;margin:0;color:var(--gold-light)}
+.scenePreviewVisual{aspect-ratio:16/9;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-width:0;min-height:0;background:#100e0c;border:1px solid var(--gold-dark);border-radius:3px;overflow:hidden}
+.scenePreviewVisual .screenPreview{width:100%;height:100%;object-fit:contain;display:grid;place-items:center;min-height:0}
+.scenePlaylistPreview summary{cursor:pointer;color:var(--gold-light);font-weight:600}
+.scenePlaylistPreview ol{margin:8px 0 0;padding-left:22px;max-height:190px;overflow:auto}
+.scenePlaylistPreview li{padding:3px 0}
+.scenePlaylistPreview p{margin:6px 0 0}
+.sceneMissing{color:#e6a296}
+.scenePreviewDialog .dialogActions{display:flex;justify-content:flex-end}
+.sceneCard button.thumb{width:100%;padding:0;cursor:zoom-in}
