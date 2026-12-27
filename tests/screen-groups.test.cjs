@@ -63,57 +63,70 @@ test('loss, timeout and cancellation during decode never resurrect delayed playb
     assert.equal(r.starts.length,0);assert.equal(r.timers.size,0);
   }
 });
-test('group membership and files follow session positions, not old window IDs',()=>{
-  const src=read('screens/controller-groups');
-  const file={name:'hello.wav'},screenGroups=new Map([['x',{name:'Tavern',ids:['s3','s1'],tracks:[file],sounds:[file]}]]);
-  const ctx=vm.createContext({screenGroups,screens:new Map([['controller',{}],['s1',{}],['s2',{}],['s3',{}]]),
-    overlays:new Map(),crypto,renderGroupPanel(){}});
-  vm.runInContext(src.slice(src.indexOf('function captureGroups'),src.indexOf('function renderGroupPanel')),ctx);
-  const saved=ctx.captureGroups(items=>items.map(t=>t.file.name));
-  ctx.restoreGroups(saved,['new1','new2','new3'],keys=>keys.map(()=>file));
-  const g=[...screenGroups.values()][0];
-  assert.deepEqual([...g.ids],['new3','new1']);assert.equal(g.tracks[0],file);assert.equal(g.sounds[0],file);
-  ctx.restoreGroups(undefined,[],()=>[]);assert.equal(screenGroups.size,0);
-});
-
 test('clock probes do not contend for a serialized transport queue',async()=>{
   const r=rig(true);r.play();await r.drain();
   assert.equal(r.starts.length,2);
   assert.equal(r.starts[0][1],r.starts[1][1]);
 });
 
-test('group playlist, a shared pad and a selected voice cue use independent playback targets',()=>{
-  class Node{
-    constructor(){this.children=[];this.value='';}
-    append(child){this.children.push(child);}
-    replaceChildren(){this.children=[];this.value='';}
-    add(option){this.append(option);if(!this.value)this.value=option.value;}
-    querySelector(key){return this[key]??=new Node();}
-    setAttribute(){}
-    find(name){if(this.textContent===name)return this;for(const n of this.children){const found=n.find(name);if(found)return found;}}
-  }
-  const panel=new Node(),started=[],playing=new Map(),files=[{name:'music'},{name:'voice'}];
-  const source=read('screens/controller-groups');
-  const screens=new Map(['a','b','c'].map(id=>[id,{ready:true,playlist:[],visualSettings:{atmosphere:id}}]));
-  const env=vm.createContext({screens,crypto,files,document:{querySelector:()=>panel,createElement:()=>new Node()},
-    Option:class{constructor(label,id){this.value=id;}},t:s=>s,getScreenName:id=>id,sendToScreen(){},setTimeout,clearTimeout,
-    musicId:'a',activeScreenId:'a',visualTargets:()=>['b','c'],chosenFiles:()=>[files[1]],isAudio:()=>true,
-    visualDefaults:{atmosphere:'none'},visualSettings(){},renderScreens(){},renderEffects(){},
+function groupRig(){
+  const started=[],playing=new Map(),files=[{name:'music'},{name:'voice'}];
+  const screens=new Map(['a','b','c'].map(id=>[id,{ready:true,playlist:[],visualSettings:{}}]));
+  const selectedScreenIds=new Set();
+  const env=vm.createContext({screens,crypto,files,selectedScreenIds,effects:new Map(),effectIcons:['heart'],effectSerial:0,nextTrackId:1,
+    document:{querySelector:()=>({})},t:s=>s,getScreenName:id=>id,sendToScreen(){},setTimeout,clearTimeout,
+    musicId:'a',activeScreenId:'a',visualTargets:()=>['b','c'],isAudio:()=>true,say(){},
+    visualDefaults:{atmosphere:'none'},renderScreens(){},renderEffects(){},renderPlaylist(){},
+    forgetScreenEffects(){},forgetScreenPlaylistState(){},selectMusicTarget(){},
+    audioSettings:()=>({volume:100,channels:{music:{volume:100},effects:{volume:100}}}),
     createSyncPlayer:()=>({start(ids,file,bus,done){const id=started.push({ids,file,bus});playing.set(id,done);return id;},
-      stop(id){const done=playing.get(id);playing.delete(id);done('stop');}})});
-  vm.runInContext(source+";screenGroups.set('g',{ids:['a','b','c'],name:'Tavern',tracks:[files[0]],sounds:[],index:0});renderGroupPanel();",env);
-  const body=panel.querySelector('.groupBody');
-  body.find('▶ Пуск').onclick();
-  body.find('▶ Звук').onclick();
+      stop(id){const done=playing.get(id);playing.delete(id);done?.('stop');},lost(){},position(){return {position:3,duration:12}}})});
+  const source=read('screens/controller-groups').split("  document.querySelector('#createGroup')")[0].replaceAll('renderOverlayControls();','');
+  vm.runInContext(source,env);
+  return {env,started,playing,files,screens};
+}
+test('group playlists and selected cues have independent playback state',()=>{
+  const {env,started,playing,files,screens}=groupRig();
+  const group=env.makeGroup('Tavern',['a','b','c']);
+  group.playlist.push({id:1,file:files[0]});
+  env.playGroup(group,group.playlist[0]);
+  env.playOverlay(['b','c'],files[1],'music');
   env.togglePad({file:files[1],id:'pad1',volume:80},false);
   assert.deepEqual([...started[0].ids],['a','b','c']);
-  assert.deepEqual(started[1].ids,['b','c']);assert.equal(started[1].bus,'effects');
-  assert.deepEqual(started[2].ids,['b','c']);
+  assert.deepEqual([...started[1].ids],['b','c']);
+  assert.equal(started[1].bus,'music');
+  assert.equal(started[2].bus,'effects');
   env.togglePad({id:'pad1'},false);
   assert.deepEqual([...playing.keys()],[1,2]);
-  body.find('Атмосфера активного экрана → группе').onclick();
-  assert.equal(screens.get('c').visualSettings.atmosphere,'a');
-  body.find('■ Стоп').onclick();
+  env.stopGroupMusic(group);
   assert.deepEqual([...playing.keys()],[2]);
   assert.equal(screens.get('b').playlist.length,0);
+});
+test('group membership and files follow session positions, not old window IDs; legacy sounds migrate',()=>{
+  const {env,files}=groupRig();
+  const group=env.makeGroup('Tavern',['c','a']);
+  group.playlist.push({id:1,file:files[0]});
+  const saved=env.captureGroups(items=>items.map(t=>t.file.name));
+  saved[0].sounds=['voice'];
+  const [restored]=env.restoreGroups(saved,['new1','new2','new3'],keys=>keys.map(key=>files.find(f=>f.name===key)));
+  assert.deepEqual([...restored.ids],['new3','new1']);
+  assert.equal(restored.playlist[0].file,files[0]);
+  assert.equal(env.effects.get(restored.id)[0].file,files[1]);
+});
+test('moving members between groups does not duplicate membership or delete physical screens',()=>{
+  const {env,screens}=groupRig();
+  const g1=env.makeGroup('One',['a','b']),g2=env.makeGroup('Two',['c']);
+  env.moveGroupMember('a',g2,'c');
+  assert.deepEqual([...g1.ids],['b']);assert.deepEqual([...g2.ids],['a','c']);
+  env.moveGroupMember('b',null);
+  assert.equal(vm.runInContext('screenGroups.size',env),1);
+  assert.equal(screens.size,3);
+  env.deleteGroup(g2);assert.equal(screens.size,3);
+});
+test('group pause preserves position and resume creates a fresh synchronized run',()=>{
+  const {env,files,playing}=groupRig();
+  const g=env.makeGroup('One',['a','b']);g.playlist.push({id:1,file:files[0]});
+  env.playGroup(g,g.playlist[0]);env.groupMusicCommand(g,{type:'PAUSE_AUDIO'});
+  assert.equal(g.offset,3);assert.equal(g.paused,true);assert.equal(playing.size,0);
+  env.groupMusicCommand(g,{type:'RESUME_AUDIO'});assert.equal(g.playing,true);assert.equal(g.offset,3);assert.equal(playing.size,1);
 });

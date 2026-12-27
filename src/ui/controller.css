@@ -1367,15 +1367,22 @@ option {background:var(--leather-deep)}
 :root {scrollbar-color:var(--gold-dark) var(--leather-deep)}
 .panel,#inspectorPlaylist {scrollbar-color:var(--ink-light) var(--parchment);color-scheme:light}
 
-#screenGroups{flex:none;min-width:0;color:var(--parchment);font-size:13px}
-#screenGroups summary{cursor:pointer;color:var(--gold-light);padding:6px 4px}
-#screenGroups .groupControls{display:grid;gap:6px;max-height:30vh;overflow:auto;padding:4px;scrollbar-gutter:stable;grid-template-columns:minmax(0,1fr)}
-#screenGroups :is(select,button){max-width:100%;min-width:0;font-size:12px;padding:5px 7px}
-#screenGroups .groupControls>select{width:100%}
-.groupBody>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px;overflow-wrap:anywhere;margin-bottom:5px}
-.groupBody .groupTracks{display:grid;grid-template-columns:minmax(0,1fr);max-height:108px;overflow:auto}
-.groupTracks>div{display:flex;gap:4px}
-.groupTracks button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.groupTracks button[aria-pressed=true]{outline:1px solid var(--gold-light);outline-offset:-2px}
 
-#screenGroups[open]+#screenSelector{max-height:22vh;flex-shrink:1}
+.screenGroupToolbar{display:flex;gap:5px;margin:6px 0}
+.screenGroupToolbar button{flex:1;min-width:0;padding:6px}
+#screenSelector{max-height:44vh;flex:0 1 auto;align-content:start}
+.screenGroup{grid-column:1/-1;min-width:0;border:1px solid var(--gold);border-radius:var(--control-radius);padding:5px;background:var(--leather-texture,none),var(--leather-light)}
+.screenGroup.activeGroup{outline:2px solid var(--gold-light);outline-offset:-2px}
+.screenGroupHeader{display:flex;gap:4px;align-items:center;margin-bottom:4px}
+.screenGroupHeader button{padding:4px 6px;min-width:0}
+.screenGroupName{flex:1;text-align:left;overflow-wrap:anywhere}
+.screenGroupMembers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.ungroupDrop{grid-column:1/-1;border:1px dashed var(--border);padding:6px;font-size:11px;color:var(--gold-light);text-align:center}
+.groupDrop{outline:2px solid var(--gold-light);outline-offset:-2px}
+.sceneCard .thumb{display:grid;place-items:center;font-size:26px;background:var(--leather);color:var(--gold-light)}
+.sceneDialog form{display:grid;gap:10px}
+.sceneDialog .dialogActions{display:flex;flex-wrap:wrap;gap:6px}
+.sceneDialog label{display:grid;gap:4px}
+.sceneDialog label.inlineSetting{display:flex;align-items:center}
+
+#overlayControls{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}#overlayControls button{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 6px}

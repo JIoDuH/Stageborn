@@ -20,6 +20,6 @@
     for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenTheme(id);
   });
   startSessionRecovery();
-  restoreLibrary().then(offerSessionRecovery);
+  restoreLibrary().then(async()=>{if(!await offerSessionRecovery())await offerSceneStartup();});
 
 })();

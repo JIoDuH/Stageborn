@@ -25,8 +25,8 @@ function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0, langua
     musicId:'controller',selectedScreenIds:new Set(),screenAnchor:null,selected:0,selectedPlaylistIndex:0,
     render(){},renderScreens(){},renderPlaylist(){}
   });
-  const api=vm.runInContext(source+'\n;({commitSessions,getSessions:()=>sessions})',context);
-  return {api,elements,notices,closed,messages,released,screens,controller,old,file,read:()=>persisted};
+  const api=vm.runInContext(source+'\n;({commitSessions,getSessions:()=>sessions,restoreSession,captureSession})',context);
+  return {api,context,elements,notices,closed,messages,released,screens,controller,old,file,read:()=>persisted};
 }
 const item={id:'s',name:'Session',screens:[{name:'One',type:'window',tracks:['track'],visual:null},{name:'Two',type:'window',tracks:[],visual:null}],controller:{tracks:['track']},active:0};
 async function load(h){h.elements.get('#sessionSelect').value='s';await h.elements.get('#sessionLoad').onclick();}
@@ -87,4 +87,34 @@ test('failed map restoration never exposes the original visual or web source',as
  const saved={...item,screens:[{...item.screens[0],visual:'track',battlemap:{version:1},webSource:{url:'https://example.org'}}]};
  const h=setup({stored:JSON.stringify([saved])});await load(h);
  const screen=h.screens.get('new1');assert.equal(screen.visual,null);assert.equal(screen.battlemap,null);assert.equal(screen.webSource,undefined);assert.match(h.notices.at(-1),/отсутствует файлов: 1/);
+});
+
+test('opening a scene appends ordered displays, preserves existing session and controller and strips network token',async()=>{
+ const h=setup(), calls=[];
+ h.context.openNetwork=async config=>{calls.push(config);h.screens.set('network-new',{...config,remote:{token:'fresh'}});return 'network-new';};
+ h.context.restoreGroups=(groups,opened,resolve,append)=>{assert.equal(append,true);assert.deepEqual([...opened],['network-new','new1']);return [{id:'fresh-group'}];};
+ h.context.restoreSessionEffects=(item,opened,lookup,missing,append)=>assert.equal(append,true);
+ h.context.selectGroup=group=>assert.equal(group.sceneId,'scene-id');
+ const scene={id:'scene-id',name:'Tavern',screens:[{...item.screens[0],type:'network',token:'old-token',visualSettings:{atmosphereSound:true}},item.screens[1]],groups:[{name:'Tavern',members:[0,1],tracks:['track']}]};
+ assert.equal(await h.api.restoreSession(scene,false,true),true);
+ assert.equal(calls[0].token,undefined);assert.equal(calls[0].sceneAtmospherePending,true);
+ assert.equal(h.screens.get('old'),h.old);assert.equal(h.controller.playing,true);
+ assert.deepEqual(h.closed,[]);assert.deepEqual(h.messages,[]);
+});
+test('scene capture stores group member order, types, personal/group playlists and no network credential',()=>{
+ const h=setup();
+ const local={playlist:[{file:h.file}],visualSettings:{brightness:80},audioSettings:{volume:55}};
+ const remote={playlist:[],remote:{token:'secret'},audioSettings:{volume:70},visualSettings:{}};
+ h.screens.set('local',local);h.screens.set('remote',remote);
+ h.context.audioSettings=(id,s)=>s.audioSettings??{};
+ h.context.effects=new Map([['g',[{file:h.file,name:'Cue',volume:80}]]]);
+ h.context.getScreenName=id=>id;h.context.visualDefaults={};h.old.visualFile={name:'unrelated'};
+ const group={id:'g',name:'Scene',ids:['remote','local'],playlist:[{file:h.file}],playlistMode:'sequence',audioSettings:{volume:90}};
+ const result=JSON.parse(JSON.stringify(h.api.captureSession(group)));
+ assert.equal(result.missing,0);assert.deepEqual(result.screens.map(s=>s.type),['network','window']);
+ assert.deepEqual(result.screens.map(s=>s.name),['remote','local']);
+ assert.equal(result.screens[0].token,undefined);assert.equal(result.screens[1].audio.volume,55);
+ assert.deepEqual(result.screens[1].tracks,['track']);assert.deepEqual(result.groups[0].tracks,['track']);
+ assert.equal(result.groups[0].effects[0].name,'Cue');
+ assert.equal(result.controller,undefined);
 });

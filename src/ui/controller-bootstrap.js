@@ -76,7 +76,7 @@
 
   function getScreenName(screenId) {
     if(screenId==='controller')return t('Пульт');
-    const screen = screens.get(screenId);
+    const screen = screens.get(screenId)||(typeof groupFor==='function'?groupFor(screenId):null);
     if (screen && screen.name) return screen.name;
     return t(screen?.remote?'Сетевой экран ':'Экран ') + (screen?.displayNumber ?? screenId.replace('screen-', ''));
   }

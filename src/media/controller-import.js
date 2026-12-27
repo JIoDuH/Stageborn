@@ -4,7 +4,7 @@
 
   async function sendVisualFile(file,targets) {
     pruneClosedScreens();
-    const ready=targets.filter(id=>id!=='controller'&&screens.get(id)?.ready&&!screens.get(id).window?.closed);
+    const ready=targets.filter(id=>id!=='controller'&&(screens.get(id)?.ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)))&&!screens.get(id).window?.closed);
     if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
     if(!file)return;
@@ -22,7 +22,7 @@
 
     let sent=0;
     for(const id of ready){const screen=screens.get(id);
-    if(!screen?.ready||screen.window?.closed)continue;
+    if(!screen||screen.window?.closed)continue;
     if(screen.webBusy)continue;
     if(screen.webMode==='battle'){
       screen.webBusy=true;
@@ -35,6 +35,7 @@
       if(screens.get(id)!==screen||screen.window?.closed||!screen.ready)continue;
     }
     screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
+    if(!screen.ready){delete screen.battlemap;delete screen.battlemapConfirmed;sent++;continue;}
     sendToScreen(id, {
       type: 'OPEN_FILE',
       file,

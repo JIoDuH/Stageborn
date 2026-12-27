@@ -1975,7 +1975,7 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         if(tracks.get(id)!==track)return;
         track.ctx=m.ctx;
         track.gain=m.ctx.createGain();
-        track.gain.gain.value=Math.min(1,Math.max(0,(data.volume??100)/100));
+        track.gain.gain.value=Math.min(1,Math.max(0,(track.volume??data.volume??100)/100));
         track.gain.connect(m.channels[data.bus]);
         const source=track.source=m.ctx.createBufferSource();
         source.buffer=buffer;
@@ -1983,6 +1983,7 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         source.connect(track.gain);
         source.onended=()=>{if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}};
         respond('SYNC_READY',{duration:buffer.duration});
+      }else if(track&&data.type==='SYNC_VOLUME'){track.volume=data.volume;if(track.gain)track.gain.gain.value=Math.min(1,Math.max(0,data.volume/100));
       }else if(track?.source&&data.type==='SYNC_PING'){
         respond('SYNC_PONG',{clock:now(),sample:data.sample});
       }else if(track?.source&&data.type==='SYNC_START'&&!track.started){
@@ -1994,7 +1995,7 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         const when=stamp?.performanceTime>0&&stamp.contextTime>0
           ?stamp.contextTime+(data.at-stamp.performanceTime)/1000:ctx.currentTime+delay;
         if(when<=ctx.currentTime)throw Error();
-        track.source.start(when);
+        track.source.start(when,Math.max(0,Math.min(track.source.buffer.duration-0.001,Number(data.position)||0)));
         track.started=true;
         respond('SYNC_ARMED');
       }

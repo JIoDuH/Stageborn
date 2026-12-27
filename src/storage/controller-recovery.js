@@ -6,22 +6,24 @@
     return 'Сессия_'+date.getFullYear()+'-'+two(date.getMonth()+1)+'-'+two(date.getDate())+
       '_'+[date.getHours(),date.getMinutes(),date.getSeconds()].map(two).join('-');
   }
-  function restoreSessionEffects(item,opened,lookup,missing){
-    function restore(id,saved){
-      const pads=[];
-      for(const pad of Array.isArray(saved?.effects)?saved.effects:[]){
-        const file=lookup.get(pad?.file);
-        if(!file||!isAudio(file)){missing();continue;}
-        if(file.missing)missing();
-        pads.push({file,id:'effect-'+(++effectSerial),name:String(pad.name||file.name),
-          icon:effectIcons.includes(pad.icon)?pad.icon:effectIcons[0],loop:!!pad.loop,
-          volume:Number.isFinite(pad.volume)?Math.max(0,Math.min(100,pad.volume)):80});
-      }
-      effects.set(id,pads);
-      activeEffects.delete(id);
-      effectPages.delete(id);
+  function resolveEffectPads(saved,lookup,missing){
+    const pads=[];
+    for(const pad of Array.isArray(saved)?saved:[]){
+      const file=lookup.get(pad?.file);
+      if(!file||!isAudio(file)){missing();continue;}
+      if(file.missing)missing();
+      pads.push({file,id:'effect-'+(++effectSerial),name:String(pad.name||file.name),
+        icon:effectIcons.includes(pad.icon)?pad.icon:effectIcons[0],loop:!!pad.loop,
+        volume:Number.isFinite(pad.volume)?Math.max(0,Math.min(100,pad.volume)):80});
     }
-    restore('controller',item.controller);
+    return pads;
+  }
+  function restoreSessionEffects(item,opened,lookup,missing,append=false){
+    function restore(id,saved){
+      effects.set(id,resolveEffectPads(saved?.effects,lookup,missing));
+      activeEffects.delete(id);effectPages.delete(id);
+    }
+    if(!append)restore('controller',item.controller);
     opened.forEach((id,i)=>restore(id,item.screens[i]));
   }
   function rememberSession(item,baseline=JSON.stringify(captureSession())){
@@ -83,9 +85,9 @@
         if(await restoreSession({...item,id:record.id},true)){
           loadedSessionId=record.id;
           renderSessions(loadedSessionId);
-          sessionBaseline=null;
+          sessionBaseline=null;return true;
         }
-      }else await restoreSession(item);
+      }else return await restoreSession(item);
     }finally{recoveryPending=false;}
   }
   function exitChoice(){

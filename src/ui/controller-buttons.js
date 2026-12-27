@@ -3,15 +3,15 @@
   function updateButtons() {
     const chosen=chosenFiles();const has = chosen.length>0;
     const selectedFile = selectedVisualFile();
-    const visual=getActiveScreen(); const visualConnected=!!visual?.ready&&activeScreenId!=='controller';
+    const visual=getActiveScreen(); const visualConnected=!!visual&&(visual.ready||(typeof groupOfScreen==='function'&&groupOfScreen(activeScreenId)))&&activeScreenId!=='controller';
     const screen = getMusicScreen();
-    const connected = !!screen && screen.ready;
+    const connected = !!screen && (screen.ready||(typeof groupOfScreen==='function'&&!!groupOfScreen(musicId)));
     const playlist = screen ? screen.playlist : [];
     const hasPlaylist = playlist.length > 0;
 
     playButton.textContent=t(sendLabel());
     playButton.disabled =
-      !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
+      !(typeof assignableVisualTargets==='function'?assignableVisualTargets():readyVisualTargets()).length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
     clearScreenButton.disabled = !visualConnected;
 

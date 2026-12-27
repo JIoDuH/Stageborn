@@ -21,6 +21,13 @@
   }
 
   function sendToScreen(screenId, message) {
+    const group=typeof groupFor==='function'?groupFor(screenId):null;
+    if(group){
+      if(['STOP_AUDIO','PAUSE_AUDIO','RESUME_AUDIO','SEEK_AUDIO'].includes(message.type))return groupMusicCommand(group,message);
+      if(message.type==='STOP_EFFECT'){const item=sharedPad(message.effectId);if(item)syncPlayer.stop(item.run);return;}
+      if(message.type==='TEST_ATMOSPHERE')for(const id of group.ids)sendToScreen(id,message);
+      return;
+    }
     const target=screens.get(screenId);
     if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_VIEWPORT_REQUEST'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;

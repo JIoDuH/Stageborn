@@ -12,6 +12,7 @@
   }
   function sendAudioSettings(id, screen) {
     const settings = audioSettings(id, screen);
+    if(typeof groupFor==='function'&&groupFor(id))return updateGroupAudio(screen);
     audioPreferences[id] = {...settings};
     try { localStorage.setItem('stageborn.audio.v1', JSON.stringify(audioPreferences)); } catch (_) {}
     sendToScreen(id, {type:'SET_AUDIO_OUTPUT', settings:{...settings}});
@@ -68,9 +69,9 @@
     const status=document.createElement('small');status.dataset.audioStatus=id;const raw=audioDeviceError||screen.audioStatus||'';status.textContent=window.stagebornUI.status(raw);status.hidden=!raw||raw==='Микшер активен';
     const tools=document.createElement("div");tools.className="audioTools";tools.append(permit);tools.hidden=permit.hidden;
     const outputRow=document.createElement('div');outputRow.className='audioOutputRow';outputRow.append(select,refresh);
-    panel.append(label,outputRow,volume,mute,tools,status);
+    if(typeof groupFor==='function'&&groupFor(id))panel.append(volume,mute);else panel.append(label,outputRow,volume,mute,tools,status);
     for(const [key,name] of [['music','Музыка'],['atmosphere','Атмосфера'],['effects','Звуки'],['video','Видео']]){
-      if(id==='controller'&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
+      if((id==='controller'||(typeof groupFor==='function'&&groupFor(id)))&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
       const row=document.createElement('label'), title=document.createElement('strong');title.textContent=t(name);
       const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.dataset.audioMute=key;mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};row.append(title,mute,t('Без звука'));
       const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',t(name));slider.dataset.audioChannel=key;value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);

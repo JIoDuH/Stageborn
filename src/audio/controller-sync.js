@@ -25,7 +25,7 @@
     function start(ids,file,bus,done,options={}){
       const peers=new Map(ids.map(id=>[id,{count:0,rtt:Infinity}]));
       if(!peers.size||!ids.every(available)||!file||file.missing)return null;
-      const run={id:uuid(),peers,done,phase:'prepare',loop:!!options.loop};
+      const run={id:uuid(),peers,done,phase:'prepare',loop:!!options.loop,offset:Math.max(0,Number(options.offset)||0)};
       runs.set(run.id,run);
       timeout(run,60000);
       for(const id of peers.keys())send(id,{type:'SYNC_PREPARE',run:run.id,file,bus,loop:run.loop,volume:options.volume});
@@ -40,6 +40,8 @@
         if(!Number.isFinite(data.duration)||data.duration<=0)return finish(run,'Не удалось подготовить звук');
         peer.duration=data.duration;
         if(!all(p=>p.duration))return;
+        run.duration=Math.min(...[...run.peers.values()].map(p=>p.duration));
+        run.offset=Math.min(run.offset,Math.max(0,run.duration-0.02));
         run.phase='clock';
         timeout(run,10000);
         nextClock(run);
@@ -52,20 +54,22 @@
         run.phase='scheduled';
         const values=[...run.peers.values()];
         const delay=Math.max(350,4*Math.max(...values.map(p=>p.rtt))+150);
-        const at=now()+delay;
+        const at=run.at=now()+delay;
         timeout(run,delay-60);
-        for(const [target,p] of run.peers)send(target,{type:'SYNC_START',run:run.id,at:at+p.offset});
+        for(const [target,p] of run.peers)send(target,{type:'SYNC_START',run:run.id,at:at+p.offset,position:run.offset});
       }else if(data.type==='SYNC_ARMED'&&run.phase==='scheduled'){
         peer.armed=true;
         if(!all(p=>p.armed))return;
         run.phase='playing';
         clearTimer(run.timer);
-        if(!run.loop)timeout(run,15000+1000*Math.max(...[...run.peers.values()].map(p=>p.duration)));
+        if(!run.loop)timeout(run,15000+1000*Math.max(...[...run.peers.values()].map(p=>p.duration-run.offset)));
       }else if(data.type==='SYNC_ENDED'&&run.phase==='playing'){
         peer.ended=true;
         if(all(p=>p.ended))finish(run,null);
       }
     }
-    return {start,receive,stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
+    return {start,receive,position(id){const run=runs.get(id);if(!run?.duration)return null;return {duration:run.duration,position:Math.min(run.duration,run.offset+Math.max(0,(now()-(run.at??now()))/1000))};},
+      volume(id,volume){const run=runs.get(id);if(run)for(const target of run.peers.keys())send(target,{type:'SYNC_VOLUME',run:id,volume});},
+      stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
       lost(id){for(const run of [...runs.values()])if(run.peers.has(id))finish(run,'Экран отключён');}};
   }

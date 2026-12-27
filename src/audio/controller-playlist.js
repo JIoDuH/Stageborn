@@ -17,7 +17,7 @@
   /* Отрисовка плейлиста */
 
   function selectMusicTarget(id){
-    if(!screens.has(id))return;
+    if(!(typeof targetFor==='function'?targetFor(id):screens.get(id)))return;
     musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;
   }
   function renderMusicTargets(){
@@ -25,11 +25,11 @@
     // Replacing the hovered button during dragover cancels Chromium's pending drop.
     const tabs=new Map();
     for(const button of Array.from(root.children)){
-      if(screens.has(button.musicTarget))tabs.set(button.musicTarget,button);
+      if(typeof targetFor==='function'?targetFor(button.musicTarget):screens.has(button.musicTarget))tabs.set(button.musicTarget,button);
       else button.remove();
     }
     let index=0;
-    for(const [id,device] of screens){
+    for(const [id,device] of [...screens,...(typeof screenGroups==='undefined'?[]:screenGroups)]){
       const current=root.children[index++];
       const b=tabs.get(id) || document.createElement('button');
       b.musicTarget=id;
@@ -40,7 +40,7 @@
     }
   }
   function renderPlaylist() {
-    if(!screens.has(musicId)){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
+    if(!getMusicScreen()){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
     playlistElement.replaceChildren();
 
     const screen = getMusicScreen();
@@ -171,6 +171,8 @@
   }
 
   function playNextTrack(screenId, chosen = null) {
+    const group=typeof groupFor==='function'?groupFor(screenId):null;
+    if(group)return playGroup(group,chosen||getNextTrack(group));
     const screen = screens.get(screenId);
     if (!screen || !screen.ready) return;
 
@@ -228,6 +230,7 @@
     if (!screen) return;
 
     if (!screen.playing) return;
+    if(typeof groupFor==='function'&&groupFor(musicId)){groupMusicCommand(screen,{type:'PAUSE_AUDIO'});renderPlaylist();return;}
 
     sendToScreen(musicId, { type: 'PAUSE_AUDIO' });
 
@@ -243,6 +246,7 @@
     if (!screen) return;
 
     if (!screen.paused || !screen.currentTrackId) return;
+    if(typeof groupFor==='function'&&groupFor(musicId)){groupMusicCommand(screen,{type:'RESUME_AUDIO'});renderPlaylist();return;}
     const track=screen.playlist.find(item=>item.id===screen.currentTrackId);
     if(!track||track.file.missing){
       sendToScreen(musicId,{type:'STOP_AUDIO'});
@@ -325,7 +329,7 @@
 
     const target = musicId;
     if (!await askDialog('Очистить музыкальный плейлист этого экрана?',null,'Очистить')) return;
-    if (musicId !== target || screens.get(target) !== screen) return;
+    if (musicId !== target || (typeof targetFor==='function'?targetFor(target):screens.get(target)) !== screen) return;
     trackSelections.delete(screen);
 
     sendToScreen(musicId, { type: 'STOP_AUDIO' });

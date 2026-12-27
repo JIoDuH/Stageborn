@@ -8,7 +8,7 @@
   }
 
   function renderEffectsForScreen(screenId){
-    const screen=screens.get(screenId);
+    const screen=(typeof targetFor==='function'?targetFor(screenId):screens.get(screenId));
     const ready=!!screen?.ready;
     const closed=!!screen?.window?.closed;
     if(renderedEffectsScreen?.id===screenId&&renderedEffectsScreen.ready===ready&&renderedEffectsScreen.closed===closed)return false;
@@ -18,7 +18,7 @@
   }
   function renderEffects(){
     const list=document.querySelector('#effectList'), items=effects.get(activeScreenId)||[], running=activeEffects.get(activeScreenId)||new Set();
-    const screen=screens.get(activeScreenId);
+    const screen=typeof targetFor==='function'?targetFor(activeScreenId):screens.get(activeScreenId);
     const connected=!!screen?.ready&&!screen.window?.closed;
     const w=list.clientWidth||220,h=list.clientHeight||180;const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
@@ -45,13 +45,13 @@
     fields.file.onchange=()=>{
       d.querySelector('.fileName').textContent=fields.file.files[0]?.name||item?.file.name||t('Выберите отдельный звуковой файл');
       if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',async()=>{
-      if(d.returnValue==='save'&&screens.has(id)){
+      if(d.returnValue==='save'&&(typeof targetFor==='function'?targetFor(id):screens.has(id))){
         let file=item?.file;
         if(fields.file.files[0]){
           try{file=await importSessionMedia(fields.file.files[0]);}
           catch(error){say(t('Не удалось добавить звук: ')+error.message);d.showModal();return;}
         }
-        if(file&&screens.has(id)){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();
+        if(file&&(typeof targetFor==='function'?targetFor(id):screens.has(id))){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();
     grid.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   }
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
@@ -83,7 +83,7 @@
   document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
   for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
   document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();showPlaylistDrawer();};
-  function updateMusicTime(){const screen=getMusicScreen(),t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
+  function updateMusicTime(){const screen=getMusicScreen();if(typeof groupFor==='function'&&groupFor(musicId)&&screen.run){const time=syncPlayer.position(screen.run);screen.musicTime=time?{...time,trackId:screen.currentTrackId}:null;}const t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
   document.querySelector('#musicSeek').onchange=e=>{const screen=getMusicScreen();if(screen?.musicTime)sendToScreen(musicId,{type:'SEEK_AUDIO',trackId:screen.currentTrackId,position:Number(e.target.value)/1000*screen.musicTime.duration});};
   for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).onclick=()=>document.getElementById(b).click();
   document.querySelector('#miniPlay').onclick=()=> (getMusicScreen()?.playing||getMusicScreen()?.paused?pausePlaylistButton:startPlaylistButton).click();
@@ -100,9 +100,9 @@
   window.addEventListener('keydown',event=>{if(event.key==='Escape')clearLibraryDrag();});
   function draggedMedia(keys){return selectFilesByKeys(files,keys,keyFor).filter(file=>!file.missing);}
   function dragKeys(event,type){try{const keys=JSON.parse(event.dataTransfer.getData(type));return Array.isArray(keys)&&keys.every(key=>typeof key==='string')?keys:[];}catch{return [];}}
-  function readyDropScreen(id){const screen=screens.get(id);return screen?.ready&&!screen.window?.closed?screen:null;}
+  function readyDropScreen(id){const screen=typeof targetFor==='function'?targetFor(id):screens.get(id);return screen&&(screen.ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)))&&!screen.window?.closed?screen:null;}
   function screenDropKind(id,drag){const screen=readyDropScreen(id);if(!screen||!drag||drag.keys.length!==1)return null;
-    if(drag.kind==='map')return !screen.remote&&screen.webMode!=='battle'&&mapCatalog.get(drag.keys[0])?'map':null;
+    if(drag.kind==='map')return screen.ready&&!screen.remote&&screen.webMode!=='battle'&&mapCatalog.get(drag.keys[0])?'map':null;
     const media=draggedMedia(drag.keys);return media.length===1&&(isImage(media[0])||isVideo(media[0]))?'media':null;
   }
   function bindLibraryAudioDrop(target,accept,apply,onHover){
@@ -191,3 +191,5 @@
     const [id,from]=dragKeys(event,effectDragType);if(id!==activeScreenId)return;
     const items=effects.get(id)||[];if(reorderEffects(items,from,pad.dataset.effectId))renderEffects();
   });
+
+  setInterval(()=>{if(typeof groupFor==='function'&&groupFor(musicId)?.run)updateMusicTime();},500);

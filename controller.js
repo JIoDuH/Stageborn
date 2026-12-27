@@ -941,7 +941,7 @@
 
   function getScreenName(screenId) {
     if(screenId==='controller')return t('Пульт');
-    const screen = screens.get(screenId);
+    const screen = screens.get(screenId)||(typeof groupFor==='function'?groupFor(screenId):null);
     if (screen && screen.name) return screen.name;
     return t(screen?.remote?'Сетевой экран ':'Экран ') + (screen?.displayNumber ?? screenId.replace('screen-', ''));
   }
@@ -963,11 +963,11 @@
   const isAudio = f => mediaKind(f) === 'audio';
 
   function getActiveScreen() {
-    return activeScreenId ? screens.get(activeScreenId) : null;
+    return activeScreenId ? (typeof targetFor==='function'?targetFor(activeScreenId):screens.get(activeScreenId)) : null;
   }
 
-  function getMusicScreen(){return screens.get(musicId);}
-  function getConnectedMusicScreen(){const screen=getMusicScreen();return screen?.ready?screen:null;}
+  function getMusicScreen(){return typeof targetFor==='function'?targetFor(musicId):screens.get(musicId);}
+  function getConnectedMusicScreen(){const screen=getMusicScreen();return screen&&(screen.ready||(typeof groupOfScreen==='function'&&groupOfScreen(musicId)))?screen:null;}
   function getActivePlaylist() {
     const screen = getMusicScreen();
     return screen ? screen.playlist : [];
@@ -1056,6 +1056,13 @@
   }
 
   function sendToScreen(screenId, message) {
+    const group=typeof groupFor==='function'?groupFor(screenId):null;
+    if(group){
+      if(['STOP_AUDIO','PAUSE_AUDIO','RESUME_AUDIO','SEEK_AUDIO'].includes(message.type))return groupMusicCommand(group,message);
+      if(message.type==='STOP_EFFECT'){const item=sharedPad(message.effectId);if(item)syncPlayer.stop(item.run);return;}
+      if(message.type==='TEST_ATMOSPHERE')for(const id of group.ids)sendToScreen(id,message);
+      return;
+    }
     const target=screens.get(screenId);
     if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_VIEWPORT_REQUEST'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
@@ -1129,15 +1136,15 @@
   function updateButtons() {
     const chosen=chosenFiles();const has = chosen.length>0;
     const selectedFile = selectedVisualFile();
-    const visual=getActiveScreen(); const visualConnected=!!visual?.ready&&activeScreenId!=='controller';
+    const visual=getActiveScreen(); const visualConnected=!!visual&&(visual.ready||(typeof groupOfScreen==='function'&&groupOfScreen(activeScreenId)))&&activeScreenId!=='controller';
     const screen = getMusicScreen();
-    const connected = !!screen && screen.ready;
+    const connected = !!screen && (screen.ready||(typeof groupOfScreen==='function'&&!!groupOfScreen(musicId)));
     const playlist = screen ? screen.playlist : [];
     const hasPlaylist = playlist.length > 0;
 
     playButton.textContent=t(sendLabel());
     playButton.disabled =
-      !readyVisualTargets().length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
+      !(typeof assignableVisualTargets==='function'?assignableVisualTargets():readyVisualTargets()).length || !selectedFile || selectedFile.missing || isAudio(selectedFile);
 
     clearScreenButton.disabled = !visualConnected;
 
@@ -1192,6 +1199,7 @@
   }
   function sendAudioSettings(id, screen) {
     const settings = audioSettings(id, screen);
+    if(typeof groupFor==='function'&&groupFor(id))return updateGroupAudio(screen);
     audioPreferences[id] = {...settings};
     try { localStorage.setItem('stageborn.audio.v1', JSON.stringify(audioPreferences)); } catch (_) {}
     sendToScreen(id, {type:'SET_AUDIO_OUTPUT', settings:{...settings}});
@@ -1248,9 +1256,9 @@
     const status=document.createElement('small');status.dataset.audioStatus=id;const raw=audioDeviceError||screen.audioStatus||'';status.textContent=window.stagebornUI.status(raw);status.hidden=!raw||raw==='Микшер активен';
     const tools=document.createElement("div");tools.className="audioTools";tools.append(permit);tools.hidden=permit.hidden;
     const outputRow=document.createElement('div');outputRow.className='audioOutputRow';outputRow.append(select,refresh);
-    panel.append(label,outputRow,volume,mute,tools,status);
+    if(typeof groupFor==='function'&&groupFor(id))panel.append(volume,mute);else panel.append(label,outputRow,volume,mute,tools,status);
     for(const [key,name] of [['music','Музыка'],['atmosphere','Атмосфера'],['effects','Звуки'],['video','Видео']]){
-      if(id==='controller'&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
+      if((id==='controller'||(typeof groupFor==='function'&&groupFor(id)))&&(key==='video'||key==='atmosphere'))continue;const c=settings.channels[key], group=document.createElement('div');group.className='mixerChannel';
       const row=document.createElement('label'), title=document.createElement('strong');title.textContent=t(name);
       const mute=document.createElement('input');mute.type='checkbox';mute.checked=c.muted;mute.setAttribute('aria-label',t('Без звука: ')+t(name));mute.dataset.audioMute=key;mute.onchange=()=>{c.muted=mute.checked;sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};row.append(title,mute,t('Без звука'));
       const line=document.createElement('label'), slider=document.createElement('input'), value=document.createElement('span');slider.type='range';slider.min=0;slider.max=100;slider.step=5;slider.value=c.volume;slider.setAttribute('aria-label',t(name));slider.dataset.audioChannel=key;value.textContent=slider.value+'%';slider.oninput=()=>{c.volume=Number(slider.value);value.textContent=slider.value+'%';sendAudioSettings(id,screen);if(key==='music'&&id===musicId)syncMiniVolume();};line.append(slider,value);group.append(row,line);panel.append(group);
@@ -1260,7 +1268,10 @@
   function visualSettings(id, screen) {
     screen.visualSettings ??= {...visualDefaults};
     if(id==='controller') {screen.visualSettings.atmosphere='none';screen.visualSettings.atmosphereSound=false;}
-    sendToScreen(id,{type:'SET_VISUAL',settings:screen.visualSettings});
+    if(typeof groupFor==='function'&&groupFor(id)){
+      const keys=inspectorTab==='atmosphere'?Object.keys(visualDefaults).filter(k=>k.startsWith('atmosphere')):Object.keys(visualDefaults).filter(k=>!k.startsWith('atmosphere'));
+      for(const member of screen.ids){const device=screens.get(member);if(!device)continue;for(const k of keys)device.visualSettings[k]=screen.visualSettings[k];if(inspectorTab==='atmosphere')device.sceneAtmospherePending=false;visualSettings(member,device);}
+    }else sendToScreen(id,{type:'SET_VISUAL',settings:screen.sceneAtmospherePending?{...screen.visualSettings,atmosphereSound:false}:screen.visualSettings});
   }
   function visualPanel(id,screen,editing=false) {
     const panel=document.createElement('details');
@@ -1284,12 +1295,13 @@
     const select=document.createElement('select');
     for(const [v,l] of [['none','Без эффекта'],['rain','Дождь'],['storm','Гроза'],['snow','Снег'],['fog','Стелющийся туман'],['fireflies','Светлячки'],['embers','Искры и угольки'],['leaves','Опадающие листья'],['magic','Магические частицы']])select.add(new Option(t(l),v));
     select.value=settings.atmosphere;const row=document.createElement('label');row.className='frameField';row.append(t('Атмосфера'),select);panel.append(row);
-    select.onchange=()=>{settings.atmosphere=select.value;if(!editing)visualSettings(id,screen);};
+    select.onchange=()=>{settings.atmosphere=select.value;if(!editing){screen.sceneAtmospherePending=false;visualSettings(id,screen);}};
     for(const [key,label,min,max] of [['atmosphereIntensity','Интенсивность',0,100],['atmosphereSpeed','Скорость',25,200],['atmosphereVolume','Громкость атмосферы',0,100]]){
       if(id==='controller'&&key!=='atmosphereVolume')continue;const row=document.createElement('label');row.className='frameField';const text=document.createElement('span');const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=key==='atmosphereVolume'?5:25;input.value=settings[key];text.textContent=t(label)+' '+input.value+'%';row.append(text,input);panel.append(row);input.oninput=()=>{settings[key]=Number(input.value);text.textContent=t(label)+' '+input.value+'%';if(!editing)visualSettings(id,screen);};
     }
-    const sound=document.createElement('input');sound.type='checkbox';sound.checked=settings.atmosphereSound===true;const soundLabel=document.createElement('label');soundLabel.className='atmosphereToggle';soundLabel.append(sound,t(' Звуки атмосферы'));panel.append(soundLabel);sound.onchange=()=>{settings.atmosphereSound=sound.checked;if(!editing)visualSettings(id,screen);};
-    const test=document.createElement('button');test.type='button';test.textContent=t('Проверить звук атмосферы');test.onclick=()=>{visualSettings(id,screen);sendToScreen(id,{type:'TEST_ATMOSPHERE'});};if(!editing)panel.append(test);
+    const sound=document.createElement('input');sound.type='checkbox';sound.checked=settings.atmosphereSound===true;const soundLabel=document.createElement('label');soundLabel.className='atmosphereToggle';soundLabel.append(sound,t(' Звуки атмосферы'));panel.append(soundLabel);sound.onchange=()=>{settings.atmosphereSound=sound.checked;if(!editing){screen.sceneAtmospherePending=false;visualSettings(id,screen);}};
+    const test=document.createElement('button');test.type='button';test.textContent=t('Проверить звук атмосферы');test.onclick=()=>{screen.sceneAtmospherePending=false;visualSettings(id,screen);sendToScreen(id,{type:'TEST_ATMOSPHERE'});};if(!editing)panel.append(test);
+    if(!editing&&(screen.sceneAtmospherePending||(typeof groupFor==='function'&&groupFor(id)&&screen.ids.some(member=>screens.get(member)?.sceneAtmospherePending)))){const start=document.createElement('button');start.type='button';start.textContent=t('Запустить звуки атмосферы');start.onclick=()=>{screen.sceneAtmospherePending=false;visualSettings(id,screen);renderScreens();};panel.append(start);}
     const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=window.stagebornUI.status(screen.atmosphereStatus||'Выберите атмосферу');if(!editing)panel.append(status);
     return panel;
   }
@@ -1447,8 +1459,9 @@
   document.querySelector('#inspectorTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b){inspectorTab=b.dataset.tab;showInspectorTab();}});
   function updateCurrentMaterial(){const screen=getActiveScreen();document.querySelector('#currentMaterial').textContent=screen?.battlemap?.doc.name||screen?.visualFile?.name||t('Нет визуального материала');}
   function renderScreens() {
+    if(typeof syncGroupSelection==='function')syncGroupSelection();
     for(const id of selectedScreenIds)if(!screens.has(id)||screens.get(id).window?.closed)selectedScreenIds.delete(id);
-    if(!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
+    if(!(typeof groupFor==='function'&&groupFor(activeScreenId))&&!selectedScreenIds.has(activeScreenId)&&activeScreenId!=='controller')activeScreenId=selectedScreenIds.values().next().value||'controller';
     renderEffectsForScreen(activeScreenId);
     const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):t('Настройки экрана');updateCurrentMaterial();
@@ -1565,11 +1578,20 @@
       screenSelector.append(card);
     }
 
-    if(typeof renderGroupPanel==='function'&&groupPanel.open)renderGroupPanel();
+    if(typeof arrangeScreenGroups==='function'){
+      arrangeScreenGroups();
+      const group=groupFor(activeScreenId);
+      if(group){
+        const atmosphere=atmospherePanel(group.id,group);atmosphere.dataset.tab='atmosphere';atmosphere.open=true;inspector.append(atmosphere);
+        const visual=visualPanel(group.id,group);visual.dataset.tab='visual';visual.open=true;inspector.append(visual);
+        document.querySelector('#mixerDock').append(renderAudioPanel(group.id,group));showInspectorTab();
+      }
+    }
     updateButtons();
   }
 
   function selectScreen(screenId,event={}) {
+    if(typeof groupFor==='function'&&groupFor(screenId))return selectGroup(groupFor(screenId));
     const screen = screens.get(screenId);
     if (!screen) return;
 
@@ -1592,6 +1614,7 @@
   }
 
   async function renameScreen(screenId) {
+    if(typeof groupFor==='function'&&groupFor(screenId))return selectGroup(groupFor(screenId));
     const screen = screens.get(screenId);
     if (!screen) return;
 
@@ -1620,6 +1643,7 @@
   }
 
   async function closeScreen(screenId) {
+    if(typeof groupFor==='function'&&groupFor(screenId))return selectGroup(groupFor(screenId));
     const screen = screens.get(screenId);
     if (!screen) return;
 
@@ -1659,7 +1683,7 @@
   /* Отрисовка плейлиста */
 
   function selectMusicTarget(id){
-    if(!screens.has(id))return;
+    if(!(typeof targetFor==='function'?targetFor(id):screens.get(id)))return;
     musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;
   }
   function renderMusicTargets(){
@@ -1667,11 +1691,11 @@
     // Replacing the hovered button during dragover cancels Chromium's pending drop.
     const tabs=new Map();
     for(const button of Array.from(root.children)){
-      if(screens.has(button.musicTarget))tabs.set(button.musicTarget,button);
+      if(typeof targetFor==='function'?targetFor(button.musicTarget):screens.has(button.musicTarget))tabs.set(button.musicTarget,button);
       else button.remove();
     }
     let index=0;
-    for(const [id,device] of screens){
+    for(const [id,device] of [...screens,...(typeof screenGroups==='undefined'?[]:screenGroups)]){
       const current=root.children[index++];
       const b=tabs.get(id) || document.createElement('button');
       b.musicTarget=id;
@@ -1682,7 +1706,7 @@
     }
   }
   function renderPlaylist() {
-    if(!screens.has(musicId)){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
+    if(!getMusicScreen()){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();
     playlistElement.replaceChildren();
 
     const screen = getMusicScreen();
@@ -1813,6 +1837,8 @@
   }
 
   function playNextTrack(screenId, chosen = null) {
+    const group=typeof groupFor==='function'?groupFor(screenId):null;
+    if(group)return playGroup(group,chosen||getNextTrack(group));
     const screen = screens.get(screenId);
     if (!screen || !screen.ready) return;
 
@@ -1870,6 +1896,7 @@
     if (!screen) return;
 
     if (!screen.playing) return;
+    if(typeof groupFor==='function'&&groupFor(musicId)){groupMusicCommand(screen,{type:'PAUSE_AUDIO'});renderPlaylist();return;}
 
     sendToScreen(musicId, { type: 'PAUSE_AUDIO' });
 
@@ -1885,6 +1912,7 @@
     if (!screen) return;
 
     if (!screen.paused || !screen.currentTrackId) return;
+    if(typeof groupFor==='function'&&groupFor(musicId)){groupMusicCommand(screen,{type:'RESUME_AUDIO'});renderPlaylist();return;}
     const track=screen.playlist.find(item=>item.id===screen.currentTrackId);
     if(!track||track.file.missing){
       sendToScreen(musicId,{type:'STOP_AUDIO'});
@@ -1967,7 +1995,7 @@
 
     const target = musicId;
     if (!await askDialog('Очистить музыкальный плейлист этого экрана?',null,'Очистить')) return;
-    if (musicId !== target || screens.get(target) !== screen) return;
+    if (musicId !== target || (typeof targetFor==='function'?targetFor(target):screens.get(target)) !== screen) return;
     trackSelections.delete(screen);
 
     sendToScreen(musicId, { type: 'STOP_AUDIO' });
@@ -2022,6 +2050,7 @@
   function visualTargets(){return [...selectedScreenIds].filter(id=>id!=='controller'&&screens.has(id)&&!screens.get(id).window?.closed);}
   function sendLabel(){return visualTargets().length>1?'Отправить на выбранные экраны':'Отправить на экран';}
   function readyVisualTargets(){return visualTargets().filter(id=>screens.get(id).ready);}
+  function assignableVisualTargets(){return visualTargets().filter(id=>screens.get(id).ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)));}
   /* Выбранный экран */
 
   function getConnectedActiveScreen() {
@@ -2035,7 +2064,7 @@
       return null;
     }
 
-    if (!screen.ready) {
+    if (!screen.ready && !(typeof groupOfScreen==='function'&&groupOfScreen(activeScreenId))) {
       say(getScreenName(activeScreenId) + t(' ещё не подключён.'));
       updateButtons();
       return null;
@@ -2051,8 +2080,9 @@
     const screen = getConnectedActiveScreen();
     if (!screen) return;
 
-    screen.visualFile = null;renderScreens();
-    sendToScreen(activeScreenId, { type: 'CLEAR_SCREEN' });
+    const ids=typeof groupFor==='function'&&groupFor(activeScreenId)?visualTargets():[activeScreenId];
+    for(const id of ids){const device=screens.get(id);if(!device)continue;device.visualFile=null;delete device.battlemap;if(device.ready)sendToScreen(id,{type:'CLEAR_SCREEN'});}
+    renderScreens();
 
     say(getScreenName(activeScreenId) + t(' очищен. Музыка продолжает играть.'));
   }
@@ -2447,7 +2477,7 @@
   }
 
   function renderEffectsForScreen(screenId){
-    const screen=screens.get(screenId);
+    const screen=(typeof targetFor==='function'?targetFor(screenId):screens.get(screenId));
     const ready=!!screen?.ready;
     const closed=!!screen?.window?.closed;
     if(renderedEffectsScreen?.id===screenId&&renderedEffectsScreen.ready===ready&&renderedEffectsScreen.closed===closed)return false;
@@ -2457,7 +2487,7 @@
   }
   function renderEffects(){
     const list=document.querySelector('#effectList'), items=effects.get(activeScreenId)||[], running=activeEffects.get(activeScreenId)||new Set();
-    const screen=screens.get(activeScreenId);
+    const screen=typeof targetFor==='function'?targetFor(activeScreenId):screens.get(activeScreenId);
     const connected=!!screen?.ready&&!screen.window?.closed;
     const w=list.clientWidth||220,h=list.clientHeight||180;const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
@@ -2484,13 +2514,13 @@
     fields.file.onchange=()=>{
       d.querySelector('.fileName').textContent=fields.file.files[0]?.name||item?.file.name||t('Выберите отдельный звуковой файл');
       if(!fields.name.value)fields.name.value=fields.file.files[0]?.name.replace(/\.[^.]+$/,'')||'';};f.querySelector('[value=delete]').hidden=!item;d.addEventListener('close',async()=>{
-      if(d.returnValue==='save'&&screens.has(id)){
+      if(d.returnValue==='save'&&(typeof targetFor==='function'?targetFor(id):screens.has(id))){
         let file=item?.file;
         if(fields.file.files[0]){
           try{file=await importSessionMedia(fields.file.files[0]);}
           catch(error){say(t('Не удалось добавить звук: ')+error.message);d.showModal();return;}
         }
-        if(file&&screens.has(id)){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();
+        if(file&&(typeof targetFor==='function'?targetFor(id):screens.has(id))){const next={id:item?.id||'effect-'+(++effectSerial),name:fields.name.value.trim()||file.name,file,icon:fields.icon.value,volume:Number(fields.volume.value),loop:fields.loop.checked};if(item)sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,item?(effects.get(id)||[]).map(x=>x===item?next:x):[...(effects.get(id)||[]),next]);}}else if(d.returnValue==='delete'&&item){sendToScreen(id,{type:'STOP_EFFECT',effectId:item.id});effects.set(id,(effects.get(id)||[]).filter(x=>x!==item));}d.remove();renderEffects();});d.showModal();
     grid.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   }
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
@@ -2522,7 +2552,7 @@
   document.querySelector('#miniVolume').oninput=e=>{const screen=getConnectedMusicScreen();if(!screen)return;audioSettings(musicId,screen).channels.music.volume=Number(e.target.value);sendAudioSettings(musicId,screen);syncMiniVolume();const slider=document.querySelector('#mixerDock input[data-audio-channel="music"]');if(slider&&musicId===activeScreenId){slider.value=e.target.value;slider.nextElementSibling.textContent=e.target.value+'%';}};
   for(const mode of ['sequence','shuffle','single'])document.getElementById('mode'+mode[0].toUpperCase()+mode.slice(1)).onclick=()=>{const select=document.querySelector('#playlistMode');select.value=mode;select.dispatchEvent(new Event('change'));};
   document.querySelector('#quickAdd').onclick=()=>{addSelectedToPlaylist();showPlaylistDrawer();};
-  function updateMusicTime(){const screen=getMusicScreen(),t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
+  function updateMusicTime(){const screen=getMusicScreen();if(typeof groupFor==='function'&&groupFor(musicId)&&screen.run){const time=syncPlayer.position(screen.run);screen.musicTime=time?{...time,trackId:screen.currentTrackId}:null;}const t=screen?.musicTime,valid=t&&t.trackId===screen.currentTrackId&&Number.isFinite(t.duration)&&t.duration>0;const seek=document.querySelector('#musicSeek');seek.disabled=!valid;if(!seek.matches(':active'))seek.value=valid?Math.round(t.position/t.duration*1000):0;const fmt=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');document.querySelector('#musicTime').textContent=valid?fmt(t.position)+' / '+fmt(t.duration):'0:00 / 0:00';}
   document.querySelector('#musicSeek').onchange=e=>{const screen=getMusicScreen();if(screen?.musicTime)sendToScreen(musicId,{type:'SEEK_AUDIO',trackId:screen.currentTrackId,position:Number(e.target.value)/1000*screen.musicTime.duration});};
   for(const [a,b] of [['miniPrev','prevTrack'],['miniNext','nextTrack'],['miniStop','stopPlaylist']])document.getElementById(a).onclick=()=>document.getElementById(b).click();
   document.querySelector('#miniPlay').onclick=()=> (getMusicScreen()?.playing||getMusicScreen()?.paused?pausePlaylistButton:startPlaylistButton).click();
@@ -2539,9 +2569,9 @@
   window.addEventListener('keydown',event=>{if(event.key==='Escape')clearLibraryDrag();});
   function draggedMedia(keys){return selectFilesByKeys(files,keys,keyFor).filter(file=>!file.missing);}
   function dragKeys(event,type){try{const keys=JSON.parse(event.dataTransfer.getData(type));return Array.isArray(keys)&&keys.every(key=>typeof key==='string')?keys:[];}catch{return [];}}
-  function readyDropScreen(id){const screen=screens.get(id);return screen?.ready&&!screen.window?.closed?screen:null;}
+  function readyDropScreen(id){const screen=typeof targetFor==='function'?targetFor(id):screens.get(id);return screen&&(screen.ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)))&&!screen.window?.closed?screen:null;}
   function screenDropKind(id,drag){const screen=readyDropScreen(id);if(!screen||!drag||drag.keys.length!==1)return null;
-    if(drag.kind==='map')return !screen.remote&&screen.webMode!=='battle'&&mapCatalog.get(drag.keys[0])?'map':null;
+    if(drag.kind==='map')return screen.ready&&!screen.remote&&screen.webMode!=='battle'&&mapCatalog.get(drag.keys[0])?'map':null;
     const media=draggedMedia(drag.keys);return media.length===1&&(isImage(media[0])||isVideo(media[0]))?'media':null;
   }
   function bindLibraryAudioDrop(target,accept,apply,onHover){
@@ -2630,6 +2660,8 @@
     const [id,from]=dragKeys(event,effectDragType);if(id!==activeScreenId)return;
     const items=effects.get(id)||[];if(reorderEffects(items,from,pad.dataset.effectId))renderEffects();
   });
+
+  setInterval(()=>{if(typeof groupFor==='function'&&groupFor(musicId)?.run)updateMusicTime();},500);
   let mediaCategory='all',selectedMapId=null;const selectedMapIds=new Set();let mapAnchor=null;
   const collectionStorage='stageborn-collections-v1';
   let catalog={folders:[],meta:{},collapsed:false};
@@ -2916,7 +2948,8 @@
     missingFilter.textContent=t('Файл недоступен')+': '+missingCount;
     missingFilter.setAttribute('aria-pressed',String(missingOnly));missingFilter.hidden=!missingCount&&!missingOnly;
     renderPreparedMaps(terms);
-    if(mediaCategory==='map'){selection.clear();anchor=null;}
+    if(typeof renderScenesCatalog==='function')renderScenesCatalog(terms);
+    if(['map','scene'].includes(mediaCategory)){selection.clear();anchor=null;}
     selected = files.indexOf([...selection].at(-1));
     syncSelection();
     updateButtons();
@@ -2950,7 +2983,7 @@
   function storeProfile(file,screen){if(!files.includes(file))return false;const m=metaFor(file);m.profile={frameId:screen.frameId,visualSettings:{...screen.visualSettings}};catalog.meta[keyFor(file)]=m;return saveCatalog();}
   function editProfile(file){const draft=materialProfile(file);const d=document.createElement('dialog');d.className='effectDialog';const h=document.createElement('h2');h.textContent=t('Оформление: ')+file.name;const label=document.createElement('label');label.className='frameField';const select=document.createElement('select');for(const [v,labelText] of [['original','Оригинальная'],['dwarven','Дварфийская'],['gothic','Готическая'],['amber','Янтарная'],['imperial','Имперская'],['none','Без рамки']])select.add(new Option(t(labelText),v));select.value=draft.frameId;select.onchange=()=>draft.frameId=select.value;label.append(t('Рамка'),select);const visual=visualPanel('profile',draft,true),atmosphere=atmospherePanel('profile',draft,true);visual.open=true;atmosphere.open=true;const tools=document.createElement('div');tools.className='effectTools';for(const [labelText,save] of [['Сохранить',true],['Отмена',false]]){const b=document.createElement('button');b.textContent=t(labelText);b.onclick=()=>{if(save&&!storeProfile(file,draft))return;d.close();};tools.append(b);}d.append(h,label,visual,atmosphere,tools);document.body.append(d);d.onclose=()=>d.remove();d.showModal();}
   function profileButtons(id,screen){const box=document.createElement('div');box.className='effectTools';const file=screen.visualFile;for(const [labelText,fn] of [['Восстановить профиль',()=>{applyProfile(screen,file);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});renderScreens();}],['Сохранить в профиль',async()=>{if(await askDialog('Сохранить текущее оформление в профиль материала?',null,'Сохранить')&&screen.visualFile===file)storeProfile(file,screen);}]]){const b=document.createElement('button');b.textContent=t(labelText);b.disabled=!file||!files.includes(file);b.onclick=fn;box.append(b);}return box;}
-  function materialMenu(file,event){if(selectedMapIds.size){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;syncSelection();}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>(isImage(f)||isVideo(f))&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertMediaToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
+  function materialMenu(file,event){if(selectedMapIds.size){selectedMapIds.clear();selectedMapId=null;mapAnchor=null;syncSelection();}if(!selection.has(file)){selection.clear();selection.add(file);selected=files.indexOf(file);anchor=selected;syncSelection();updateButtons();}const items=chosenFiles();const update=fn=>{for(const f of items){const m=metaFor(f);fn(m);catalog.meta[keyFor(f)]=m;}saveCatalog();render();};const allFav=items.every(f=>metaFor(f).favorite);const groups=[[['preview','Предпросмотр',()=>previewMaterial(file),items.length!==1||file.missing],['send',sendLabel(),sendSelected,playButton.disabled],['edit','Настроить оформление',()=>editProfile(file),items.length!==1||isAudio(file)]],[['star',allFav?'Убрать из избранного':'Добавить в избранное',()=>update(m=>m.favorite=!allFav)],['tag','Управление тегами',async()=>{if(items.length===1)return editMaterial(file);const t=await askDialog('Добавить теги через запятую','','Добавить');if(t!==null)update(m=>m.tags=[...new Set([...m.tags,...t.split(',').map(normalizeTag).filter(Boolean)])]);}],['folder','Добавить в коллекции',()=>{if(items.length===1)return chooseCollections(file);const c=document.createElement('dialog');c.className='effectDialog';const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const b=document.createElement('button');b.textContent=getFolderPath(folder.id);b.onclick=()=>{assignFiles(items,folder.id);c.close();};c.append(b);}const b=document.createElement('button');b.textContent=t('Отмена');b.onclick=()=>c.close();c.append(b);c.onclose=()=>c.remove();document.body.append(c);c.showModal();}]]];if(items.length===1&&isAudio(file)&&!file.missing)groups.unshift([['send','Воспроизвести поверх фона',()=>playOverlay(visualTargets().length?visualTargets():[activeScreenId],file,'music'),!visualTargets().length],['send','Воспроизвести как звук',()=>playOverlay(visualTargets(),file,'effects'),!visualTargets().length]]);if(items.length===1&&file.missing&&file.path)groups.push([['folder','Восстановить оригинал…',()=>chooseRecoveryFile(file)]]);if(items.length===1)groups.push([['edit','Переименовать',async()=>{const n=await askDialog('Название',metaFor(file).alias||file.name,'Сохранить');if(n!==null)update(m=>m.alias=n.trim());}],['folder','Открыть расположение файла',()=>window.stagebornFiles.reveal(file.path),!file.path]]);if(items.length&&items.every(f=>(isImage(f)||isVideo(f))&&!f.missing))groups.splice(1,0,[['edit',items.length===1?'Сделать боевой картой':'Сделать боевыми картами',()=>convertMediaToMaps(items),convertingMaps]]);groups.push([['trash','Удалить из медиатеки',()=>document.querySelector('#remove').click()]]);popupMenu(event,groups);}
   async function editMaterial(f){const m=metaFor(f);const tags=await askDialog('Теги через запятую',m.tags.join(', '),'Сохранить');if(tags===null)return;m.tags=[...new Set(tags.split(',').map(x=>x.trim().replace(/^#+/,'')).filter(Boolean))];catalog.meta[keyFor(f)]=m;saveCatalog();render();}
   async function chooseCollections(f){const d=document.createElement('dialog');d.className='effectDialog';const form=document.createElement('form');form.method='dialog';const h=document.createElement('h2');h.textContent=t('Коллекции: ')+f.name;form.append(h);const m=metaFor(f);const checks=[];const getFolderPath=createFolderPathResolver(catalog.folders);for(const folder of catalog.folders){const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=m.folders.includes(folder.id);checks.push([c,folder.id]);label.append(c,document.createTextNode(getFolderPath(folder.id)));form.append(label);}for(const [v,labelText] of [['save','Сохранить'],['cancel','Отмена']]){const b=document.createElement('button');b.value=v;b.textContent=t(labelText);form.append(b);}d.append(form);document.body.append(d);d.onclose=()=>{if(d.returnValue==='save'){m.folders=checks.filter(([c])=>c.checked).map(([,id])=>id);catalog.meta[keyFor(f)]=m;saveCatalog();render();}d.remove();};d.showModal();}
 
@@ -3348,7 +3381,7 @@
 
   async function sendVisualFile(file,targets) {
     pruneClosedScreens();
-    const ready=targets.filter(id=>id!=='controller'&&screens.get(id)?.ready&&!screens.get(id).window?.closed);
+    const ready=targets.filter(id=>id!=='controller'&&(screens.get(id)?.ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)))&&!screens.get(id).window?.closed);
     if(!ready.length)return say('Нет подключённых выбранных экранов.');
 
     if(!file)return;
@@ -3366,7 +3399,7 @@
 
     let sent=0;
     for(const id of ready){const screen=screens.get(id);
-    if(!screen?.ready||screen.window?.closed)continue;
+    if(!screen||screen.window?.closed)continue;
     if(screen.webBusy)continue;
     if(screen.webMode==='battle'){
       screen.webBusy=true;
@@ -3379,6 +3412,7 @@
       if(screens.get(id)!==screen||screen.window?.closed||!screen.ready)continue;
     }
     screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
+    if(!screen.ready){delete screen.battlemap;delete screen.battlemapConfirmed;sent++;continue;}
     sendToScreen(id, {
       type: 'OPEN_FILE',
       file,
@@ -3463,7 +3497,7 @@
       screen.visualSettings = {...visualDefaults,...saved.visualSettings};
       screen.visualFile = saved.visual;
       if(saved.battlemap)screen.battlemap=saved.battlemap;
-      screen.restoring = true;
+      screen.restoring = true;screen.sceneAtmospherePending=!!saved.sceneAtmospherePending;
       // Restore configuration, not a live external page. Explicitly select Battle.
       if(window.stagebornWebSource&&typeof saved.webSource?.url==='string'){
         try{const u=new URL(saved.webSource.url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.port!=='8765')screen.webURL=u.href;}catch{}
@@ -3503,7 +3537,7 @@
     n.invalidate(info.token);
     const remote={token:info.token,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
-    screens.set(id,{displayNumber:freeDisplayNumber(),window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,visualSettings:{...visualDefaults,...saved?.visualSettings}});
+    screens.set(id,{displayNumber:freeDisplayNumber(),window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,sceneAtmospherePending:!!saved?.sceneAtmospherePending,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
   document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};
@@ -3550,7 +3584,7 @@
     const id = existing ? existing.id : crypto.randomUUID();
     return storeSession(id,name);
   }
-  function captureSession(){
+  function captureSession(onlyGroup=null){
     const libraryFiles=new Set(files);
     const key = file => libraryFiles.has(file) ? fileKeys.get(file) : null;
     let missing=0;
@@ -3561,16 +3595,17 @@
       return [{file,name:pad.name,icon:pad.icon,volume:pad.volume,loop:pad.loop}];
     });
     const saveMap=screen=>{if(!screen.battlemap||screen.battlemapWorld)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
-    const saved = [...screens].filter(([id])=>id!=='controller').map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
+    const saved = (onlyGroup?onlyGroup.ids.map(id=>[id,screens.get(id)]).filter(([,s])=>!!s):[...screens].filter(([id])=>id!=='controller')).map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.battlemap&&!screen.battlemapWorld?null:screen.visualFile ? key(screen.visualFile) : null,
       battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
-    for (const screen of screens.values()) if(screen.visualFile && key(screen.visualFile)==null) missing++;
+    for (const screen of (onlyGroup?onlyGroup.ids.map(id=>screens.get(id)).filter(Boolean):screens.values())) if(screen.visualFile && key(screen.visualFile)==null) missing++;
+    if(onlyGroup){const group={name:onlyGroup.name,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,...row})=>row),groups:[group],active:0};}
     const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
-    const groups=typeof captureGroups==='function'?captureGroups(trackKeys):[];
-    return {missing,controller,screens:saved,groups,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
+    const groups=typeof captureGroups==='function'?captureGroups(trackKeys,pads):[];
+    return {missing,controller,screens:saved,groups,activeGroup:typeof screenGroups!=='undefined'?[...screenGroups.keys()].indexOf(activeScreenId):-1,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
   }
   async function storeSession(id,name){
     const {missing,...state}=captureSession();
@@ -3597,7 +3632,7 @@
   }
   let sessionRestoring=false;
   document.querySelector('#sessionLoad').onclick=()=>restoreSession();
-  async function restoreSession(recovery=null,fromDraft=false){
+  async function restoreSession(recovery=null,fromDraft=false,appendScene=false){
     if(sessionRestoring)return;
     sessionRestoring=true;
     try{
@@ -3606,7 +3641,7 @@
     if(!item) return say(t('Выбери сессию.'));
     if(!recovery && screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
-    const old=[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
+    const old=appendScene?[]:[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
     const previousActive=activeScreenId;
     function discardOpened(){
       for(const sid of opened){
@@ -3625,7 +3660,7 @@
       const tracks=resolveTracks(saved.tracks);
       let battlemap=null;
       if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
-      const config={...saved,visual,tracks,battlemap};
+      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound};if(appendScene)delete config.token;
       if(saved.battlemap){delete config.webSource;}
       let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&!s.window?.closed&&!s.remote.closed&&(saved.type==='network'||!saved.type)&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork(config);else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {
@@ -3655,13 +3690,20 @@
       releaseScreenState(id);
       screens.delete(id);
     }
+    if(appendScene){
+      const groups=restoreGroups(item.groups,opened,resolveTracks,true,pads=>resolveEffectPads(pads,lookup,()=>missing++));
+      restoreSessionEffects(item,opened,lookup,()=>missing++,true);
+      if(groups.length){groups[0].sceneId=item.id;selectGroup(groups[0]);}
+      render();renderScreens();renderPlaylist();say(t('Сцена восстановлена: ')+item.name+(missing?t(' — отсутствует файлов: ')+missing:''));return true;
+    }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
     activeScreenId=opened[item.active]||'controller';selectedScreenIds.clear();screenAnchor=null;if(activeScreenId!=='controller'){selectedScreenIds.add(activeScreenId);screenAnchor=activeScreenId;} selected=-1;selectedPlaylistIndex=-1;
-    if(typeof restoreGroups==='function')restoreGroups(item.groups,opened,resolveTracks);
+    const restoredGroups=typeof restoreGroups==='function'?restoreGroups(item.groups,opened,resolveTracks,false,pads=>resolveEffectPads(pads,lookup,()=>missing++)):[];
     if(typeof restoreSessionEffects==='function'){
       restoreSessionEffects(item,opened,lookup,()=>missing++);
       renderEffects();
     }
+    if(restoredGroups?.[item.activeGroup])selectGroup(restoredGroups[item.activeGroup]);
     render();renderScreens();renderPlaylist();
     if(typeof rememberSession==='function'&&!fromDraft)rememberSession(item);
 
@@ -3754,7 +3796,7 @@
     function start(ids,file,bus,done,options={}){
       const peers=new Map(ids.map(id=>[id,{count:0,rtt:Infinity}]));
       if(!peers.size||!ids.every(available)||!file||file.missing)return null;
-      const run={id:uuid(),peers,done,phase:'prepare',loop:!!options.loop};
+      const run={id:uuid(),peers,done,phase:'prepare',loop:!!options.loop,offset:Math.max(0,Number(options.offset)||0)};
       runs.set(run.id,run);
       timeout(run,60000);
       for(const id of peers.keys())send(id,{type:'SYNC_PREPARE',run:run.id,file,bus,loop:run.loop,volume:options.volume});
@@ -3769,6 +3811,8 @@
         if(!Number.isFinite(data.duration)||data.duration<=0)return finish(run,'Не удалось подготовить звук');
         peer.duration=data.duration;
         if(!all(p=>p.duration))return;
+        run.duration=Math.min(...[...run.peers.values()].map(p=>p.duration));
+        run.offset=Math.min(run.offset,Math.max(0,run.duration-0.02));
         run.phase='clock';
         timeout(run,10000);
         nextClock(run);
@@ -3781,28 +3825,35 @@
         run.phase='scheduled';
         const values=[...run.peers.values()];
         const delay=Math.max(350,4*Math.max(...values.map(p=>p.rtt))+150);
-        const at=now()+delay;
+        const at=run.at=now()+delay;
         timeout(run,delay-60);
-        for(const [target,p] of run.peers)send(target,{type:'SYNC_START',run:run.id,at:at+p.offset});
+        for(const [target,p] of run.peers)send(target,{type:'SYNC_START',run:run.id,at:at+p.offset,position:run.offset});
       }else if(data.type==='SYNC_ARMED'&&run.phase==='scheduled'){
         peer.armed=true;
         if(!all(p=>p.armed))return;
         run.phase='playing';
         clearTimer(run.timer);
-        if(!run.loop)timeout(run,15000+1000*Math.max(...[...run.peers.values()].map(p=>p.duration)));
+        if(!run.loop)timeout(run,15000+1000*Math.max(...[...run.peers.values()].map(p=>p.duration-run.offset)));
       }else if(data.type==='SYNC_ENDED'&&run.phase==='playing'){
         peer.ended=true;
         if(all(p=>p.ended))finish(run,null);
       }
     }
-    return {start,receive,stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
+    return {start,receive,position(id){const run=runs.get(id);if(!run?.duration)return null;return {duration:run.duration,position:Math.min(run.duration,run.offset+Math.max(0,(now()-(run.at??now()))/1000))};},
+      volume(id,volume){const run=runs.get(id);if(run)for(const target of run.peers.keys())send(target,{type:'SYNC_VOLUME',run:id,volume});},
+      stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
       lost(id){for(const run of [...runs.values()])if(run.peers.has(id))finish(run,'Экран отключён');}};
   }
   // Groups are playback targets, never synthetic screens or replacements for personal playlists.
   const screenGroups=new Map(), overlays=new Map();
-  const groupPanel=document.querySelector('#screenGroups');
-  const groupSelect=groupPanel.querySelector('select');
-  const currentGroup=()=>screenGroups.get(groupSelect.value);
+  const groupFor=id=>screenGroups.get(id);
+  const targetFor=id=>screens.get(id)||groupFor(id);
+  const groupOfScreen=id=>[...screenGroups.values()].find(group=>group.ids.includes(id));
+  function makeGroup(name,ids,config={}){
+    const group={id:crypto.randomUUID(),name,ids:[...ids],ready:true,playlist:[],shuffleBag:[],playlistMode:'sequence',
+      playing:false,paused:false,currentTrackId:null,visualSettings:{...visualDefaults},...config};
+    screenGroups.set(group.id,group);return group;
+  }
   function syncAvailable(id){
     const screen=screens.get(id);
     return !!screen?.ready&&!screen.window?.closed&&(!screen.remote||screen.audioGate==='Звук активен');
@@ -3822,17 +3873,17 @@
     },options);
   }
   function playOverlay(ids,file,bus='effects',options={}){
-    const item={ids,file,bus,pad:options.id};
+    const item={ids:[...ids],file,bus,pad:options.id,owner:options.owner||activeScreenId,volume:options.volume??100};
     item.run=startShared(ids,file,bus,()=>{
       overlays.delete(item.run);
       if(item.pad)renderEffects();
-      renderGroupPanel();
-    },options);
+      renderPlaylist();renderOverlayControls();
+    },{...options,volume:item.volume*groupGain(groupFor(item.owner),bus)/100});
     if(item.run){
       overlays.set(item.run,item);
       if(item.pad)renderEffects();
     }
-    renderGroupPanel();
+    renderPlaylist();renderOverlayControls();
   }
   function sharedPad(id){
     return [...overlays.values()].find(item=>item.pad===id);
@@ -3842,162 +3893,179 @@
     if(overlay)return syncPlayer.stop(overlay.run);
     if(running)return sendToScreen(activeScreenId,{type:'STOP_EFFECT',effectId:item.id});
     const ids=visualTargets();
-    if(ids.length>1)return playOverlay(ids,item.file,'effects',item);
+    if(groupFor(activeScreenId)||ids.length>1)return playOverlay(ids,item.file,'effects',item);
     sendToScreen(activeScreenId,{type:'PLAY_EFFECT',effectId:item.id,file:item.file,volume:item.volume,loop:item.loop});
   }
   function stopSelectedEffects(){
     const ids=activeScreenId==='controller'?['controller']:visualTargets();
     for(const item of overlays.values()){
-      if(item.bus==='effects'&&item.ids.some(id=>ids.includes(id)))syncPlayer.stop(item.run);
+      if(item.bus==='effects'&&(groupFor(activeScreenId)?item.owner===activeScreenId:item.owner===activeScreenId||(!groupFor(item.owner)&&item.ids.every(id=>ids.includes(id)))))syncPlayer.stop(item.run);
     }
-    for(const id of ids)sendToScreen(id,{type:'STOP_EFFECTS'});
+    if(!groupFor(activeScreenId))for(const id of ids)sendToScreen(id,{type:'STOP_EFFECTS'});
   }
-  function playGroup(group,index){
-    if(group.run)syncPlayer.stop(group.run);
-    if(!group.tracks.length)return;
-    group.index=index%group.tracks.length;
-    group.run=startShared(group.ids,group.tracks[group.index],'music',error=>{
-      group.run=null;
-      if(!error&&group.tracks.length)playGroup(group,group.index+1);
-      else renderGroupPanel();
-    });
-    renderGroupPanel();
+  function groupGain(group,bus){
+    if(!group)return 100;
+    const a=audioSettings(group.id,group),c=a.channels[bus];
+    return a.muted||c.muted?0:a.volume*c.volume/100;
+  }
+  function stopGroupMusic(group,reset=true){
+    const run=group.run;group.run=null;
+    if(run)syncPlayer.stop(run);
+    group.playing=false;group.paused=false;
+    if(reset){group.currentTrackId=null;group.musicTime=null;group.offset=0;}
+  }
+  function playGroup(group,track,offset=0){
+    stopGroupMusic(group);
+    if(!track||!group.playlist.includes(track))return renderPlaylist();
+    group.currentTrackId=track.id;group.offset=offset;
+    group.shuffleBag=group.shuffleBag.filter(id=>id!==track.id);
+    const run=startShared(group.ids,track.file,'music',error=>{
+      if(group.run!==run)return;
+      group.run=null;group.playing=false;group.paused=false;
+      if(!error){playGroup(group,getNextTrack(group));}
+      else{group.currentTrackId=null;group.musicTime=null;renderPlaylist();}
+    },{volume:groupGain(group,'music'),offset});
+    group.run=run;group.playing=!!run;
+    if(!run)group.currentTrackId=null;
+    renderPlaylist();
+  }
+  function groupMusicCommand(group,message){
+    if(message.type==='STOP_AUDIO'){stopGroupMusic(group);return;}
+    if(message.type==='PAUSE_AUDIO'){
+      const time=syncPlayer.position(group.run);
+      group.musicTime=time?{...time,trackId:group.currentTrackId}:null;
+      group.offset=time?.position??group.offset??0;
+      stopGroupMusic(group,false);group.paused=true;return;
+    }
+    const track=group.playlist.find(t=>t.id===group.currentTrackId);
+    if(message.type==='RESUME_AUDIO')return playGroup(group,track,group.offset||0);
+    if(message.type==='SEEK_AUDIO'){
+      if(group.paused){group.offset=message.position;if(group.musicTime)group.musicTime.position=message.position;return;}
+      return playGroup(group,track,message.position);
+    }
+  }
+  function updateGroupAudio(group){
+    if(group.run)syncPlayer.volume(group.run,groupGain(group,'music'));
+    for(const item of overlays.values())if(item.owner===group.id)syncPlayer.volume(item.run,item.volume*groupGain(group,item.bus)/100);
   }
   function removeGroupMember(id){
     syncPlayer.lost(id);
-    for(const [key,group] of screenGroups){
-      group.ids=group.ids.filter(member=>member!==id);
-      if(!group.ids.length)screenGroups.delete(key);
-    }
-    renderGroupPanel();
+    const group=groupOfScreen(id);
+    if(group){group.ids=group.ids.filter(member=>member!==id);if(!group.ids.length)deleteGroup(group);}
   }
+  function deleteGroup(group){
+    stopGroupMusic(group);
+    for(const item of overlays.values())if(item.owner===group.id)syncPlayer.stop(item.run);
+    screenGroups.delete(group.id);
+    forgetScreenEffects(group.id);forgetScreenPlaylistState(group.id);
+    if(activeScreenId===group.id){activeScreenId=[...selectedScreenIds].find(id=>screens.has(id))||'controller';selectMusicTarget(activeScreenId);}
+  }
+  function moveGroupMember(id,group,before=null){
+    if(!screens.has(id)||id==='controller'||id===before)return;
+    const old=groupOfScreen(id);
+    if(old===group&&!before)return;
+    if(old){if(old!==group){for(const item of overlays.values())if(item.owner===old.id)syncPlayer.stop(item.run);stopGroupMusic(old);}old.ids=old.ids.filter(x=>x!==id);if(old!==group&&!old.ids.length)deleteGroup(old);}
+    if(group){if(old!==group)stopGroupMusic(group);const index=group.ids.indexOf(before);group.ids.splice(index<0?group.ids.length:index,0,id);}
+    syncGroupSelection();
+  }
+  function syncGroupSelection(){const group=groupFor(activeScreenId);if(group){selectedScreenIds.clear();for(const id of group.ids)selectedScreenIds.add(id);}}
   function selectGroup(group){
-    selectedScreenIds.clear();
-    for(const id of group.ids)selectedScreenIds.add(id);
-    activeScreenId=screenAnchor=group.ids[0];
-    selectMusicTarget(activeScreenId);
-    renderScreens();renderPlaylist();renderGroupPanel();
+    if(!group||!screenGroups.has(group.id))return;
+    selectedScreenIds.clear();for(const id of group.ids)selectedScreenIds.add(id);
+    activeScreenId=group.id;screenAnchor=group.ids[0];
+    selectMusicTarget(group.id);inspectorTab='atmosphere';
+    renderScreens();renderPlaylist();
   }
-  function captureGroups(trackKeys){
-    const order=[...screens.keys()].filter(id=>id!=='controller');
-    return [...screenGroups.values()].map(g=>({name:g.name,members:g.ids.map(id=>order.indexOf(id)),
-      tracks:trackKeys(g.tracks.map(file=>({file}))),sounds:trackKeys(g.sounds.map(file=>({file})))}));
-  }
-  function restoreGroups(saved,opened,resolveTracks){
-    for(const g of screenGroups.values())if(g.run)syncPlayer.stop(g.run);
-    for(const id of overlays.keys())syncPlayer.stop(id);
-    screenGroups.clear();
-    for(const row of Array.isArray(saved)?saved:[]){
-      if(typeof row?.name!=='string'||!Array.isArray(row.members)||!Array.isArray(row.tracks))continue;
-      const ids=[...new Set(row.members.filter(Number.isInteger).map(i=>opened[i]).filter(Boolean))];
-      if(!ids.length)continue;
-      screenGroups.set(crypto.randomUUID(),{name:row.name,ids,tracks:resolveTracks(row.tracks),
-        sounds:resolveTracks(Array.isArray(row.sounds)?row.sounds:[]),index:0});
-    }
-    renderGroupPanel();
-  }
-  function renderGroupPanel(){
-    const selected=groupSelect.value;
-    groupSelect.replaceChildren();
-    for(const [id,g] of screenGroups)groupSelect.add(new Option(g.name+' · '+g.ids.length,id));
-    if(screenGroups.has(selected))groupSelect.value=selected;
-    const group=currentGroup();
-    groupSelect.hidden=!group;
-    const body=groupPanel.querySelector('.groupBody');
-    body.replaceChildren();
-    function line(label){
-      const node=document.createElement('div');node.textContent=label;body.append(node);return node;
-    }
-    function action(parent,label,fn,disabled=false){
-      const button=document.createElement('button');
-      button.type='button';button.textContent=label;button.disabled=disabled;button.onclick=fn;
-      parent.append(button);return button;
-    }
-    function addTracks(target){
-      const audio=chosenFiles().filter(f=>isAudio(f)&&!f.missing);
-      if(!audio.length)return say(t('Выберите доступный аудиофайл'));
-      target.push(...audio);renderGroupPanel();
-    }
-    if(group){
-      line(group.ids.map(getScreenName).join(' · '));
-      const tools=line('');
-      action(tools,t('Выбрать группу'),()=>selectGroup(group));
-      action(tools,t('Изменить состав'),async()=>{
-        const ids=visualTargets();
-        if(!ids.length)return say(t('Сначала выберите экраны'));
-        if(!await askDialog(t('Заменить состав группы?')+' '+ids.map(getScreenName).join(', '),null,'Сохранить'))return;
-        if(ids.some(id=>!screens.has(id)))return;
-        if(group.run)syncPlayer.stop(group.run);
-        group.ids=ids;renderGroupPanel();
-      });
-      action(tools,t('Удалить'),async()=>{
-        const key=groupSelect.value;
-        if(!await askDialog(t('Удалить группу?')+' '+group.name,null,'Удалить'))return;
-        if(group.run)syncPlayer.stop(group.run);
-        screenGroups.delete(key);renderGroupPanel();
-      });
-      action(line(''),t('Атмосфера активного экрана → группе'),()=>{
-        const source=screens.get(activeScreenId);
-        if(!source||activeScreenId==='controller')return say(t('Сначала выберите экраны'));
-        for(const id of group.ids){
-          const screen=screens.get(id);
-          for(const key of Object.keys(visualDefaults))if(key.startsWith('atmosphere'))
-            screen.visualSettings[key]=source.visualSettings[key]??visualDefaults[key];
-          visualSettings(id,screen);
-        }
-        renderScreens();
-      });
-      const playlist=line(t('Плейлист группы')+' · '+group.tracks.length);
-      action(playlist,'＋ '+t('Из медиатеки'),()=>addTracks(group.tracks));
-      action(playlist,'＋ '+t('Из активного плейлиста'),()=>{
-        const tracks=screens.get(musicId)?.playlist||[];
-        group.tracks.push(...tracks.map(track=>track.file).filter(file=>files.includes(file)&&!file.missing));
-        renderGroupPanel();
-      },!screens.get(musicId)?.playlist.length);
-      action(playlist,group.run?'■ '+t('Стоп'):'▶ '+t('Пуск'),()=>group.run?syncPlayer.stop(group.run):playGroup(group,group.index),!group.tracks.length);
-      action(playlist,'▶|',()=>playGroup(group,group.index+1),!group.tracks.length).title=t('Следующий трек');
-      function rows(items,music){
-        const list=line('');list.className='groupTracks';
-        items.forEach((file,i)=>{
-          const row=document.createElement('div');list.append(row);
-          const button=action(row,file.name,()=>music?playGroup(group,i):playOverlay(group.ids,file));
-          button.title=file.name;
-          button.setAttribute('aria-pressed',String(!!(music&&group.run&&i===group.index)));
-          action(row,'×',()=>{
-            if(music&&group.run&&i===group.index)syncPlayer.stop(group.run);
-            items.splice(i,1);
-            if(music&&i<group.index)group.index--;
-            if(group.index>=group.tracks.length)group.index=0;
-            renderGroupPanel();
-          }).title=t('Удалить');
-        });
-      }
-      rows(group.tracks,true);
-      action(line(''),'＋ '+t('Звуки группы'),()=>addTracks(group.sounds));
-      rows(group.sounds,false);
-    }
-    const targets=visualTargets();
-    const cue=line(t('Поверх фона')+' · '+(targets.map(getScreenName).join(', ')||'—'));
-    for(const [bus,label] of [['effects','Звук'],['music','Музыка']]){
-      action(cue,'▶ '+t(label),()=>{
-        const chosen=chosenFiles();
-        if(chosen.length!==1||!isAudio(chosen[0]))return say(t('Выберите один аудиофайл'));
-        playOverlay(visualTargets(),chosen[0],bus);
-      },!targets.length);
-    }
-    for(const item of overlays.values())action(line(''),'■ '+item.file.name+' · '+item.ids.map(getScreenName).join(', '),()=>syncPlayer.stop(item.run));
-  }
-  groupSelect.onchange=()=>selectGroup(currentGroup());
-  groupPanel.ontoggle=()=>{if(groupPanel.open)renderGroupPanel();};
-  groupPanel.querySelector('button').onclick=async()=>{
-    const ids=visualTargets();
+  async function createGroup(ids=visualTargets()){
+    ids=ids.filter(id=>screens.has(id)&&id!=='controller');
     if(!ids.length)return say(t('Сначала выберите экраны'));
     const name=(await askDialog('Название группы','','Сохранить'))?.trim();
     if(!name||ids.some(id=>!screens.has(id)))return;
-    const key=crypto.randomUUID();
-    screenGroups.set(key,{name,ids,tracks:[],sounds:[],index:0});
-    renderGroupPanel();groupSelect.value=key;renderGroupPanel();
-  };
+    const group=makeGroup(name,[]);
+    for(const id of ids)moveGroupMember(id,group);
+    selectGroup(group);
+  }
+  function captureGroups(trackKeys,pads=()=>[]){
+    const order=[...screens.keys()].filter(id=>id!=='controller');
+    return [...screenGroups.values()].map(g=>({name:g.name,members:g.ids.map(id=>order.indexOf(id)),
+      tracks:trackKeys(g.playlist),effects:pads(g.id),playlistMode:g.playlistMode,sceneId:g.sceneId,
+      audio:g.audioSettings,visualSettings:g.visualSettings,collapsed:!!g.collapsed}));
+  }
+  function restoreGroups(saved,opened,resolveTracks,append=false,resolvePads=()=>[]){
+    if(!append){
+      for(const g of [...screenGroups.values()])deleteGroup(g);
+      for(const id of [...overlays.keys()])syncPlayer.stop(id);
+    }
+    const result=[];
+    for(const row of Array.isArray(saved)?saved:[]){
+      if(typeof row?.name!=='string'||!Array.isArray(row.members)||!Array.isArray(row.tracks))continue;
+      const ids=[...new Set(row.members.filter(Number.isInteger).map(i=>opened[i]).filter(id=>id&&!groupOfScreen(id)))];
+      if(!ids.length)continue;
+      const group=makeGroup(row.name,ids,{sceneId:row.sceneId,collapsed:!!row.collapsed,
+        audioSettings:row.audio&&typeof row.audio==='object'&&!Array.isArray(row.audio)?row.audio:undefined,visualSettings:{...visualDefaults,...row.visualSettings},
+        playlistMode:['shuffle','sequence','single'].includes(row.playlistMode)?row.playlistMode:'sequence',
+        playlist:resolveTracks(row.tracks).map(file=>({id:nextTrackId++,file,name:file.name}))});
+      const pads=resolvePads(row.effects||[]);
+      for(const file of resolveTracks(row.sounds||[]))pads.push({id:'effect-'+(++effectSerial),file,name:file.name,icon:effectIcons[0],volume:80,loop:false});
+      effects.set(group.id,pads);result.push(group);
+    }
+    return result;
+  }
+  const screenDragType='application/x-stageborn-screen';
+  const groupTools=(event,group)=>popupMenu(event,[
+    [['edit','Переименовать',async()=>{const name=(await askDialog('Название группы',group.name,'Сохранить'))?.trim();if(name){group.name=name;renderScreens();renderPlaylist();}}],
+     ['folder','Добавить выбранные экраны',()=>{for(const id of visualTargets())moveGroupMember(id,group);selectGroup(group);}],
+     ['edit','Сохранить сцену',()=>saveScene(group,false)],
+     ['edit','Сохранить копию сцены',()=>saveScene(group,true)]],
+    [['trash','Расформировать группу',()=>{deleteGroup(group);renderScreens();renderPlaylist();}]]
+  ]);
+  function acceptScreenDrop(node,group,before=null){
+    node.addEventListener('dragover',event=>{
+      if(!event.dataTransfer.types.includes(screenDragType))return;
+      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='move';node.classList.add('groupDrop');
+    });
+    node.addEventListener('dragleave',()=>node.classList.remove('groupDrop'));
+    node.addEventListener('drop',event=>{
+      if(!event.dataTransfer.types.includes(screenDragType))return;
+      event.preventDefault();event.stopPropagation();node.classList.remove('groupDrop');
+      moveGroupMember(event.dataTransfer.getData(screenDragType),group,before);renderScreens();renderPlaylist();
+    });
+  }
+  function arrangeScreenGroups(){
+    const cards=new Map([...screenSelector.querySelectorAll('[data-drop-screen]')].map(node=>[node.dataset.dropScreen,node]));
+    for(const group of screenGroups.values()){
+      const section=document.createElement('section');section.className='screenGroup';
+      section.classList.toggle('activeGroup',activeScreenId===group.id);
+      const header=document.createElement('div');header.className='screenGroupHeader';
+      const collapse=document.createElement('button');collapse.textContent=group.collapsed?'▸':'▾';collapse.setAttribute('aria-expanded',String(!group.collapsed));collapse.title=t('Свернуть или развернуть группу');
+      collapse.onclick=()=>{group.collapsed=!group.collapsed;renderScreens();};
+      const label=document.createElement('button');label.className='screenGroupName';label.textContent=group.name+' · '+group.ids.length;label.setAttribute('aria-pressed',String(activeScreenId===group.id));label.onclick=()=>selectGroup(group);
+      const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t('Сохранить сцену');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
+      const menu=document.createElement('button');menu.textContent='⋯';menu.title=t('Управление группой');menu.onclick=()=>{const r=menu.getBoundingClientRect();groupTools({clientX:r.left,clientY:r.bottom},group);};
+      header.append(collapse,label,save,menu);section.append(header);
+      const content=document.createElement('div');content.className='screenGroupMembers';content.hidden=!!group.collapsed;
+      for(const id of group.ids){const card=cards.get(id);if(card)content.append(card);}
+      section.append(content);screenSelector.append(section);acceptScreenDrop(section,group);
+    }
+    for(const [id,card] of cards){
+      card.draggable=true;card.ondragstart=e=>{e.dataTransfer.setData(screenDragType,id);e.dataTransfer.effectAllowed='move';};
+      card.oncontextmenu=e=>{e.preventDefault();if(!selectedScreenIds.has(id))selectScreen(id);
+        popupMenu(e,[[['folder','Создать группу',()=>createGroup()],...([...screenGroups.values()].filter(g=>g!==groupOfScreen(id)).map(g=>['folder',g.name,()=>{moveGroupMember(id,g);selectGroup(g);}]))],[['close','Исключить из группы',()=>{moveGroupMember(id,null);renderScreens();renderPlaylist();},!groupOfScreen(id)]]]);};
+      acceptScreenDrop(card,groupOfScreen(id),id);
+    }
+    if(screenGroups.size){const free=document.createElement('div');free.className='ungroupDrop';free.textContent=t('Перетащите сюда, чтобы исключить экран из группы');screenSelector.append(free);acceptScreenDrop(free,null);}
+  }
+  document.querySelector('#createGroup').onclick=()=>createGroup();
+  document.querySelector('#createScene').onclick=()=>createScene();
+
+  function renderOverlayControls(){
+    const node=document.querySelector('#overlayControls');if(!node)return;
+    node.replaceChildren();node.hidden=!overlays.size;
+    for(const item of overlays.values()){
+      const button=document.createElement('button');button.type='button';button.textContent='■ '+item.file.name+' · '+item.ids.map(getScreenName).join(', ');
+      button.title=t('Остановить');button.onclick=()=>syncPlayer.stop(item.run);node.append(button);
+    }
+  }
   /* Сообщения от экранов */
 
   function sendScreenTheme(id){
@@ -4877,22 +4945,24 @@
     return 'Сессия_'+date.getFullYear()+'-'+two(date.getMonth()+1)+'-'+two(date.getDate())+
       '_'+[date.getHours(),date.getMinutes(),date.getSeconds()].map(two).join('-');
   }
-  function restoreSessionEffects(item,opened,lookup,missing){
-    function restore(id,saved){
-      const pads=[];
-      for(const pad of Array.isArray(saved?.effects)?saved.effects:[]){
-        const file=lookup.get(pad?.file);
-        if(!file||!isAudio(file)){missing();continue;}
-        if(file.missing)missing();
-        pads.push({file,id:'effect-'+(++effectSerial),name:String(pad.name||file.name),
-          icon:effectIcons.includes(pad.icon)?pad.icon:effectIcons[0],loop:!!pad.loop,
-          volume:Number.isFinite(pad.volume)?Math.max(0,Math.min(100,pad.volume)):80});
-      }
-      effects.set(id,pads);
-      activeEffects.delete(id);
-      effectPages.delete(id);
+  function resolveEffectPads(saved,lookup,missing){
+    const pads=[];
+    for(const pad of Array.isArray(saved)?saved:[]){
+      const file=lookup.get(pad?.file);
+      if(!file||!isAudio(file)){missing();continue;}
+      if(file.missing)missing();
+      pads.push({file,id:'effect-'+(++effectSerial),name:String(pad.name||file.name),
+        icon:effectIcons.includes(pad.icon)?pad.icon:effectIcons[0],loop:!!pad.loop,
+        volume:Number.isFinite(pad.volume)?Math.max(0,Math.min(100,pad.volume)):80});
     }
-    restore('controller',item.controller);
+    return pads;
+  }
+  function restoreSessionEffects(item,opened,lookup,missing,append=false){
+    function restore(id,saved){
+      effects.set(id,resolveEffectPads(saved?.effects,lookup,missing));
+      activeEffects.delete(id);effectPages.delete(id);
+    }
+    if(!append)restore('controller',item.controller);
     opened.forEach((id,i)=>restore(id,item.screens[i]));
   }
   function rememberSession(item,baseline=JSON.stringify(captureSession())){
@@ -4954,9 +5024,9 @@
         if(await restoreSession({...item,id:record.id},true)){
           loadedSessionId=record.id;
           renderSessions(loadedSessionId);
-          sessionBaseline=null;
+          sessionBaseline=null;return true;
         }
-      }else await restoreSession(item);
+      }else return await restoreSession(item);
     }finally{recoveryPending=false;}
   }
   function exitChoice(){
@@ -5026,6 +5096,130 @@
     window.stagebornWindow?.action('guard-close');
     setInterval(autosaveSession,15*60*1000);
   }
+  // Prepared scenes are templates. No live screen IDs or network credentials are persisted.
+  const scenesKey='stageborn.scenes.v1',startupSceneKey='stageborn.scenes.startup.v1';
+  let scenes=[],sceneSnapshot=null,sceneReadError=null,sceneBusy=false;
+  function validScene(item){
+    return !!item&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.length>0&&item.screens.length<=64&&
+      item.screens.every(s=>s&&['window','network'].includes(s.type)&&Array.isArray(s.tracks))&&
+      Array.isArray(item.groups)&&item.groups.length===1&&Array.isArray(item.groups[0]?.tracks)&&
+      Array.isArray(item.groups[0].members)&&item.groups[0].members.length===item.screens.length&&
+      item.groups[0].members.every((n,i)=>n===i);
+  }
+  try{
+    sceneSnapshot=localStorage.getItem(scenesKey);
+    const entries=JSON.parse(sceneSnapshot??'[]');
+    if(!Array.isArray(entries)||!entries.every(validScene)||new Set(entries.map(x=>x.id)).size!==entries.length)throw Error('invalid scene catalog');
+    scenes=entries;
+  }catch(error){sceneReadError=error;}
+  function commitScenes(next){
+    try{
+      if(sceneReadError)throw sceneReadError;
+      if(localStorage.getItem(scenesKey)!==sceneSnapshot)throw Error('scene storage changed; reopen before editing');
+      if(!next.every(validScene))throw Error('invalid scene');
+      const encoded=JSON.stringify(next);
+      localStorage.setItem(scenesKey,encoded);sceneSnapshot=encoded;scenes=next;
+      renderScenesCatalog();return true;
+    }catch(error){say(t('Не удалось сохранить сцену: ')+error.message);return false;}
+  }
+  async function saveScene(group,copy){
+    if(!libraryReady||pendingWrites||sessionRestoring)return say(t('Дождись готовности медиатеки.'));
+    if(!screenGroups.has(group.id)||!group.ids.length)return;
+    const existing=!copy&&scenes.find(scene=>scene.id===group.sceneId);
+    const name=existing?group.name:(await askDialog('Название сцены',group.name,'Сохранить'))?.trim();
+    if(!name||!screenGroups.has(group.id))return;
+    const {missing,...state}=captureSession(group);
+    const item=JSON.parse(JSON.stringify({id:existing?.id||crypto.randomUUID(),name,...state}));
+    item.groups[0].name=name;
+    if(missing&&!await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить'))return;
+    if(commitScenes([...scenes.filter(s=>s.id!==item.id),item])){
+      group.sceneId=item.id;group.name=name;renderScreens();renderPlaylist();say(t('Сцена сохранена: ')+name);
+    }
+  }
+  function sceneDialog(title,build){
+    return new Promise(resolve=>{
+      const d=document.createElement('dialog');d.className='effectDialog sceneDialog';
+      const form=document.createElement('form');form.method='dialog';
+      const heading=document.createElement('h2');heading.textContent=t(title);form.append(heading);
+      const read=build(form);d.append(form);document.body.append(d);
+      d.onclose=()=>{const result=read(d.returnValue);d.remove();resolve(result);};d.showModal();
+    });
+  }
+  function sceneAction(form,value,label,primary=false){
+    const b=document.createElement('button');b.value=value;b.textContent=t(label);if(primary)b.className='primary';else b.formNoValidate=true;form.append(b);return b;
+  }
+  async function createScene(){
+    if(sceneBusy||sessionRestoring)return;
+    sceneBusy=true;
+    const opened=[];
+    try{
+      const config=await sceneDialog('Создание сцены',form=>{
+        function field(label,type,value){
+          const row=document.createElement('label'),input=document.createElement('input');
+          row.textContent=t(label);input.type=type;input.value=value;input.required=true;
+          if(type==='number'){input.min=0;input.max=label==='Сетевые экраны'?Math.max(0,8-[...screens.values()].filter(s=>s.remote).length):32;input.step=1;}else input.maxLength=120;
+          row.append(input);form.append(row);return input;
+        }
+        const name=field('Название сцены','text',''),local=field('Локальные экраны','number',1),network=field('Сетевые экраны','number',0);
+        function validate(){local.setCustomValidity(Number(local.value)+Number(network.value)<1?t('Добавьте хотя бы один экран'):'');}
+        local.oninput=network.oninput=validate;
+        const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
+        sceneAction(actions,'cancel','Отмена');sceneAction(actions,'create','Создать сцену',true);
+        return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value)}:null;
+      });
+      if(!config?.name||config.local+config.network<1)return;
+      for(let i=0;i<config.local;i++){const id=openScreen();if(!id)throw Error(t('Разреши всплывающие окна для Stageborn.'));opened.push(id);}
+      for(let i=0;i<config.network;i++)opened.push(await openNetwork());
+      const group=makeGroup(config.name,opened);selectGroup(group);
+      say(t('Сцена создана. Добавьте материалы и сохраните её.'));
+    }catch(error){
+      for(const id of opened){const screen=screens.get(id);if(screen){closeScreenWindow(screen).catch(console.warn);releaseScreenState(id);screens.delete(id);}}
+      renderScreens();renderPlaylist();say(error.message);
+    }finally{sceneBusy=false;}
+  }
+  async function loadScene(item){
+    if(sceneBusy||sessionRestoring||!validScene(item))return;
+    if(item.screens.filter(s=>s.type==='network').length+[...screens.values()].filter(s=>s.remote).length>8)return say(t('Недостаточно свободных сетевых экранов'));
+    sceneBusy=true;
+    try{return await restoreSession(item,false,true);}
+    finally{sceneBusy=false;}
+  }
+  function renderScenesCatalog(terms=(document.querySelector('#mediaSearch').value||'').toLocaleLowerCase().split(/\s+/).filter(Boolean)){
+    const list=document.querySelector('#filesScenes');
+    list.parentElement.hidden=!['all','scene'].includes(mediaCategory)||(mediaCategory==='all'&&!scenes.length);list.replaceChildren();
+    if(list.parentElement.hidden)return;
+    const entries=scenes.filter(scene=>terms.every(term=>scene.name.toLocaleLowerCase().includes(term)));
+    if(!entries.length&&mediaCategory==='scene'){
+      const b=document.createElement('button');b.textContent=t('Создать сцену');b.onclick=createScene;list.append(b);
+    }
+    for(const scene of entries){
+      const row=document.createElement('div');row.className='item sceneCard';
+      const thumb=document.createElement('span');thumb.className='thumb';thumb.textContent='▣';
+      const name=document.createElement('span');name.className='name';name.textContent=scene.name;
+      const info=document.createElement('small');info.textContent=t('Сцена')+' · '+scene.screens.length+' '+t('экр.');
+      const open=document.createElement('button');open.type='button';open.textContent=t('Открыть');open.onclick=()=>loadScene(scene);row.append(thumb,name,info,open);row.ondblclick=e=>{if(e.target!==open)loadScene(scene);};
+      row.oncontextmenu=e=>{e.preventDefault();popupMenu(e,[[['folder','Открыть подготовленную сцену',()=>loadScene(scene)],['trash','Удалить сцену',async()=>{if(await askDialog(t('Удалить сцену?')+' '+scene.name,null,'Удалить'))commitScenes(scenes.filter(s=>s.id!==scene.id));}]]]);};
+      list.append(row);
+    }
+  }
+  async function offerSceneStartup(){
+    if(!libraryReady||sessionRestoring||screens.size>1)return;
+    try{if(localStorage.getItem(startupSceneKey)==='off')return;}catch{}
+    const result=await sceneDialog(scenes.length?'Открыть подготовленную сцену или создать новую?':'Подготовленных сцен пока нет',form=>{
+      if(scenes.length)sceneAction(form,'open','Открыть подготовленную сцену',true);
+      sceneAction(form,'create','Создать сцену',!scenes.length);
+      sceneAction(form,'free','Продолжить без сцены');
+      const row=document.createElement('label'),check=document.createElement('input');check.type='checkbox';row.className='inlineSetting';row.append(check,t('Больше не показывать при запуске'));form.append(row);
+      return value=>({value,skip:check.checked});
+    });
+    if(result.skip)try{localStorage.setItem(startupSceneKey,'off');}catch{}
+    if(result.value==='create')return createScene();
+    if(result.value==='open'){document.querySelector('#mediaTabs [data-category=scene]').click();}
+  }
+  document.querySelector('#sceneStartupSetting').onchange=e=>{
+    try{localStorage.setItem(startupSceneKey,e.target.checked?'on':'off');}catch(error){say(error.message);}
+  };
+  try{document.querySelector('#sceneStartupSetting').checked=localStorage.getItem(startupSceneKey)!=='off';}catch{}
   /* Синхронизация списка после закрытия окон */
 
   window.addEventListener('focus', pruneClosedScreens);
@@ -5048,6 +5242,6 @@
     for(const [id,screen] of screens)if(id!=='controller'&&screen.ready)sendScreenTheme(id);
   });
   startSessionRecovery();
-  restoreLibrary().then(offerSessionRecovery);
+  restoreLibrary().then(async()=>{if(!await offerSessionRecovery())await offerSceneStartup();});
 
 })();

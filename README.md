@@ -127,3 +127,13 @@ npm start
 Copyright © 2026 JIoDuH. Исходный код распространяется по [GNU AGPL v3.0 only](LICENSE). Условия сторонних компонентов и ресурсов описаны в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), использование бренда — в [TRADEMARKS.md](TRADEMARKS.md).
 
 [Сообщить об ошибке](https://github.com/JIoDuH/Stageborn/issues) · [Поддержать разработку на Boosty](https://boosty.to/jioduh)
+
+### Screen groups and prepared scenes (development preview)
+
+- Select screens with Ctrl/Shift, then use **＋ Group** or their context menu. Each screen belongs to at most one group; drag screen cards between outlined groups or onto the ungrouping area. Disbanding a group does not close its screens.
+- Click a group header to select its members and use the regular playlist, soundboard, atmosphere controls and mixer. Group playlists and sound pads are independent from individual playlists; synchronized tracks use the existing clock-probed Web Audio path. Group volume/mute controls the shared music and sound runs. The atmosphere controls apply the group's settings to its members.
+- Select one or more member screens for independent playback; the audio material context menu can launch a synchronized one-shot music or effect over the background. Active overlays have individual stop controls.
+- **＋ Scene** creates a named group with a chosen number of local and network screens. Assign individual visuals, maps, playlists and sound pads as usual. Use the save icon in the group header or its context menu to save a scene or a copy. Network screen credentials and live window IDs are excluded.
+- The **Scenes** media category opens saved templates alongside existing screens. Individual and group playlists, screen order/types, mixer settings, effects, frames, maps and atmosphere settings are restored; playback does not automatically start. Saved atmosphere sound is held until explicitly enabled. New network screens have fresh connection links; local audio devices may need remapping on another computer.
+- On startup, recovery of a previous session takes priority. Otherwise choose a prepared scene, create a new one or continue without a scene. Disable this prompt in Settings.
+- Group synchronization coordinates starts and seeks; ongoing clock-drift correction is not provided. Interactive battle maps remain local-screen only. Network browser audio still requires the user's activation gesture.
