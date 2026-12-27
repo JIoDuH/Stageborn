@@ -329,7 +329,7 @@
     const screen = screens.get(screenId);
     if (!screen) return;
 
-    const next=screenSelection([...screens.keys()].filter(id=>id!=='controller'&&!screens.get(id).window?.closed),selectedScreenIds,screenAnchor,screenId,event);
+    const next=screenSelection((typeof orderedScreenIds==='function'?orderedScreenIds():[...screens.keys()]).filter(id=>id!=='controller'&&!screens.get(id)?.window?.closed),selectedScreenIds,screenAnchor,screenId,event);
     selectedScreenIds.clear();for(const id of next.ids)selectedScreenIds.add(id);
     screenAnchor=next.anchor;activeScreenId=next.active;
     selectMusicTarget(activeScreenId);

@@ -1425,6 +1425,20 @@ option {background:var(--leather-deep)}
 .sceneDialog label.inlineSetting{display:flex;align-items:center}
 
 #overlayControls{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}#overlayControls button{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 6px}
+
+/* The mixer occupies the same footprint as the queue drawer, which overlays it. */
+.inspector{--player-drawer-height:min(50vh,420px,max(140px,calc(100vh - 360px)))}
+.inspector>#mixerPanel{height:var(--player-drawer-height);flex:none;min-height:0;display:flex;flex-direction:column;gap:4px;margin-top:auto;margin-bottom:-7px;padding:6px;box-sizing:border-box;border:1px solid var(--border);border-bottom:0;border-radius:var(--control-radius) var(--control-radius) 0 0}
+.inspector>#mixerPanel>#mixerDock{flex:1;min-height:0;max-height:none;overflow:auto}
+.inspector>#playerDock{margin-top:0}
+#playerDock>#inspectorPlaylist{height:var(--player-drawer-height);max-height:none}
+.dashboard>.screensPane:not(.inspector)>#screenSelector{flex:1 1 auto;min-height:0;max-height:none}
+.screenCard.screenDropBefore{outline:2px solid var(--gold-light);outline-offset:-2px;border-left:4px solid var(--gold-light)}
+.screenCard.screenDropAfter{outline:2px solid var(--gold-light);outline-offset:-2px;border-right:4px solid var(--gold-light)}
+@media(max-width:950px),(max-height:620px){
+  .inspector{--player-drawer-height:min(50vh,420px)}
+  .dashboard>.screensPane:not(.inspector)>#screenSelector{max-height:50vh;flex:0 1 auto}
+}
 /* Relic adds surface detail and depth. Classic owns fills, text and states. */
 html[data-theme=relic] {
   --leather-texture:url('assets/ui/leather.png');

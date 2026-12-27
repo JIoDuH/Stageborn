@@ -28,3 +28,14 @@ test('native web view hides only for overlapping playlist or open battlemap',()=
  playlist.hidden=true;assert.equal(bounds(node).width,500);
  map.open=true;assert.equal(bounds(node).width,0);
 });
+
+test('mixer is in the right inspector before the player, sharing the overlay drawer height',()=>{
+ const html=require('node:fs').readFileSync(require.resolve('../index.html'),'utf8');
+ const css=require('node:fs').readFileSync(require.resolve('../src/ui/controller.css'),'utf8');
+ const inspector=html.indexOf('class="screensPane inspector"'),mixer=html.indexOf('id="mixerDock"'),player=html.indexOf('id="playerDock"'),playlist=html.indexOf('id="inspectorPlaylist"');
+ assert.ok(inspector<mixer&&mixer<player&&player<playlist);
+ assert.equal((html.match(/id="mixerDock"/g)||[]).length,1);
+ assert.match(css,/#mixerPanel\{height:var\(--player-drawer-height\)/);
+ assert.match(css,/#playerDock>#inspectorPlaylist\{height:var\(--player-drawer-height\)/);
+ assert.match(css,/#inspectorPlaylist\{position:absolute;bottom:100%/);
+});

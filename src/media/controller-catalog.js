@@ -285,7 +285,7 @@
     missingFilter.setAttribute('aria-pressed',String(missingOnly));missingFilter.hidden=!missingCount&&!missingOnly;
     renderPreparedMaps(terms);
     if(typeof renderScenesCatalog==='function')renderScenesCatalog(terms);
-    if(['map','scene'].includes(mediaCategory)){selection.clear();anchor=null;}
+    if(['map','group','scene'].includes(mediaCategory)){selection.clear();anchor=null;}
     selected = files.indexOf([...selection].at(-1));
     syncSelection();
     updateButtons();

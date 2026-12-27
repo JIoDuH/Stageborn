@@ -4,7 +4,7 @@
   const targetFor=id=>screens.get(id)||groupFor(id);
   const groupOfScreen=id=>[...screenGroups.values()].find(group=>group.ids.includes(id));
   function makeGroup(name,ids,config={}){
-    const group={id:crypto.randomUUID(),name,ids:[...ids],ready:true,playlist:[],shuffleBag:[],playlistMode:'sequence',
+    const group={id:crypto.randomUUID(),name,kind:'group',ids:[...ids],ready:true,playlist:[],shuffleBag:[],playlistMode:'sequence',
       playing:false,paused:false,currentTrackId:null,visualSettings:{...visualDefaults},...config};
     screenGroups.set(group.id,group);return group;
   }
@@ -114,12 +114,24 @@
     forgetScreenEffects(group.id);forgetScreenPlaylistState(group.id);
     if(activeScreenId===group.id){activeScreenId=[...selectedScreenIds].find(id=>screens.has(id))||'controller';selectMusicTarget(activeScreenId);}
   }
-  function moveGroupMember(id,group,before=null){
-    if(!screens.has(id)||id==='controller'||id===before)return;
+  function insertScreen(ids,id,target,after=false){
+    const order=ids.filter(x=>x!==id),index=order.indexOf(target);
+    order.splice(index<0?order.length:index+Number(after),0,id);return order;
+  }
+  function orderedScreenIds(){
+    return [...[...screens.keys()].filter(id=>id!=='controller'&&!groupOfScreen(id)),...[...screenGroups.values()].flatMap(g=>g.ids)];
+  }
+  function moveGroupMember(id,group,target=null,after=false){
+    if(!screens.has(id)||id==='controller'||id===target)return;
     const old=groupOfScreen(id);
-    if(old===group&&!before)return;
-    if(old){if(old!==group){for(const item of overlays.values())if(item.owner===old.id)syncPlayer.stop(item.run);stopGroupMusic(old);}old.ids=old.ids.filter(x=>x!==id);if(old!==group&&!old.ids.length)deleteGroup(old);}
-    if(group){if(old!==group)stopGroupMusic(group);const index=group.ids.indexOf(before);group.ids.splice(index<0?group.ids.length:index,0,id);}
+    if(old===group&&group){group.ids=insertScreen(group.ids,id,target,after);syncGroupSelection();return;}
+    if(!old&&!group&&!target)return;
+    if(old){for(const item of overlays.values())if(item.owner===old.id)syncPlayer.stop(item.run);stopGroupMusic(old);old.ids=old.ids.filter(x=>x!==id);if(!old.ids.length)deleteGroup(old);}
+    if(group){stopGroupMusic(group);group.ids=insertScreen(group.ids,id,target,after);}
+    else{
+      const ordered=insertScreen([...screens.keys()],id,target,after),entries=ordered.map(key=>[key,screens.get(key)]);
+      screens.clear();for(const [key,screen] of entries)screens.set(key,screen);
+    }
     syncGroupSelection();
   }
   function syncGroupSelection(){const group=groupFor(activeScreenId);if(group){selectedScreenIds.clear();for(const id of group.ids)selectedScreenIds.add(id);}}
@@ -141,7 +153,7 @@
   }
   function captureGroups(trackKeys,pads=()=>[]){
     const order=[...screens.keys()].filter(id=>id!=='controller');
-    return [...screenGroups.values()].map(g=>({name:g.name,members:g.ids.map(id=>order.indexOf(id)),
+    return [...screenGroups.values()].map(g=>({name:g.name,kind:g.kind,members:g.ids.map(id=>order.indexOf(id)),
       tracks:trackKeys(g.playlist),effects:pads(g.id),playlistMode:g.playlistMode,sceneId:g.sceneId,
       audio:g.audioSettings,visualSettings:g.visualSettings,collapsed:!!g.collapsed}));
   }
@@ -155,7 +167,7 @@
       if(typeof row?.name!=='string'||!Array.isArray(row.members)||!Array.isArray(row.tracks))continue;
       const ids=[...new Set(row.members.filter(Number.isInteger).map(i=>opened[i]).filter(id=>id&&!groupOfScreen(id)))];
       if(!ids.length)continue;
-      const group=makeGroup(row.name,ids,{sceneId:row.sceneId,collapsed:!!row.collapsed,
+      const group=makeGroup(row.name,ids,{kind:row.kind==='group'?'group':row.kind==='scene'||row.sceneId?'scene':'group',sceneId:row.sceneId,collapsed:!!row.collapsed,
         audioSettings:row.audio&&typeof row.audio==='object'&&!Array.isArray(row.audio)?row.audio:undefined,visualSettings:{...visualDefaults,...row.visualSettings},
         playlistMode:['shuffle','sequence','single'].includes(row.playlistMode)?row.playlistMode:'sequence',
         playlist:resolveTracks(row.tracks).map(file=>({id:nextTrackId++,file,name:file.name}))});
@@ -168,21 +180,24 @@
   const screenDragType='application/x-stageborn-screen';
   const groupTools=(event,group)=>popupMenu(event,[
     [['edit','Переименовать',async()=>{const name=(await askDialog('Название группы',group.name,'Сохранить'))?.trim();if(name){group.name=name;renderScreens();renderPlaylist();}}],
-     ['folder','Добавить выбранные экраны',()=>{for(const id of visualTargets())moveGroupMember(id,group);selectGroup(group);}],
-     ['edit','Сохранить сцену',()=>saveScene(group,false)],
-     ['edit','Сохранить копию сцены',()=>saveScene(group,true)]],
+     ['folder','Добавить выбранные экраны',()=>{for(const id of visualTargets())if(groupOfScreen(id)!==group)moveGroupMember(id,group);selectGroup(group);}],
+     ['edit',group.kind==='scene'?'Сохранить сцену':'Сохранить группу',()=>saveScene(group,false)],
+     ['edit',group.kind==='scene'?'Сохранить копию сцены':'Сохранить копию группы',()=>saveScene(group,true)]],
     [['trash','Расформировать группу',()=>{deleteGroup(group);renderScreens();renderPlaylist();}]]
   ]);
-  function acceptScreenDrop(node,group,before=null){
+  function acceptScreenDrop(node,group,target=null){
+    const after=event=>{const r=node.getBoundingClientRect();return event.clientX>r.left+r.width/2;};
+    const clear=()=>node.classList.remove('groupDrop','screenDropBefore','screenDropAfter');
     node.addEventListener('dragover',event=>{
       if(!event.dataTransfer.types.includes(screenDragType))return;
-      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='move';node.classList.add('groupDrop');
+      event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect='move';clear();
+      node.classList.add(target?(after(event)?'screenDropAfter':'screenDropBefore'):'groupDrop');
     });
-    node.addEventListener('dragleave',()=>node.classList.remove('groupDrop'));
+    node.addEventListener('dragleave',event=>{if(!node.contains(event.relatedTarget))clear();});
     node.addEventListener('drop',event=>{
       if(!event.dataTransfer.types.includes(screenDragType))return;
-      event.preventDefault();event.stopPropagation();node.classList.remove('groupDrop');
-      moveGroupMember(event.dataTransfer.getData(screenDragType),group,before);renderScreens();renderPlaylist();
+      event.preventDefault();event.stopPropagation();clear();
+      moveGroupMember(event.dataTransfer.getData(screenDragType),group,target,target?after(event):false);renderScreens();renderPlaylist();
     });
   }
   function arrangeScreenGroups(){
@@ -193,8 +208,8 @@
       const header=document.createElement('div');header.className='screenGroupHeader';
       const collapse=document.createElement('button');collapse.textContent=group.collapsed?'▸':'▾';collapse.setAttribute('aria-expanded',String(!group.collapsed));collapse.title=t('Свернуть или развернуть группу');
       collapse.onclick=()=>{group.collapsed=!group.collapsed;renderScreens();};
-      const label=document.createElement('button');label.className='screenGroupName';label.textContent=group.name+' · '+group.ids.length;label.setAttribute('aria-pressed',String(activeScreenId===group.id));label.onclick=()=>selectGroup(group);
-      const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t('Сохранить сцену');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
+      const label=document.createElement('button');label.className='screenGroupName';label.textContent=(group.kind==='scene'?'▣ ':'▦ ')+group.name+' · '+group.ids.length;label.title=t(group.kind==='scene'?'Сцена':'Группа');label.setAttribute('aria-pressed',String(activeScreenId===group.id));label.onclick=()=>selectGroup(group);
+      const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t(group.kind==='scene'?'Сохранить сцену':'Сохранить группу');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
       const menu=document.createElement('button');menu.textContent='⋯';menu.title=t('Управление группой');menu.onclick=()=>{const r=menu.getBoundingClientRect();groupTools({clientX:r.left,clientY:r.bottom},group);};
       header.append(collapse,label,save,menu);section.append(header);
       const content=document.createElement('div');content.className='screenGroupMembers';content.hidden=!!group.collapsed;
@@ -202,7 +217,7 @@
       section.append(content);screenSelector.append(section);acceptScreenDrop(section,group);
     }
     for(const [id,card] of cards){
-      card.draggable=true;card.ondragstart=e=>{e.dataTransfer.setData(screenDragType,id);e.dataTransfer.effectAllowed='move';};
+      card.draggable=true;for(const img of card.querySelectorAll('img'))img.draggable=false;card.ondragend=()=>{for(const node of screenSelector.querySelectorAll('.groupDrop,.screenDropBefore,.screenDropAfter'))node.classList.remove('groupDrop','screenDropBefore','screenDropAfter');};card.ondragstart=e=>{e.dataTransfer.setData(screenDragType,id);e.dataTransfer.effectAllowed='move';};
       card.oncontextmenu=e=>{e.preventDefault();if(!selectedScreenIds.has(id))selectScreen(id);
         popupMenu(e,[[['folder','Создать группу',()=>createGroup()],...([...screenGroups.values()].filter(g=>g!==groupOfScreen(id)).map(g=>['folder',g.name,()=>{moveGroupMember(id,g);selectGroup(g);}]))],[['close','Исключить из группы',()=>{moveGroupMember(id,null);renderScreens();renderPlaylist();},!groupOfScreen(id)]]]);};
       acceptScreenDrop(card,groupOfScreen(id),id);

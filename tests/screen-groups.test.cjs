@@ -130,3 +130,24 @@ test('group pause preserves position and resume creates a fresh synchronized run
   assert.equal(g.offset,3);assert.equal(g.paused,true);assert.equal(playing.size,0);
   env.groupMusicCommand(g,{type:'RESUME_AUDIO'});assert.equal(g.playing,true);assert.equal(g.offset,3);assert.equal(playing.size,1);
 });
+test('manual ordering before, after and at end preserves playback and is captured',()=>{
+  const {env,files,playing}=groupRig();
+  const g=env.makeGroup('Tavern',['a','b','c'],{kind:'scene'});
+  g.playlist.push({id:1,file:files[0]});env.playGroup(g,g.playlist[0]);
+  env.moveGroupMember('a',g,'c',true);
+  assert.deepEqual([...g.ids],['b','c','a']);assert.equal(playing.size,1);
+  env.moveGroupMember('b',g);assert.deepEqual([...g.ids],['c','a','b']);
+  env.moveGroupMember('b',g,'c');assert.deepEqual([...g.ids],['b','c','a']);
+  assert.equal(playing.size,1);
+  const saved=env.captureGroups(()=>[]);
+  assert.equal(saved[0].kind,'scene');assert.deepEqual([...saved[0].members],[1,2,0]);
+});
+test('free cards can be reordered and restoring typed groups preserves their kind',()=>{
+  const {env,screens}=groupRig();
+  env.moveGroupMember('a',null,'c',true);assert.deepEqual([...screens.keys()],['b','c','a']);
+  env.moveGroupMember('a',null,'b');assert.deepEqual([...screens.keys()],['a','b','c']);
+  const group=env.makeGroup('Players',['b']);assert.equal(group.kind,'group');
+  const saved=env.captureGroups(()=>[]);
+  const [restored]=env.restoreGroups(saved,['new1','new2','new3'],()=>[]);
+  assert.equal(restored.kind,'group');
+});
