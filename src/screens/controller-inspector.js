@@ -185,6 +185,23 @@
     try{localStorage.setItem(inspectorCollapseKey,String(inspectorCollapsed));}catch(_){}
     applyInspectorCollapse();
   });
+  const mixerCollapseKey='stageborn.mixer.collapsed.v1';
+  let mixerCollapsed=true;
+  try{mixerCollapsed=localStorage.getItem(mixerCollapseKey)!=='false';}catch(_){}
+  function applyMixerCollapse(){
+    const panel=document.querySelector('#mixerPanel'),button=document.querySelector('#toggleMixer');
+    panel.classList.toggle('mixerCollapsed',mixerCollapsed);
+    document.querySelector('#mixerDock').hidden=mixerCollapsed;
+    button.setAttribute('aria-expanded',String(!mixerCollapsed));
+    button.title=t(mixerCollapsed?'Развернуть микшер':'Свернуть микшер');
+    button.setAttribute('aria-label',button.title);
+  }
+  document.querySelector('#toggleMixer').addEventListener('click',()=>{
+    mixerCollapsed=!mixerCollapsed;
+    try{localStorage.setItem(mixerCollapseKey,String(mixerCollapsed));}catch(_){}
+    applyMixerCollapse();
+  });
+  applyMixerCollapse();
   function showInspectorTab(){
     document.querySelectorAll('#inspectorTabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===inspectorTab)));
     document.querySelectorAll('#inspectorSettings > [data-tab]').forEach(el=>el.hidden=el.dataset.tab!==inspectorTab);
@@ -200,7 +217,7 @@
     const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):t('Настройки экрана');updateCurrentMaterial();
     const isController=activeScreenId==='controller';
-    applyInspectorCollapse();
+    applyInspectorCollapse();applyMixerCollapse();
     document.querySelector('#soundboard').classList.toggle('controllerSounds',isController);
     showInspectorTab();
     if(!getActiveScreen())inspector.textContent=t('Выберите или добавьте экран.');

@@ -24,6 +24,8 @@
   "Боевая карта": "Battle map",
   "Нет материала": "No material",
   "Экран": "Screen",
+  "Развернуть микшер": "Expand mixer",
+  "Свернуть микшер": "Collapse mixer",
   "Сцены": "Scenes",
   "Сцена": "Scene",
   "экр.": "screens",

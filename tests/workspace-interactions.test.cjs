@@ -39,3 +39,25 @@ test('mixer is in the right inspector before the player, sharing the overlay dra
  assert.match(css,/#playerDock>#inspectorPlaylist\{height:var\(--player-drawer-height\)/);
  assert.match(css,/#inspectorPlaylist\{position:absolute;bottom:100%/);
 });
+
+test('mixer starts collapsed, toggles independently, remembers preference and keeps audio controls mounted',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve('../src/screens/controller-inspector.js'),'utf8');
+ const block=source.slice(source.indexOf('  const mixerCollapseKey='),source.indexOf('  function showInspectorTab(){'));
+ let stored=null,listener,collapsed;
+ const button={attributes:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(type,fn){listener=fn;}};
+ const dock={hidden:false,child:{volume:35}};
+ const panel={classList:{toggle(key,value){collapsed=value;}}};
+ const start=()=>vm.runInNewContext(block,{document:{querySelector:key=>({'#mixerPanel':panel,'#toggleMixer':button,'#mixerDock':dock}[key])},localStorage:{getItem:()=>stored,setItem:(key,value)=>stored=value},t:x=>x});
+ start();assert.equal(dock.hidden,true);assert.equal(button.attributes['aria-expanded'],'false');assert.equal(collapsed,true);
+ assert.equal(button.title,'Развернуть микшер');
+ listener();assert.equal(dock.hidden,false);assert.equal(stored,'false');assert.equal(button.attributes['aria-expanded'],'true');
+ start();assert.equal(dock.hidden,false);assert.equal(dock.child.volume,35);
+ listener();assert.equal(stored,'true');assert.equal(dock.hidden,true);assert.equal(dock.child.volume,35);
+});
+test('expanded mixer can shrink before the settings pane, while collapsed mixer frees its height',()=>{
+ const css=require('node:fs').readFileSync(require.resolve('../src/ui/controller.css'),'utf8');
+ assert.match(css,/#mixerPanel\{height:var\(--player-drawer-height\);flex:0 1 var\(--player-drawer-height\)/);
+ assert.match(css,/#mixerPanel\.mixerCollapsed\{height:auto;flex:none/);
+ assert.match(css,/#inspectorSettings:not\(\[hidden\]\)\{flex:0 0 auto;max-height:/);
+});

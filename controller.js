@@ -1451,6 +1451,23 @@
     try{localStorage.setItem(inspectorCollapseKey,String(inspectorCollapsed));}catch(_){}
     applyInspectorCollapse();
   });
+  const mixerCollapseKey='stageborn.mixer.collapsed.v1';
+  let mixerCollapsed=true;
+  try{mixerCollapsed=localStorage.getItem(mixerCollapseKey)!=='false';}catch(_){}
+  function applyMixerCollapse(){
+    const panel=document.querySelector('#mixerPanel'),button=document.querySelector('#toggleMixer');
+    panel.classList.toggle('mixerCollapsed',mixerCollapsed);
+    document.querySelector('#mixerDock').hidden=mixerCollapsed;
+    button.setAttribute('aria-expanded',String(!mixerCollapsed));
+    button.title=t(mixerCollapsed?'Развернуть микшер':'Свернуть микшер');
+    button.setAttribute('aria-label',button.title);
+  }
+  document.querySelector('#toggleMixer').addEventListener('click',()=>{
+    mixerCollapsed=!mixerCollapsed;
+    try{localStorage.setItem(mixerCollapseKey,String(mixerCollapsed));}catch(_){}
+    applyMixerCollapse();
+  });
+  applyMixerCollapse();
   function showInspectorTab(){
     document.querySelectorAll('#inspectorTabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===inspectorTab)));
     document.querySelectorAll('#inspectorSettings > [data-tab]').forEach(el=>el.hidden=el.dataset.tab!==inspectorTab);
@@ -1466,7 +1483,7 @@
     const inspector=document.querySelector('#inspectorSettings');inspector.replaceChildren();const webDock=document.querySelector('#webSourceDock');webDock.replaceChildren();webDock.hidden=true;document.querySelector("#mixerDock").replaceChildren();
     document.querySelector('#inspectorTitle').textContent=getActiveScreen()?getScreenName(activeScreenId):t('Настройки экрана');updateCurrentMaterial();
     const isController=activeScreenId==='controller';
-    applyInspectorCollapse();
+    applyInspectorCollapse();applyMixerCollapse();
     document.querySelector('#soundboard').classList.toggle('controllerSounds',isController);
     showInspectorTab();
     if(!getActiveScreen())inspector.textContent=t('Выберите или добавьте экран.');
@@ -2490,10 +2507,21 @@
     const screen=typeof targetFor==='function'?targetFor(activeScreenId):screens.get(activeScreenId);
     const connected=!!screen?.ready&&!screen.window?.closed;
     const w=list.clientWidth||220,h=list.clientHeight||180;const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
-    const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.min(effectPages.get(activeScreenId)||0,pages-1);effectPages.set(activeScreenId,page);
-    const shown=items.slice(page*cap,(page+1)*cap),cols=Math.min(maxCols,Math.max(1,Math.ceil(Math.sqrt(shown.length*w/h))));
-    const actualCols=Math.max(cols,Math.ceil(shown.length/maxRows));list.style.gridTemplateColumns=`repeat(${actualCols},minmax(0,1fr))`;list.style.gridTemplateRows=`repeat(${Math.max(1,Math.ceil(shown.length/actualCols))},minmax(0,1fr))`;
-    list.replaceChildren();for(const item of shown){const b=document.createElement('button');b.className='effectPad';b.dataset&&(b.dataset.effectId=item.id);b.draggable=connected;b.classList.toggle('effectActive',running.has(item.id)||(typeof sharedPad==='function'&&!!sharedPad(item.id)));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=effectGlyph(item.icon);const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>togglePad(item,running.has(item.id));b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
+    const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.max(0,Math.min(effectPages.get(activeScreenId)||0,pages-1));effectPages.set(activeScreenId,page);
+    const shown=items.slice(page*cap,(page+1)*cap),count=shown.length;
+    // Choose a sensible aspect ratio, never reserve more columns than visible pads.
+    // Balance the row lengths, then use shared grid tracks so every row fills the width.
+    const cols=Math.max(1,Math.min(maxCols,count,Math.max(Math.ceil(Math.sqrt(count*w/h)),Math.ceil(count/maxRows))));
+    const rows=Math.max(1,Math.ceil(count/cols)),base=Math.max(1,Math.floor(count/rows)),extra=count%rows;
+    const tracks=extra?base*(base+1):base;
+    list.style.gridTemplateColumns=`repeat(${tracks},minmax(0,1fr))`;
+    list.style.gridTemplateRows=`repeat(${rows},minmax(0,1fr))`;
+    let row=0,used=0;
+    list.replaceChildren();for(const item of shown){
+      const rowLength=base+Number(row<extra);
+      const b=document.createElement('button');b.style.gridColumn=`span ${tracks/rowLength}`;
+      if(++used===rowLength){row++;used=0;}
+      b.className='effectPad';b.dataset&&(b.dataset.effectId=item.id);b.draggable=connected;b.classList.toggle('effectActive',running.has(item.id)||(typeof sharedPad==='function'&&!!sharedPad(item.id)));b.title=item.name+t(' · ПКМ: настройки');b.disabled=!connected;const icon=effectGlyph(item.icon);const name=document.createElement('span');name.textContent=item.name;b.append(icon,name);b.onclick=()=>togglePad(item,running.has(item.id));b.oncontextmenu=e=>{e.preventDefault();editEffect(item);};b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();editEffect(item);}};list.append(b);}
     document.querySelector('#effectPage').textContent=`${page+1} / ${pages}`;document.querySelector('#effectPrev').disabled=page===0;document.querySelector('#effectNext').disabled=page===pages-1;
   }
   function editEffect(item){const id=activeScreenId;if(!getConnectedActiveScreen())return;const d=document.createElement('dialog');d.className='effectDialog';d.innerHTML=`<form method="dialog"><h2>${t('Настройка звука')}</h2><label>${t('Название')}<input name="name" required></label><label>${t('Аудиофайл')}<button type="button" class="pickEffectFile">${t(item?'Заменить файл':'Выбрать файл')}</button><input class="effectFileInput" tabindex="-1" name="file" type="file" accept="audio/*,.mp3,.ogg,.wav,.flac,.m4a,.opus"></label><small class="fileName"></small><fieldset><legend>${t('Пиктограмма')}</legend><input type="hidden" name="icon"><div class="effectIcons"></div></fieldset><label>${t('Громкость, %')}<input name="volume" type="number" min="0" max="100" required></label><label><input name="loop" type="checkbox"> ${t('Зацикливание')}</label><div class="effectTools"><button value="save">${t('Сохранить')}</button><button value="cancel" formnovalidate>${t('Отмена')}</button><button value="delete" formnovalidate>${t('Удалить')}</button></div></form>`;document.body.append(d);const f=d.querySelector('form'),fields=f.elements;fields.name.value=item?.name||'';fields.volume.value=item?.volume??80;fields.loop.checked=item?.loop||false;
