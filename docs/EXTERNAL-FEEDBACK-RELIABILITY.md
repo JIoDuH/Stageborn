@@ -1,6 +1,6 @@
 # External Feedback & Reliability
 
-Approved 2026-12-25. Planned branch: `feature/external-feedback-reliability` (not yet created). Start after Battlemap Engine manual acceptance, corrections and approved merge into develop. Both stages are part of 1.2.0; overall acceptance and owner release authorization precede Distribution, then Scene Director. Stable release remains 1.1.0.
+Approved 2026-12-25. Status updated 2026-12-28: Battlemap Engine, prepared scenes and the implemented controller, screen and audio reliability refinements were accepted and merged into main for 1.2.0. Remaining workstreams below are backlog, not a claim that all external feedback has been resolved. No additional features during the 1.2.0 release freeze; Distribution follows release. The originally planned separate branch `feature/external-feedback-reliability` was not used for these integrated changes.
 
 ## Goal
 

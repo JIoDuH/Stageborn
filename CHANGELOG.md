@@ -1,3 +1,45 @@
+# 1.2.0 — Battlemap Engine & Synchronized Scenes — 2026-12-28
+
+## What's new since 1.1.9 Preview
+
+### Prepared scenes and reusable screen groups
+
+- Create empty scenes or groups, or populate them with selected local and network screens. Existing containers retain their identity and type.
+- Nest independent groups inside a scene (for example, a group of players' phones), while keeping individual screens, playlists, sound pads and mixers independently controllable.
+- Drag screens and entire groups between containers and reorder them. Save, copy, preview and organize scene/group templates in media-library collections.
+- Reassign existing physical screens to saved scenes without recreating their windows, changing their LAN links or overwriting unrelated scenes and groups.
+- Restore the scene's screen order, types, media, playlists, sound pads, mixer settings and appearance. Scene-wide frames, visual adjustments, atmosphere and transitions take precedence when launching the scene; direct individual media sends still use their own profiles.
+- Open a prepared scene to launch it automatically. The previous presentation and audio continue during preparation, then switch at one coordinated deadline. Cancel uncommitted preparation without discarding the preceding scene.
+- Start with a prepared scene, create a new one, or continue without one; recovery of a previous session takes priority.
+
+### Synchronized music and resilient playback
+
+- Autoplay scene and nested-group playlists at the shared scene deadline, with separate opt-out controls.
+- Keep independently playing group and scene music running when screens or groups move. New ready receivers join the current track at its synchronized position; departing receivers stop only the relevant shared copy.
+- Preserve music and additional audio overlays on unaffected receivers during partial scene switching. Rejoin shared music after reconnecting and unlocking audio, without restarting healthy receivers.
+- Recheck device clocks and gently correct shared music drift without restarting the source. Continue automatic playlist advancement on available members.
+- Isolate failed late joins and committed visual-cue errors rather than stopping unrelated audio or transitions.
+
+### Network screens and controller polish
+
+- Human-readable editable LAN addresses (such as `/s/tavern-tv`), QR codes, host-approved pairing and hidden access credentials. Existing long links remain compatible.
+- Show an explicit first-click audio activation screen. Temporary reconnections retain the presentation and browser audio activation; a genuine new page still requires a gesture.
+- Stable decoded screen thumbnails without broken-image flashes; separate, reorderable scene/group and individual playlist target rows.
+- Collapsible mixer above the player, overlay playlist drawer, responsive soundboard layout, synchronized volume/mute controls, and consistent media and map cards.
+- Improved scene and map catalog access, drag-and-drop workflows, context menus, and both Classic and Relic themes.
+
+## Included from the Battlemap Engine Preview
+
+- Local battlemap editor for static images and looping video maps, square and hex grids, physical grid calibration, layers, fog of war, minimap, measurement, pointer and freeze tools.
+- Prepared map catalog with save/reuse and independent GM navigation; World/Battle switching with configured transitions.
+- Multi-screen visual presentation, independent playlists, mixer, soundboard, shared audio and session recovery.
+
+Validation: accepted application code passed 541/541 tests on each of Windows, Debian 12 and Debian 13 ([main CI](https://github.com/JIoDuH/Stageborn/actions/runs/52315105671)); maintainer reported successful testing on their equipment and approved integration on 28 December. This is not exhaustive hardware or package validation. See [release notes](docs/releases/1.2.0.md) and [compatibility matrix](COMPATIBILITY.md).
+
+# 1.1.9 — Battlemap Engine Preview — 2026-12-25
+
+Public pre-release of the Battlemap Engine, independent and grouped screen playback, revised controller and soundboard, prepared maps and session recovery. Published as tag [1.1.9](https://github.com/JIoDuH/Stageborn/releases/tag/1.1.9), commit `bfd595d`. Historical internal version labels below are retained separately.
+
 # 1.1.0 — Web Source & Multi-Screen Selection — 2026-12-18
 
 - Recover missing media references without replacing library identity.

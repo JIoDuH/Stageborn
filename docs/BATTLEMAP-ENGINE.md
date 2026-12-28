@@ -217,3 +217,8 @@ Relevant commits: 42e2e35, 248c90c, f296517, 1ffd68e, c818689, 069af12. Owner is
 - Named sessions now include optional per-screen sound pads with library keys. Choosing a new sound file registers it in the library. Existing sessions without pads still load.
 - Change the mixer or a pad, then test both the title close button and Alt+F4. Cancel, save as new, confirm overwrite and discard separately. A failed save must keep the controller open.
 - A single separate recovery slot is updated every 15 minutes for changed sessions. It does not overwrite named saves. Restart and verify that restoration is optional, a recovered draft still needs a manual save, and the map editor retains its separate unsaved-map prompt.
+
+
+## Final integration and release authorization — 2026-12-28
+
+The earlier workspace rejection and manual-acceptance gate are historical. The redesigned editor and subsequent scene/group, audio and controller stabilization were accepted by the owner after testing the latest test build; the owner authorized integration and the 1.2.0 stable release. PR #28 and #32 merged the accepted `d2ebf3e` into main as `5d1cb80` with no file differences. [Main CI](https://github.com/JIoDuH/Stageborn/actions/runs/52315105671) passed 541 tests on each Windows, Debian 12 and Debian 13, without failures or skips. Feature freeze remains in force. See [1.2.0 release notes](releases/1.2.0.md) for the changes since Preview and remaining limitations; no exhaustive runtime or performance claims are made.

@@ -27,37 +27,39 @@ Stageborn — бесплатное приложение с открытым ис
 | Web Source | Веб-источник на локальном экране, включая клиент игрока Foundry VTT; переключение Мир / Бой. |
 | Визуальное оформление | Переходы, декоративные рамки, цветокоррекция. |
 | Атмосфера | Дождь, гроза, снег, туман, светлячки, угли, листья и магические частицы с настройками и звуковым сопровождением. |
-| Аудио | Микшер, плейлисты, случайное и последовательное воспроизведение, звуковая панель. |
+| Аудио | Микшер, независимые и синхронные плейлисты, случайное и последовательное воспроизведение, звуковая панель. |
+| Сцены и группы | Вложенные группы, переиспользование экранов, сохранение и запуск подготовленных сцен, согласованные визуальные переходы и музыка. |
+| Battlemap Engine | Локальный редактор статических и анимированных карт, сетки, слои, туман войны, калибровка, миникарта и каталог карт. |
 | Медиатека | Импорт перетаскиванием, сохранение ссылок на локальные файлы, восстановление отсутствующих оригиналов и конфигураций сессий. |
 | Интерфейс | Темы Classic и Relic. |
 
 ## Установка
 
-**Stageborn 1.1.0 — Web Source & Multi-Screen Selection.** Стабильный релиз опубликован 18 декабря 2026 года. [Последний опубликованный релиз](https://github.com/JIoDuH/Stageborn/releases/latest).
+**Stageborn 1.2.0 — Battlemap Engine & Synchronized Scenes.** [Примечания к версии 1.2.0](docs/releases/1.2.0.md). Готовые пакеты доступны после публикации версии в Releases; до этого пользуйтесь предыдущим стабильным релизом. [Последний опубликованный релиз](https://github.com/JIoDuH/Stageborn/releases/latest).
 
 | Платформа | Скачать |
 | --- | --- |
-| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-Setup-1.1.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-Portable-1.1.0.exe) |
-| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/stageborn_1.1.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/Stageborn-1.1.0-x86_64.AppImage) |
+| Windows x64 | [Установщик](https://github.com/JIoDuH/Stageborn/releases/download/v1.2.0/Stageborn-Setup-1.2.0.exe) · [Portable](https://github.com/JIoDuH/Stageborn/releases/download/v1.2.0/Stageborn-Portable-1.2.0.exe) |
+| Debian 13 / 12, amd64 | [DEB](https://github.com/JIoDuH/Stageborn/releases/download/v1.2.0/stageborn_1.2.0_amd64.deb) · [AppImage](https://github.com/JIoDuH/Stageborn/releases/download/v1.2.0/Stageborn-1.2.0-x86_64.AppImage) |
 
-[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.1.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
+[Контрольные суммы SHA-256](https://github.com/JIoDuH/Stageborn/releases/download/v1.2.0/SHA256SUMS.txt) · [Все релизы](https://github.com/JIoDuH/Stageborn/releases)
 
 Для готовых пакетов не требуется отдельно устанавливать Node.js, npm, Python или Chromium.
 
 Скачайте подходящий пакет из Releases. На Windows запустите EXE. На Debian установите DEB через графический менеджер пакетов или командой:
 
 ```bash
-sudo apt install ./stageborn_1.1.0_amd64.deb
+sudo apt install ./stageborn_1.2.0_amd64.deb
 ```
 
 Для AppImage предоставьте разрешение на выполнение и запустите файл:
 
 ```bash
-chmod +x Stageborn-1.1.0-x86_64.AppImage
-./Stageborn-1.1.0-x86_64.AppImage
+chmod +x Stageborn-1.2.0-x86_64.AppImage
+./Stageborn-1.2.0-x86_64.AppImage
 ```
 
-AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Для версии 1.1.0 ведущий разработчик подтвердил запуск на Windows и Linux и отображение версии в Classic и Relic. Не все сочетания версий ОС и форматов пакетов проверены вручную.
+AppImage может требовать поддержки FUSE в системе. Пакеты пока не подписаны. Код версии 1.2.0 прошёл 541 автотест на каждой из Windows / Debian 12 / Debian 13; ведущий разработчик подтвердил работу принятой тестовой сборки на своём оборудовании. Это не полная матрица ручных проверок всех ОС и пакетов.
 
 ## Быстрый старт
 
@@ -87,7 +89,7 @@ Web Source предназначен для доверенных HTTP(S)-исто
 Для выделенного сетевого компьютера доступен режим приёмника без требования нажатия на экран. Передайте адрес сетевого экрана из пульта при запуске Stageborn:
 
 ```bash
-./Stageborn-1.1.0-x86_64.AppImage --receiver 'http://192.168.1.10:8766/s/screen-1'
+./Stageborn-1.2.0-x86_64.AppImage --receiver 'http://192.168.1.10:8766/s/screen-1'
 ```
 
 На Windows аналогично запустите EXE с аргументом `--receiver` и полным адресом. Приёмник использует существующую сетевую страницу в Electron, без запуска пульта и локального HTTP-сервера. Используйте только доверенный адрес ведущего. Обычные браузеры остаются поддерживаемыми, но их политика автовоспроизведения может требовать отдельного разрешения.
@@ -102,9 +104,9 @@ Stageborn не является VTT: он дополняет игровой ст
 
 ## План развития
 
-Internationalization & Reliability Update завершён: интерфейс поддерживает русский и английский языки. Следующий этап в разработке — **Stageborn 1.2.0: Battlemap Engine** для физических игровых столов.
+Internationalization & Reliability Update, Battlemap Engine и базовые подготовленные сцены интегрированы в Stageborn 1.2.0: интерфейс поддерживает русский и английский языки.
 
-Далее: Battlemap Engine для физических игровых столов, Scene Director, распространение в каталогах Linux, модульная архитектура, Atmosphere Engine, Cinematic Engine, Chromecast Engine, Player Companion и Stageborn Workshop. Это планы, а не доступные функции или обещания сроков. [Полная дорожная карта](ROADMAP.md).
+Далее: распространение в каталогах Linux, развитие Scene Director, модульная архитектура, Atmosphere Engine, Cinematic Engine, Chromecast Engine, Player Companion и Stageborn Workshop. Это планы, а не доступные функции или обещания сроков. [Полная дорожная карта](ROADMAP.md).
 
 ## Сообщество
 
@@ -131,7 +133,7 @@ Copyright © 2026 JIoDuH. Исходный код распространяетс
 
 [Сообщить об ошибке](https://github.com/JIoDuH/Stageborn/issues) · [Поддержать разработку на Boosty](https://boosty.to/jioduh)
 
-### Screen groups and prepared scenes (development preview)
+### Screen groups and prepared scenes (1.2.0)
 
 - Select screens with Ctrl/Shift, then use **＋ Group** or their context menu. Each screen has exactly one direct location: ungrouped, in an ordinary group, or directly in a scene. A scene can contain ordinary groups as well as direct screens; nested groups cannot contain other groups or scenes. Creating a group or scene uses only selected ungrouped screens; if there are none, an empty container is created. Empty containers keep their names, types, playlists and settings and can be filled by dragging screens into them; moving or closing the last screen does not delete the container. Empty templates can be saved; replacing a previously populated saved template with an empty one requires confirmation. Reopening a scene reuses its unique empty live container when available. Drag screen cards between outlined groups or onto the ungrouping area. Drop on the left or right half of a card to place it before or after that screen, within a group or among ungrouped screens. Reordering does not interrupt synchronized playback. Disbanding a group does not close its screens. Drag an ordinary group by its name into a scene, onto another nested group to reorder it, or onto the ungrouping area to detach it; the group menu also provides scene assignment and removal. Disbanding a scene leaves its nested groups intact as standalone groups. Moving a group or individual screen between containers changes only affected playlist audiences, without restarting playback on unaffected screens. Moving a whole group also preserves its own playlist. Ready incoming screens join the current scene track at its synchronized playhead; departing screens leave only that scene's track. If no screens remain, the current track's clock continues silently until its end. An unavailable or very late receiver cannot interrupt existing playback; it may miss the current track. On reconnect after the audio gate is ready, it can join the current track again. Automatic playlist advancement continues on available members.
 - Click a scene header to select every direct and nested screen, or a child group header to select only its members. Each container has its own playlist, soundboard, frame, visual/atmosphere settings and mixer. Group playlists and sound pads are independent from individual playlists; synchronized tracks use the existing clock-probed Web Audio path. Group volume/mute controls the shared music and sound runs. The atmosphere controls apply the group's settings to its members.

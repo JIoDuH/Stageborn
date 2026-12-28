@@ -165,4 +165,11 @@ jobs:
             echo 'Release already exists; preserving manually uploaded assets.'
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --title "Stageborn ${GITHUB_REF_NAME#v}" --generate-notes --draft
+          release_notes="docs/releases/${GITHUB_REF_NAME#v}.md"
+          if [ -f "$release_notes" ]; then
+            title=$(sed -n '1s/^# //p' "$release_notes")
+            test -n "$title"
+            gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --title "$title" --notes-file "$release_notes" --draft
+          else
+            gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --title "Stageborn ${GITHUB_REF_NAME#v}" --generate-notes --draft
+          fi
