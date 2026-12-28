@@ -136,7 +136,7 @@ test('one, two and three pads fill the screenshot-width row rather than reservin
   const items=Array.from({length:count},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
   const pads=runEffects({ready:true},items,'ru',450,122);
   assert.equal(pads.grid.gridTemplateColumns,`repeat(${count},minmax(0,1fr))`);
-  assert.equal(pads.grid.gridTemplateRows,'repeat(1,minmax(0,1fr))');
+  assert.equal(pads.grid.gridTemplateRows,'repeat(1,160px)');
   assert.ok(pads.every(pad=>pad.style.gridColumn==='span 1'));
  }
 });
@@ -152,11 +152,20 @@ test('balanced rows span the entire grid even when there are fewer pads in the f
  }
 });
 test('resizing and paginating retains all pads and fills the last short page',()=>{
- const items=Array.from({length:14},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
+ const items=Array.from({length:22},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
  const first=runEffects({ready:true},items,'ru',260,120,0);
  const second=runEffects({ready:true},items,'ru',260,120,1);
- assert.equal(first.length,8);assert.equal(first.page,'1 / 2');
+ assert.equal(first.length,16);assert.equal(first.page,'1 / 2');
  assert.equal(second.length,6);assert.equal(second.page,'2 / 2');assert.equal(second.next,true);
  const resized=runEffects({ready:true},items,'ru',520,400,1);
- assert.equal(resized.length,14);assert.equal(resized.page,'1 / 1');
+ assert.equal(resized.length,22);assert.equal(resized.page,'1 / 1');
+});
+
+test('opening and closing adjacent inspector controls does not resize sound pads or change pagination',()=>{
+ const items=Array.from({length:22},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
+ for(const page of [0,1]){
+  const full=runEffects({ready:true},items,'ru',260,400,page);
+  const cramped=runEffects({ready:true},items,'ru',260,90,page);
+  assert.deepEqual(full.grid,cramped.grid);assert.equal(full.page,cramped.page);assert.equal(full.length,cramped.length);
+ }
 });

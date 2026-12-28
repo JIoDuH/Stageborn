@@ -25,3 +25,39 @@ test('SSE error cleans up connection without uncaught exception',()=>{
 test('heartbeat stops writing to ended stream',async()=>{
  const p=peer(),a=response();events(null,a,p,'in');a.end();const count=a.writes.length;try{await new Promise(resolve=>setTimeout(resolve,2100));assert.equal(a.writes.length,count);assert.equal(p.in,null);}finally{a.emit('close');}
 });
+test('rename preserves receiver token and live event stream, invalidates old links and rejects collisions',async()=>{
+ const server=await startServer(path.resolve(__dirname,'..'));
+ const base='http://127.0.0.1:8765',lan='http://127.0.0.1:8766';
+ const headers={'X-Stageborn-Network':'1','Content-Type':'application/json'};
+ const post=(url,data,authorized=true)=>fetch(base+url,{method:'POST',headers:authorized?headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ let reader;
+ try{
+  const first=await (await post('/network/create',{id:'screen-1',alias:'table'})).json();
+  const second=await (await post('/network/create',{id:'screen-2',alias:'tv'})).json();
+  const token=first.token,route='/network/alias?token='+token;
+  assert.ok(token);assert.ok(second.token);
+  const old=await fetch(lan+'/s/table');assert.equal(old.status,202);
+  const cookie=old.headers.getSetCookie()[0].split(';')[0];
+  const stream=await fetch(lan+'/remote/events?token='+token);
+  reader=stream.body.getReader();
+  assert.equal((await post(route,{alias:'tv'})).status,409);
+  assert.equal((await post(route,{alias:'bad/path'})).status,400);
+  assert.equal((await post(route,{alias:'cave'},false)).status,403);
+  assert.equal((await post('/network/alias?token=unknown',{alias:'cave'})).status,404);
+  const result=await post(route,{alias:'cave'});assert.equal(result.status,200);assert.equal((await result.json()).alias,'cave');
+  assert.equal((await fetch(lan+'/s/table',{headers:{Cookie:cookie}})).status,404);
+  assert.equal((await fetch(lan+'/s/cave?pair=1',{headers:{Cookie:cookie}})).status,403);
+  assert.equal((await fetch(lan+'/s/cave')).status,202);
+  assert.equal((await post('/network/qr',{url:lan+'/s/table'})).status,400);
+  assert.equal((await post('/network/qr',{url:lan+'/s/cave'})).status,200);
+  assert.equal((await post(route,{alias:'cave'})).status,200);
+  assert.equal((await post('/network/send?token='+token,{type:'SHOW_IMAGE'})).status,200);
+  let received='';
+  while(!received.includes('SHOW_IMAGE')){
+   const chunk=await reader.read();assert.equal(chunk.done,false);received+=Buffer.from(chunk.value).toString();
+  }
+  assert.match(received,/"screenId":"screen-1"/);
+  assert.equal((await post('/network/alias?token='+second.token,{alias:'table'})).status,200);
+  assert.equal((await fetch(lan+'/s/table?pair=1',{headers:{Cookie:cookie}})).status,403);
+ }finally{await reader?.cancel();network.close();server.closeAllConnections();server.close();}
+});

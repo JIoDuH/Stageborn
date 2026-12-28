@@ -25,11 +25,11 @@
     const shown=items.slice(page*cap,(page+1)*cap),count=shown.length;
     // Choose a sensible aspect ratio, never reserve more columns than visible pads.
     // Balance the row lengths, then use shared grid tracks so every row fills the width.
-    const cols=Math.max(1,Math.min(maxCols,count,Math.max(Math.ceil(Math.sqrt(count*w/h)),Math.ceil(count/maxRows))));
+    const cols=Math.max(1,Math.min(maxCols,count,count<=3?count:Math.max(Math.ceil(Math.sqrt(count*w/h)),Math.ceil(count/maxRows))));
     const rows=Math.max(1,Math.ceil(count/cols)),base=Math.max(1,Math.floor(count/rows)),extra=count%rows;
     const tracks=extra?base*(base+1):base;
     list.style.gridTemplateColumns=`repeat(${tracks},minmax(0,1fr))`;
-    list.style.gridTemplateRows=`repeat(${rows},${Math.max(48,Math.floor((h-4*(rows-1))/rows))}px)`;
+    list.style.gridTemplateRows=`repeat(${rows},${Math.max(48,Math.min(160,Math.floor((h-4*(rows-1))/rows)))}px)`;
     let row=0,used=0;
     list.replaceChildren();for(const item of shown){
       const rowLength=base+Number(row<extra);
@@ -68,7 +68,8 @@
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
   document.querySelector('#stopEffects').onclick=()=>stopSelectedEffects();
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
-  new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
+  const effectGrid=document.querySelector('#effectList');let effectGridWidth=effectGrid.clientWidth;
+  new ResizeObserver(()=>{const width=effectGrid.clientWidth;if(width!==effectGridWidth){effectGridWidth=width;renderEffects();}}).observe(effectGrid);
   document.querySelector('.authorSupport > [aria-hidden]')?.replaceWith(effectGlyph('heart'));
   function syncMiniVolume(){
     const screen=getMusicScreen(),v=document.querySelector('#miniVolume'),mute=document.querySelector('#miniMute');

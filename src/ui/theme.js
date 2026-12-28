@@ -615,6 +615,8 @@
   "Подключение: ": "Connection: ",
   "Сетевой экран ": "Network screen ",
   "Выбери адрес интерфейса, доступный другому устройству. Первое подключение подтвердите на пульте.": "Choose an interface address reachable by the other device. Approve the first connection in the controller.",
+  "Изменить адрес": "Edit address",
+  "Адрес изменён. Открытые экраны продолжают работать. Для нового подключения используй новый адрес.": "Address changed. Open screens keep working. Use the new address for new connections.",
   "Адрес сетевого экрана (после /s/)": "Network screen address (after /s/)",
   "Адрес: 1–20 латинских букв, цифр или дефисов.": "Address: 1–20 Latin letters, digits or hyphens.",
   "Этот адрес сетевого экрана уже занят.": "This network screen address is already in use.",

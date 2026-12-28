@@ -2550,11 +2550,11 @@
     const shown=items.slice(page*cap,(page+1)*cap),count=shown.length;
     // Choose a sensible aspect ratio, never reserve more columns than visible pads.
     // Balance the row lengths, then use shared grid tracks so every row fills the width.
-    const cols=Math.max(1,Math.min(maxCols,count,Math.max(Math.ceil(Math.sqrt(count*w/h)),Math.ceil(count/maxRows))));
+    const cols=Math.max(1,Math.min(maxCols,count,count<=3?count:Math.max(Math.ceil(Math.sqrt(count*w/h)),Math.ceil(count/maxRows))));
     const rows=Math.max(1,Math.ceil(count/cols)),base=Math.max(1,Math.floor(count/rows)),extra=count%rows;
     const tracks=extra?base*(base+1):base;
     list.style.gridTemplateColumns=`repeat(${tracks},minmax(0,1fr))`;
-    list.style.gridTemplateRows=`repeat(${rows},${Math.max(48,Math.floor((h-4*(rows-1))/rows))}px)`;
+    list.style.gridTemplateRows=`repeat(${rows},${Math.max(48,Math.min(160,Math.floor((h-4*(rows-1))/rows)))}px)`;
     let row=0,used=0;
     list.replaceChildren();for(const item of shown){
       const rowLength=base+Number(row<extra);
@@ -2593,7 +2593,8 @@
   document.querySelector('#addEffect').onclick=()=>editEffect(null);
   document.querySelector('#stopEffects').onclick=()=>stopSelectedEffects();
   for(const [id,delta] of [['effectPrev',-1],['effectNext',1]])document.getElementById(id).onclick=()=>{effectPages.set(activeScreenId,(effectPages.get(activeScreenId)||0)+delta);renderEffects();};
-  new ResizeObserver(renderEffects).observe(document.querySelector('#effectList'));
+  const effectGrid=document.querySelector('#effectList');let effectGridWidth=effectGrid.clientWidth;
+  new ResizeObserver(()=>{const width=effectGrid.clientWidth;if(width!==effectGridWidth){effectGridWidth=width;renderEffects();}}).observe(effectGrid);
   document.querySelector('.authorSupport > [aria-hidden]')?.replaceWith(effectGlyph('heart'));
   function syncMiniVolume(){
     const screen=getMusicScreen(),v=document.querySelector('#miniVolume'),mute=document.querySelector('#miniMute');
@@ -3612,16 +3613,44 @@
       const dlg=document.createElement('dialog');dlg.className='networkDialog';
       const title=document.createElement('h2');title.textContent=t('Подключение: ')+getScreenName(id);
       const label=document.createElement('p');label.textContent=t('Выбери адрес интерфейса, доступного другому устройству. Не передавай ссылку посторонним.');
-      dlg.append(title,label);
+      const feedback=document.createElement('p');feedback.setAttribute('role','status');feedback.hidden=true;
+      const fields=[],editButtons=[];
+      let editing=false;
+      const report=message=>{feedback.hidden=!message;feedback.textContent=message;};
+      async function editAddress(){
+        if(editing||screens.get(id)!==screen||screen.remote.closed)return;
+        editing=true;editButtons.forEach(button=>button.disabled=true);report('');
+        try{
+          const entered=await askDialog('Адрес сетевого экрана (после /s/)',screen.remote.alias,'Сохранить');
+          if(entered===null||screens.get(id)!==screen||screen.remote.closed)return;
+          const alias=normalizeNetworkAlias(entered);
+          if(!alias)return report(t('Адрес: 1–20 латинских букв, цифр или дефисов.'));
+          if(alias===screen.remote.alias)return;
+          if([...screens.values()].some(other=>other!==screen&&other.remote?.alias===alias&&!other.remote.closed))return report(t('Этот адрес сетевого экрана уже занят.'));
+          const result=await n.request(n.endpoint('/network/alias',screen.remote.token),{alias});
+          if(screens.get(id)!==screen||screen.remote.closed)return;
+          screen.remote.alias=result.alias;
+          for(const {field,copy} of fields){
+            const url=new URL(field.value);url.pathname='/s/'+result.alias;field.value=url.href;copy.textContent=t('Копировать');
+          }
+          report(t('Адрес изменён. Открытые экраны продолжают работать. Для нового подключения используй новый адрес.'));
+        }catch(error){report(t('Сетевой экран недоступен: ')+error.message);}
+        finally{editing=false;editButtons.forEach(button=>button.disabled=false);}
+      }
+      dlg.append(title,label,feedback);
       for(const entry of info.addresses){
         const card=document.createElement('section');card.className='networkAddress';
         const heading=document.createElement('strong');heading.textContent=t(entry.label);
         const detail=document.createElement('small');detail.textContent=entry.name+' · '+entry.ip;
         const row=document.createElement('div');row.className='networkAddressRow';
         const field=document.createElement('input');field.type='text';field.readOnly=true;field.value=entry.url;field.setAttribute('aria-label',t('Ссылка: ')+entry.name);
-        const copy=document.createElement('button');copy.textContent=t('Копировать');
-        copy.onclick=async()=>{try{await navigator.clipboard.writeText(entry.url);copy.textContent=t('Скопировано');}catch(e){field.select();try{copy.textContent=document.execCommand('copy')?t('Скопировано'):'Ctrl+C';}catch(_){copy.textContent='Ctrl+C';}}};
-        const qr=document.createElement('button');qr.className='networkQrButton';qr.title=t('Показать QR-код');qr.setAttribute('aria-label',qr.title);qr.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM12 3v6M3 12h6M12 12h9M12 15v6"/></svg>';qr.onclick=async()=>{try{const result=await n.request('/network/qr',{url:entry.url});const q=document.createElement('dialog');q.className='networkDialog qrDialog';const h=document.createElement('h2');h.textContent=getScreenName(id);const img=document.createElement('img');img.src=result.image;img.alt=t('QR-код подключения');const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>q.close();q.append(h,img,close);document.body.append(q);q.onclose=()=>q.remove();q.onclick=e=>{if(e.target===q){const r=q.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)q.close();}};q.showModal();}catch(e){say('QR: '+e.message);}};row.append(field,copy,qr);card.append(heading,detail,row);dlg.append(card);
+        const inputWrap=document.createElement('div');inputWrap.className='networkAddressInput';
+        const edit=document.createElement('button');edit.type='button';edit.className='networkAliasEdit';edit.title=t('Изменить адрес');edit.setAttribute('aria-label',edit.title);
+        edit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15z"/></svg>';
+        edit.onclick=editAddress;editButtons.push(edit);inputWrap.append(field,edit);
+        const copy=document.createElement('button');copy.textContent=t('Копировать');fields.push({field,copy});
+        copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent=t('Скопировано');}catch(e){field.select();try{copy.textContent=document.execCommand('copy')?t('Скопировано'):'Ctrl+C';}catch(_){copy.textContent='Ctrl+C';}}};
+        const qr=document.createElement('button');qr.className='networkQrButton';qr.title=t('Показать QR-код');qr.setAttribute('aria-label',qr.title);qr.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h3v3h3v3h-6zM12 3v6M3 12h6M12 12h9M12 15v6"/></svg>';qr.onclick=async()=>{try{const url=field.value;const result=await n.request('/network/qr',{url});if(field.value!==url||!dlg.open)return;const q=document.createElement('dialog');q.className='networkDialog qrDialog';const h=document.createElement('h2');h.textContent=getScreenName(id);const img=document.createElement('img');img.src=result.image;img.alt=t('QR-код подключения');const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>q.close();q.append(h,img,close);document.body.append(q);q.onclose=()=>q.remove();q.onclick=e=>{if(e.target===q){const r=q.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)q.close();}};q.showModal();}catch(e){say('QR: '+e.message);}};row.append(inputWrap,copy,qr);card.append(heading,detail,row);dlg.append(card);
       }
       if(!info.addresses.length){const empty=document.createElement('p');empty.textContent=t('Нет доступных сетевых IPv4-адресов.');dlg.append(empty);}
       const close=document.createElement('button');close.textContent=t('Закрыть');close.onclick=()=>dlg.close();dlg.append(close);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
@@ -3658,7 +3687,7 @@
   async function approveNetworkConnection(id,screen,data){
     if(!screen.remote||!/^[-_A-Za-z0-9]{24}$/.test(data.requestId)||data.alias!==screen.remote.alias)return;
     const approved=!!await askDialog(t('Разрешить подключение к сетевому экрану?')+'\n'+getScreenName(id)+' · '+String(data.ip||'').slice(0,80),null,'Разрешить');
-    if(screens.get(id)!==screen||screen.remote.closed)return;
+    if(screens.get(id)!==screen||screen.remote.closed||data.alias!==screen.remote.alias)return;
     const n=window.stagebornNetwork;
     try{await n.request(n.endpoint('/network/pair',screen.remote.token),{requestId:data.requestId,approved});}
     catch(error){say(t('Запрос подключения истёк или недоступен.')+' '+error.message);}
