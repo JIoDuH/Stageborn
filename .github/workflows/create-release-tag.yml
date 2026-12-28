@@ -1,0 +1,50 @@
+name: Create release tag
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (e.g. 1.2.0)
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$VERSION" = "$(node -p 'require("./package.json").version')"
+          test "$VERSION" = "$(node -p 'require("./package-lock.json").version')"
+          test "$VERSION" = "$(node -p 'require("./package-lock.json").packages[""].version')"
+          test -s "docs/releases/$VERSION.md"
+          git fetch origin main --tags
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" --jq '[.workflow_runs[] | select(.name == "CI" and .head_branch == "main")] | sort_by(.run_number, .run_attempt) | last | .conclusion' | grep -Fx success
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          gh workflow run packages.yml --ref "$tag" -f mode=all
