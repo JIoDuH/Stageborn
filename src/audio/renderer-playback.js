@@ -73,8 +73,7 @@ function ensureMixer(){
  for(const name of buses){channels[name]=ctx.createGain();channels[name].connect(master);}
  mixer={ctx,master,channels};
  if(networkAudioGate)ctx.addEventListener('statechange',()=>{
-   if(networkAudioGate.unlocked&&ctx.state!=='running')networkAudioGate.reset();
-   else networkAudioGate.publish();
+   networkAudioGate.onContextStateChange();
  });
  ctx.addEventListener('statechange',()=>{if(ctx.state==='running')outputStatus(routeOK?'Микшер активен':'Ожидание аудиовыхода');});
  return mixer;
@@ -115,7 +114,7 @@ function routeOutput(){
   const activate=text=>{
    routeOK=true;refreshGains();
    if(mixer.ctx.state!=='running')mixer.ctx.resume().catch(()=>{});
-   outputStatus(text);
+   outputStatus(text);networkAudioGate?.publish();
   };
   try{
    if(canSelect){if(mixer.ctx.sinkId!==sink)await mixer.ctx.setSinkId(sink);}

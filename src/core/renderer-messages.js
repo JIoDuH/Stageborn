@@ -13,15 +13,15 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){syncReceiver.clear();setSceneHold(false);networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='NETWORK_RECONNECTING'){syncReceiver.clear();return;}
+  if(data.type==='DISCONNECTED'){syncReceiver.clear();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
   if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncReceiver.receive(data);
   // Battlemap commands are local-only, including transient tools and overlays.
   if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
 
   switch (data.type) {
-    case 'SCENE_HOLD': setSceneHold(true);break;
-    case 'SCENE_RELEASE': setSceneHold(false);battlemapPresentation?.video?.play().catch(()=>{});break;
+    case 'AUDIO_GATE_QUERY': networkAudioGate?.publish(true);break;
 
     case 'BATTLEMAP_VIEWPORT_REQUEST':
       if(!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight});
@@ -35,7 +35,7 @@ channel.onmessage = event => {
 
     case 'SET_AUDIO_OUTPUT':
       updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
-      networkAudioGate?.publish(true);
+      Promise.resolve(routing).then(()=>networkAudioGate?.publish(true));
       break;
 
     case 'SET_FRAME':
@@ -64,7 +64,6 @@ channel.onmessage = event => {
       Promise.resolve().then(()=>updateBattlemap(data.document)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'OPEN_FILE':
-      setSceneHold(false);
       freezeBattlemap(false);
       showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
@@ -96,7 +95,6 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
-      setSceneHold(false);
       freezeBattlemap(false);
       showBattlemapRuler(false);
       clearScreen();

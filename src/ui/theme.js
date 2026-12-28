@@ -26,7 +26,6 @@
   "Экран": "Screen",
   "Развернуть микшер": "Expand mixer",
   "Свернуть микшер": "Collapse mixer",
-  "Ожидание запуска сцены…": "Waiting for scene launch…",
   "Запустить сцену": "Launch scene",
   "Отменить запуск сцены": "Cancel scene launch",
   "Сцена не готова: ": "Scene is not ready: ",

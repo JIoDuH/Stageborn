@@ -120,19 +120,20 @@
     if(group.kind!=='scene'||!screenGroups.has(group.id)||!group.ids.length)return;
     if(group.launch)return cancelSceneLaunch(group);
     const members=group.ids.map(id=>({id,screen:screens.get(id)}));
-    const unavailable=members.filter(({id,screen})=>!syncAvailable(id)||screen?.battlemap&&!screen.battlemapWorld&&!screen.battlemapConfirmed);
+    const unavailable=members.filter(({id,screen})=>!syncAvailable(id));
     if(unavailable.length)return say(t('Сцена не готова: ')+unavailable.map(({id})=>getScreenName(id)).join(', '));
     const specs=[],bindings=[],launch={runs:[],remaining:members.length};
     for(const {id,screen} of members){
       const map=screen.battlemap&&!screen.battlemapWorld;
-      const file=map?undefined:screen.visualFile;
+      const file=map?screen.battlemap.file:screen.visualFile;
+      if(map&&(!file||screen.remote))return say(t('Сцена не готова: ')+getScreenName(id));
       if(file?.missing||file&&!files.includes(file))return say(t('Оригинальный файл недоступен: ')+file.name);
       const kind=map?'map':file?mediaKind(file):'clear';
       if(!['map','image','video','clear'].includes(kind))return say(t('Сцена не готова: ')+getScreenName(id));
-      specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,settings:{...screen.visualSettings},frameId:screen.frameId||'original'}},done:error=>{
+      specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,settings:{...screen.visualSettings},frameId:screen.frameId||'original',...(map?{map:{document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'}}:{})}},done:error=>{
         if(group.launch!==launch)return;
         if(error){cancelSceneLaunch(group);if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);return;}
-        screen.sceneAtmospherePending=false;screen.sceneVisualPending=false;
+        screen.sceneAtmospherePending=false;screen.sceneVisualPending=false;if(map)screen.battlemapConfirmed=true;
         if(!--launch.remaining){group.launch=null;renderScreens();renderPlaylist();say(t('Сцена запущена: ')+group.name);}
       }});
     }
@@ -169,10 +170,8 @@
     const screen=screens.get(id);if(!screen?.sceneVisualPending)return;
     screen.sceneVisualPending=false;
     if(!screen.ready)return;
-    const file=screen.visualFile;
-    if(screen.battlemap&&!screen.battlemapWorld)sendToScreen(id,{type:'SCENE_RELEASE'});
-    else if(file&&!file.missing)sendToScreen(id,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
-    else sendToScreen(id,{type:'CLEAR_SCREEN'});
+    visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId||'original'});
+    restoreScreenPresentation(id,screen);
   }
   function deleteGroup(group){
     if(group.launch)cancelSceneLaunch(group);

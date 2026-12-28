@@ -248,5 +248,3 @@ html[data-theme=relic] #battlemapAudioUnlock {
 #networkAudioGate:focus-visible{outline:2px solid var(--gold);outline-offset:-10px}
 #networkAudioGate:active svg{transform:translateY(2px)}
 #networkAudioGate:disabled{cursor:progress;opacity:1}
-
-.sceneHold{position:fixed;inset:0;z-index:9998;display:grid;place-items:center;background:var(--leather,#17110d);color:var(--gold-light,#e3c58a);font:clamp(16px,3vw,32px) serif;pointer-events:none;text-align:center;padding:24px}

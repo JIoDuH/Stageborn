@@ -895,37 +895,38 @@ function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
 }
-async function openBattlemap(file,doc,layerFiles=[],kind='image'){
+async function openBattlemap(file,doc,layerFiles=[],kind='image',sceneSignal=null){
   if(!globalThis.stagebornBattlemapAssets.available(file)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
   const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
   const assets=new Map();
   for(const item of layerFiles){if(!item||!globalThis.stagebornBattlemapAssets.available(item.file)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
   const layerImages=new Map();
-  cancelTransition();
+  if(!sceneSignal)cancelTransition();
   const token=visualGeneration;
-  const pending=prepareMedia(file,kind,'');
+  const valid=()=>sceneSignal?!sceneSignal.aborted:token===visualGeneration;
+  const pending=prepareMedia(file,kind,'',!!sceneSignal);
   const abort=new AbortController();
   pending.cancelAssets=()=>abort.abort();
   if(kind==='video')pending.el.muted=true;
-  pendingMedia=pending;
+  const abortPreparation=()=>{abort.abort();pending.abort?.();};
+  if(sceneSignal)sceneSignal.addEventListener('abort',abortPreparation,{once:true});
+  else pendingMedia=pending;
+  const discard=()=>{releaseBattlemapLayers(layerImages);if(sceneSignal)disposeMedia(pending.el,pending.url);else if(valid())cancelTransition();};
   try{await pending.ready;
     for(const [id,blob] of assets){
-      if(token!==visualGeneration)break;
+      if(!valid())break;
       const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob,undefined,undefined,abort.signal);
-      if(token!==visualGeneration){bitmap.close();break;}
+      if(!valid()){bitmap.close();break;}
       try{globalThis.stagebornBattlemapAssets.checkBudget(layerImages.values(),bitmap);}catch(error){bitmap.close();throw error;}
       layerImages.set(id,bitmap);
     }
-  }catch{releaseBattlemapLayers(layerImages);
-    if(token===visualGeneration)cancelTransition();
-    return;
-  }
-  if(token!==visualGeneration){releaseBattlemapLayers(layerImages);return;}
+  }catch{discard();return;}finally{sceneSignal?.removeEventListener('abort',abortPreparation);}
+  if(!valid()){discard();return;}
   const canvas=document.createElement('canvas');
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   const ctx=canvas.getContext('2d');
-  if(!ctx){releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  if(!ctx){discard();return;}
   const image=pending.el;
   const mask=document.createElement('canvas');
   const transitionMask=document.createElement('canvas');
@@ -943,7 +944,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
   };
-  try{presentation.redraw();}catch{releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  try{presentation.redraw();}catch{discard();return;}
   const commit=()=>{
   disposeBattlemap();
   pendingMedia=null;
@@ -959,9 +960,12 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   presentation.observer.observe(stage);
   if(kind==='video'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
-    if(typeof sceneHold==='undefined'||!sceneHold)image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+    const play=image.play();
+    if(sceneSignal)return play;
+    play.catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   };
+  if(sceneSignal)return {el:canvas,commit,dispose(){discard();canvas.remove();}};
   if(typeof animateVisual!=='function'||typeof visualSettings==='undefined'||visualSettings.transition==='none'||battlemapFrozen){commit();return true;}
   return new Promise(resolve=>{
     const cancel=pending.cancelAssets;
@@ -1185,8 +1189,7 @@ function ensureMixer(){
  for(const name of buses){channels[name]=ctx.createGain();channels[name].connect(master);}
  mixer={ctx,master,channels};
  if(networkAudioGate)ctx.addEventListener('statechange',()=>{
-   if(networkAudioGate.unlocked&&ctx.state!=='running')networkAudioGate.reset();
-   else networkAudioGate.publish();
+   networkAudioGate.onContextStateChange();
  });
  ctx.addEventListener('statechange',()=>{if(ctx.state==='running')outputStatus(routeOK?'Микшер активен':'Ожидание аудиовыхода');});
  return mixer;
@@ -1227,7 +1230,7 @@ function routeOutput(){
   const activate=text=>{
    routeOK=true;refreshGains();
    if(mixer.ctx.state!=='running')mixer.ctx.resume().catch(()=>{});
-   outputStatus(text);
+   outputStatus(text);networkAudioGate?.publish();
   };
   try{
    if(canSelect){if(mixer.ctx.sinkId!==sink)await mixer.ctx.setSinkId(sink);}
@@ -1678,7 +1681,9 @@ function disposeMedia(el,url){
   if(el?.tagName==='VIDEO'){el.pause();detachMedia(el);el.removeAttribute('src');el.load();}
   el?.remove();if(url)URL.revokeObjectURL(url);
 }
+let cancelSceneTransition=null;
 function cancelTransition(){
+  const cancel=cancelSceneTransition;cancelSceneTransition=null;cancel?.();
   visualGeneration++;
   if(fadeComposition){if(hint.parentNode===fadeComposition)stage.insertBefore(hint,stage.firstChild);fadeComposition.remove();fadeComposition=null;}
   hint.style.opacity=initialVisual?'0':'1';hint.style.zIndex='';if(currentMedia&&hint.parentNode===stage)hint.remove();
@@ -1741,10 +1746,13 @@ async function transitionFile(file,kind,name,profile){
   if(mode==='none'){commit();return;}
   animateVisual(mode,token,p.el,commit,nextFrame,nextSettings.duration);
 }
+function commitPlaceholder(){
+  freezeBattlemap(false);disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');
+}
 function transitionPlaceholder(){
   cancelTransition();const token=visualGeneration;const mode=visualSettings.transition;
   if(mode==='none'){clearScreen(true);return;}
-  const commit=()=>{freezeBattlemap(false);disposeBattlemap();const old=currentMedia,oldURL=currentURL;stopAtmosphere();currentMedia=null;currentURL=null;if(old)disposeMedia(old,oldURL);++seq;img=null;cv.style.display='none';imageFrame.style.display='none';initialVisual=false;hint.style.opacity='1';hint.style.zIndex='';if(hint.parentNode!==stage)stage.insertBefore(hint,stage.firstChild);report('Экран очищен. Музыка продолжает играть.');};
+  const commit=commitPlaceholder;
   if(!currentMedia&&!initialVisual){commit();return;}
   animateVisual(mode,token,hint,commit);
 }
@@ -1759,7 +1767,7 @@ function createTransitionClouds(mode, random = Math.random) {
   }));
 }
 
-function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,seconds=visualSettings.duration){
+function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,seconds=visualSettings.duration,onComplete=()=>{}){
   const duration=Math.max(500,Number(seconds)*1000||3000);
   const start=performance.now();let swapped=false;
   const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
@@ -1772,7 +1780,7 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
       if(incomingFrame==='original'){const f=imageFrame.cloneNode(true);f.style.display='block';group.append(f);}
       else if(loadedFrames.has(incomingFrame)){const f=document.createElement('canvas');f.className='artistic-frame';f.style.display='block';group.append(f);paintFrame(f,loadedFrames.get(incomingFrame));}
     }
-    function fade(now){if(token!==visualGeneration)return;const t=Math.min(1,(now-start)/duration);group.style.opacity=String(smooth(t));if(t<1)requestAnimationFrame(fade);else{stage.insertBefore(incoming,stage.firstChild);commit();group.remove();fadeComposition=null;}}
+    function fade(now){if(token!==visualGeneration)return;const t=Math.min(1,(now-start)/duration);group.style.opacity=String(smooth(t));if(t<1)requestAnimationFrame(fade);else{stage.insertBefore(incoming,stage.firstChild);commit();group.remove();fadeComposition=null;onComplete();}}
     requestAnimationFrame(fade);return;
   }
   const layer=document.createElement('canvas');transitionLayer=layer;
@@ -1781,7 +1789,7 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
   if(!ctx){
     layer.remove();
     if(transitionLayer===layer)transitionLayer=null;
-    commit();
+    commit();onComplete();
     return;
   }
   const clouds=createTransitionClouds(mode);
@@ -1827,7 +1835,7 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
       fill(mode==='shadow'?'#000':mode==='sunblind'?'#fff':mode==='radiance'?'#fff1cf':'#c4c7cd',1);
       swapped=true;commit();
     }
-    if(t<1||!swapped)requestAnimationFrame(tick);else{layer.remove();if(transitionLayer===layer)transitionLayer=null;}
+    if(t<1||!swapped)requestAnimationFrame(tick);else{layer.remove();if(transitionLayer===layer)transitionLayer=null;onComplete();}
   }
   requestAnimationFrame(tick);
 }
@@ -1836,41 +1844,69 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
 
 
 
-// A prepared scene stays private until its coordinated launch.
-let sceneHold=null;
-function setSceneHold(show){
-  if(!show){sceneHold?.remove();sceneHold=null;return;}
-  if(!sceneHold){cancelTransition();stopAtmosphere();sceneHold=document.createElement('div');sceneHold.className='sceneHold';document.body.append(sceneHold);}
-  sceneHold.textContent=window.stagebornUI.t('Ожидание запуска сцены…');
-  if(currentMedia?.tagName==='VIDEO')currentMedia.pause();
-  battlemapPresentation?.video?.pause();
-}
-// Prepare a scene's presentation without touching the live output until the common deadline.
+// Prepare independently of the live presentation. A scene starts its configured
+// transition at the shared deadline, never while its assets are loading.
 async function prepareSceneCue(data,signal){
   const scene=data.scene||{},kind=scene.kind;
   let pending=null,committed=false;
-  const dispose=()=>{if(pending&&!committed){pending.abort?.();disposeMedia(pending.el,pending.url);pending=null;}};
+  const dispose=()=>{
+    if(!pending||committed)return;
+    const p=pending;pending=null;
+    if(kind==='map')p.dispose();
+    else{p.abort?.();disposeMedia(p.el,p.url);}
+  };
   signal.addEventListener('abort',dispose,{once:true});
   try{
     if(kind==='map'){
-      if(window.stagebornNetwork?.token||!battlemapPresentation)throw Error('map not ready');
+      if(window.stagebornNetwork?.token||!scene.map)throw Error('invalid map cue');
+      pending=await openBattlemap(data.file,scene.map.document,scene.map.layerFiles,scene.map.kind,signal);
+      if(!pending)throw Error('map not ready');
     }else if(kind==='image'||kind==='video'){
       if(!data.file)throw Error('missing visual');
       pending=prepareMedia(data.file,kind,data.file.name,true);
       await pending.ready;
       if(signal.aborted)throw Error('cancelled');
-      await preloadFrame(scene.frameId||'original');
       if(kind==='video'){await routeMedia(pending.el);if(!routeOK||mixer?.ctx.state!=='running')throw Error('audio not ready');}
     }else if(kind!=='clear')throw Error('invalid scene cue');
+    const frame=scene.frameId||'original';
+    await preloadFrame(frame);
     if(signal.aborted)throw Error('cancelled');
-    return {dispose,async commit(){
-      if(signal.aborted)throw Error('cancelled');
-      if(kind==='map'&&!battlemapPresentation)throw Error('map not ready');
-      visualSettings={...visualSettings,...scene.settings};
-      frameTheme=scene.frameId||'original';
-      if(kind==='map'){const video=battlemapPresentation.video;if(video){video.currentTime=0;await video.play();}applyVisual();applyFrame();freezeBattlemap(false);syncAtmosphere();setSceneHold(false);return;}
-      if(kind==='clear'){clearScreen(true);setSceneHold(false);return;}
-      cancelTransition();committed=true;await commitMedia(pending,kind,data.file.name,true);setSceneHold(false);
+    return {dispose,commit(){
+      if(signal.aborted)return Promise.reject(Error('cancelled'));
+      cancelTransition();
+      const token=visualGeneration,settings={...visualSettings,...scene.settings};
+      const incoming=kind==='clear'?hint:pending.el;
+      // A frozen map is still the old composition; place it beneath the
+      // transition overlay rather than exposing the editor's live changes.
+      if(battlemapFrozenFrame)battlemapFrozenFrame.style.zIndex='6';
+      if(kind!=='clear')incoming.style.filter=`brightness(${settings.brightness}%) contrast(${settings.contrast}%) saturate(${settings.saturation}%)`;
+      return new Promise((resolve,reject)=>{
+        let playback;
+        const cleanup=()=>{signal.removeEventListener('abort',abort);cancelSceneTransition=null;};
+        const cancel=()=>{signal.removeEventListener('abort',abort);if(battlemapFrozenFrame)battlemapFrozenFrame.style.zIndex='9000';dispose();reject(Error('cancelled'));};
+        const abort=()=>{if(token===visualGeneration)cancelTransition();};
+        cancelSceneTransition=cancel;
+        signal.addEventListener('abort',abort,{once:true});
+        const swap=()=>{
+          try{
+            if(currentMedia!==incoming){freezeBattlemap(false);showBattlemapRuler(false);}
+            visualSettings=settings;frameTheme=frame;
+            committed=true;
+            const result=kind==='clear'?commitPlaceholder():kind==='map'?pending.commit():commitMedia(pending,kind,data.file.name,true);
+            playback=Promise.resolve(result).then(()=>null,error=>error);
+          }catch(error){playback=Promise.resolve(error);}
+        };
+        const done=()=>{
+          Promise.resolve(playback).then(error=>{
+            if(token!==visualGeneration)return;
+            cleanup();if(error)reject(error);else resolve();
+          });
+        };
+        try{
+          if(settings.transition==='none'||(kind==='clear'&&!currentMedia&&!initialVisual)){swap();done();}
+          else animateVisual(settings.transition,token,incoming,swap,kind==='map'||kind==='clear'?'none':frame,settings.duration,done);
+        }catch(error){cancelTransition();reject(error);}
+      });
     }};
   }catch(error){dispose();throw error;}
 }
@@ -1908,7 +1944,7 @@ function toggleFullscreen() {
 }
 // Web Audio and HTMLMediaElement playback can have different autoplay policies.
 function createNetworkAudioGate(button){
-  let unlocked=false, pending=false, generation=0, lastState;
+  let unlocked=false, pending=false, generation=0, lastState,recoveryTimer;
   const message=button.querySelector('small');
   const initial='Без нажатия браузер может заблокировать звук.';
   function publish(force=false){
@@ -1919,6 +1955,7 @@ function createNetworkAudioGate(button){
     }
   }
   function reset(failed=false){
+    clearTimeout(recoveryTimer);recoveryTimer=undefined;
     generation++;
     unlocked=false;
     pending=false;
@@ -1927,6 +1964,19 @@ function createNetworkAudioGate(button){
     message.textContent=window.stagebornUI.t(failed?'Браузер не разрешил звук. Нажмите, чтобы повторить.':initial);
     refreshGains();
     publish();
+  }
+  function onContextStateChange(){
+    if(!unlocked){publish();return;}
+    const ctx=mixer?.ctx;
+    if(ctx?.state==='running'){clearTimeout(recoveryTimer);recoveryTimer=undefined;publish();return;}
+    if(recoveryTimer!==undefined)return;
+    // Interruptions (sleep, backgrounding, temporary device changes) do not
+    // revoke the user's gesture. Only request another click if recovery fails.
+    ctx?.resume().catch(()=>{});
+    recoveryTimer=setTimeout(()=>{
+      recoveryTimer=undefined;
+      if(unlocked&&ctx?.state!=='running')reset(true);
+    },2000);
   }
   button.hidden=false;
   button.onclick=async()=>{
@@ -1978,7 +2028,7 @@ function createNetworkAudioGate(button){
       probe?.pause();
     }
   };
-  return {publish,reset,get unlocked(){return unlocked;}};
+  return {publish,reset,onContextStateChange,get unlocked(){return unlocked;}};
 }
 const networkAudioGate=window.stagebornNetwork?.token
   ?createNetworkAudioGate(document.getElementById('networkAudioGate')):null;
@@ -2095,15 +2145,15 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){syncReceiver.clear();setSceneHold(false);networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='NETWORK_RECONNECTING'){syncReceiver.clear();return;}
+  if(data.type==='DISCONNECTED'){syncReceiver.clear();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
   if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncReceiver.receive(data);
   // Battlemap commands are local-only, including transient tools and overlays.
   if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
 
   switch (data.type) {
-    case 'SCENE_HOLD': setSceneHold(true);break;
-    case 'SCENE_RELEASE': setSceneHold(false);battlemapPresentation?.video?.play().catch(()=>{});break;
+    case 'AUDIO_GATE_QUERY': networkAudioGate?.publish(true);break;
 
     case 'BATTLEMAP_VIEWPORT_REQUEST':
       if(!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight});
@@ -2117,7 +2167,7 @@ channel.onmessage = event => {
 
     case 'SET_AUDIO_OUTPUT':
       updateAudioOutput(window.stagebornNetwork?.token ? {...data.settings,output:'default'} : data.settings);
-      networkAudioGate?.publish(true);
+      Promise.resolve(routing).then(()=>networkAudioGate?.publish(true));
       break;
 
     case 'SET_FRAME':
@@ -2146,7 +2196,6 @@ channel.onmessage = event => {
       Promise.resolve().then(()=>updateBattlemap(data.document)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'OPEN_FILE':
-      setSceneHold(false);
       freezeBattlemap(false);
       showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
@@ -2178,7 +2227,6 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
-      setSceneHold(false);
       freezeBattlemap(false);
       showBattlemapRuler(false);
       clearScreen();

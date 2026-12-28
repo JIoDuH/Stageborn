@@ -99,7 +99,7 @@
     releaseScreenState(id);
     stopGroupMusic(screen);
     screen.sceneMusic=false;
-    if(screen.ready){sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});sendToScreen(id,{type:'SCENE_HOLD'});}
+    if(screen.ready){sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});}
     delete screen.battlemap;delete screen.battlemapConfirmed;delete screen.battlemapWorld;
     delete screen.musicTime;delete screen.atmosphereStatus;
     const physicalOutput=screen.audioSettings?.output||'default';
@@ -115,7 +115,7 @@
       }
     }
     if(screen.ready){
-      sendAudioSettings(id,screen);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});
+      sendAudioSettings(id,screen);
       restoreScreenPresentation(id,screen);
     }
   }

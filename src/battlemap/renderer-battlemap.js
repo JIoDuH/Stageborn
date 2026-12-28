@@ -89,37 +89,38 @@ function battlemapAllowed(doc){
   return !window.stagebornNetwork?.token &&
     globalThis.stagebornBattlemapDocument.validateMapDocument(doc).valid;
 }
-async function openBattlemap(file,doc,layerFiles=[],kind='image'){
+async function openBattlemap(file,doc,layerFiles=[],kind='image',sceneSignal=null){
   if(!globalThis.stagebornBattlemapAssets.available(file)||!battlemapAllowed(doc)||!['image','video'].includes(kind))return;
   const snapshot=globalThis.stagebornBattlemapDocument.normalizeMapDocument(doc);
   if(!Array.isArray(layerFiles)||layerFiles.length!==snapshot.layers.length)return;
   const assets=new Map();
   for(const item of layerFiles){if(!item||!globalThis.stagebornBattlemapAssets.available(item.file)||assets.has(item.id)||!snapshot.layers.some(l=>l.id===item.id))return;assets.set(item.id,item.file);}
   const layerImages=new Map();
-  cancelTransition();
+  if(!sceneSignal)cancelTransition();
   const token=visualGeneration;
-  const pending=prepareMedia(file,kind,'');
+  const valid=()=>sceneSignal?!sceneSignal.aborted:token===visualGeneration;
+  const pending=prepareMedia(file,kind,'',!!sceneSignal);
   const abort=new AbortController();
   pending.cancelAssets=()=>abort.abort();
   if(kind==='video')pending.el.muted=true;
-  pendingMedia=pending;
+  const abortPreparation=()=>{abort.abort();pending.abort?.();};
+  if(sceneSignal)sceneSignal.addEventListener('abort',abortPreparation,{once:true});
+  else pendingMedia=pending;
+  const discard=()=>{releaseBattlemapLayers(layerImages);if(sceneSignal)disposeMedia(pending.el,pending.url);else if(valid())cancelTransition();};
   try{await pending.ready;
     for(const [id,blob] of assets){
-      if(token!==visualGeneration)break;
+      if(!valid())break;
       const bitmap=await globalThis.stagebornBattlemapAssets.bitmap(blob,undefined,undefined,abort.signal);
-      if(token!==visualGeneration){bitmap.close();break;}
+      if(!valid()){bitmap.close();break;}
       try{globalThis.stagebornBattlemapAssets.checkBudget(layerImages.values(),bitmap);}catch(error){bitmap.close();throw error;}
       layerImages.set(id,bitmap);
     }
-  }catch{releaseBattlemapLayers(layerImages);
-    if(token===visualGeneration)cancelTransition();
-    return;
-  }
-  if(token!==visualGeneration){releaseBattlemapLayers(layerImages);return;}
+  }catch{discard();return;}finally{sceneSignal?.removeEventListener('abort',abortPreparation);}
+  if(!valid()){discard();return;}
   const canvas=document.createElement('canvas');
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
   const ctx=canvas.getContext('2d');
-  if(!ctx){releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  if(!ctx){discard();return;}
   const image=pending.el;
   const mask=document.createElement('canvas');
   const transitionMask=document.createElement('canvas');
@@ -137,7 +138,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
     ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     globalThis.stagebornBattlemapPainter.paint(ctx,image,presentation.doc,{width,height},{mask,layerImages,tool:presentation.tool,fogTransition:presentation.fogTransition,transitionMask,language:window.stagebornUI?.language||'en'});
   };
-  try{presentation.redraw();}catch{releaseBattlemapLayers(layerImages);cancelTransition();return;}
+  try{presentation.redraw();}catch{discard();return;}
   const commit=()=>{
   disposeBattlemap();
   pendingMedia=null;
@@ -153,9 +154,12 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   presentation.observer.observe(stage);
   if(kind==='video'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
-    if(typeof sceneHold==='undefined'||!sceneHold)image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+    const play=image.play();
+    if(sceneSignal)return play;
+    play.catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   };
+  if(sceneSignal)return {el:canvas,commit,dispose(){discard();canvas.remove();}};
   if(typeof animateVisual!=='function'||typeof visualSettings==='undefined'||visualSettings.transition==='none'||battlemapFrozen){commit();return true;}
   return new Promise(resolve=>{
     const cancel=pending.cancelAssets;

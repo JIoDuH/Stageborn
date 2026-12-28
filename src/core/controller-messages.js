@@ -12,12 +12,10 @@
     // Restore only content explicitly assigned to this screen, never library selection.
     screen.restoring = false;
     const file = screen.visualFile;
-    if(screen.sceneVisualPending)sendToScreen(id,{type:'SCENE_HOLD'});
+    if(screen.sceneVisualPending)return file;
     if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
       screen.battlemapConfirmed=false;
       submitBattlemap(id,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
-    } else if(screen.sceneVisualPending){
-      // The visual is prepared on explicit scene launch; do not start video on connection.
     } else if (file && !file.missing) {
       sendToScreen(id,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
     } else {
@@ -40,6 +38,7 @@
     if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncPlayer.receive(data);
     if(typeof syncPlayer!=='undefined'&&(data.type==='READY'||(data.type==='NETWORK_PRESENCE'&&!data.online)||(data.type==='AUDIO_GATE'&&data.state!=='running')))syncPlayer.lost(data.screenId);
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
+    if(data.type==='NETWORK_RESUMED'){if(screen.remote){if(!screen.everReady)return handleMessage({...data,type:'READY'});screen.ready=true;sendToScreen(data.screenId,{type:'AUDIO_GATE_QUERY'});renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
     // The retired HTML audio player may report its STOP after a scene run is bound.
     if(screen.sceneMusic&&['MUSIC_TIME','AUDIO_ENDED','AUDIO_INTERRUPTED','AUDIO_BLOCKED','AUDIO_ERROR','AUDIO_PLAYING','AUDIO_PAUSED','AUDIO_STOPPED'].includes(data.type))return;
@@ -67,7 +66,7 @@
       sendScreenLanguage(data.screenId);
       sendScreenTheme(data.screenId);
       visualSettings(data.screenId,screen);
-      sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
+      if(!screen.sceneVisualPending)sendToScreen(data.screenId,{type:"SET_FRAME",frameId:screen.frameId || "original"});
 
       if (screen.name || screen.displayNumber) {
         sendToScreen(data.screenId, {

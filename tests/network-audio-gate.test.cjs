@@ -61,3 +61,13 @@ test('failed output keeps the scene covered and only the latest pending music st
   assert.deepEqual(played,[2]);
   assert.equal(states.at(-1),'running');
 });
+
+test('transient AudioContext interruption recovers without making the player click again',async()=>{
+ const {gate,states,button,ctx}=setup();
+ await button.onclick();
+ ctx.state='interrupted';gate.onContextStateChange();
+ await Promise.resolve();gate.onContextStateChange();
+ assert.equal(ctx.state,'running');assert.equal(gate.unlocked,true);assert.equal(button.hidden,true);
+ assert.deepEqual(states,['running']);
+ gate.publish(true);assert.deepEqual(states,['running','running']);
+});

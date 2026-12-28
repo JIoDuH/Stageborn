@@ -5,7 +5,7 @@
     if(typeof groupFor==='function'&&groupFor(id)){
       const keys=inspectorTab==='atmosphere'?Object.keys(visualDefaults).filter(k=>k.startsWith('atmosphere')):Object.keys(visualDefaults).filter(k=>!k.startsWith('atmosphere'));
       for(const member of screen.ids){const device=screens.get(member);if(!device)continue;for(const k of keys)device.visualSettings[k]=screen.visualSettings[k];if(inspectorTab==='atmosphere')device.sceneAtmospherePending=false;visualSettings(member,device);}
-    }else sendToScreen(id,{type:'SET_VISUAL',settings:screen.sceneAtmospherePending?{...screen.visualSettings,atmosphereSound:false}:screen.visualSettings});
+    }else if(!screen.sceneVisualPending)sendToScreen(id,{type:'SET_VISUAL',settings:screen.sceneAtmospherePending?{...screen.visualSettings,atmosphereSound:false}:screen.visualSettings});
   }
   function visualPanel(id,screen,editing=false) {
     const panel=document.createElement('details');
@@ -312,7 +312,7 @@
         const option=document.createElement('option'); option.value=id; option.textContent=t(label); frameSelect.append(option);
       }
       frameSelect.value=screen.frameId || 'original';
-      frameSelect.addEventListener('change',()=>{screen.frameId=frameSelect.value;sendToScreen(screenId,{type:'SET_FRAME',frameId:screen.frameId});});
+      frameSelect.addEventListener('change',()=>{screen.frameId=frameSelect.value;if(!screen.sceneVisualPending)sendToScreen(screenId,{type:'SET_FRAME',frameId:screen.frameId});});
       actions.append(closeButton);
       if(screen.remote){const link=document.createElement('button');link.type='button';link.className='screenAction screenLink';link.title=t('Показать ссылки подключения');link.setAttribute('aria-label',link.title);link.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg>';link.onclick=e=>{e.stopPropagation();showNetworkLinks(screenId).catch(e=>say(e.message));};actions.append(link);}
       actions.append(renameButton);

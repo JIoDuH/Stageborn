@@ -208,3 +208,14 @@ test('pointer animation stops when cleared or presentation disposed',async()=>{c
 test('pointer reaches static state after five seconds without scheduling another frame',async()=>{const {context}=harness();const tools=require('../src/battlemap/map-tools.js');context.stagebornBattlemapTools={...tools,pointerAnimating:()=>false};let requested=0;context.requestAnimationFrame=()=>++requested;context.cancelAnimationFrame=()=>{};const doc=model.createMapDocument();await context.openBattlemap(new Blob(['image']),doc);context.setBattlemapTool(doc.id,{kind:'pointer',a:{x:10,y:10}});assert.equal(requested,0);});
 
 test('camera updates retain pointer and ruler on the same map',async()=>{const {context}=harness();context.stagebornBattlemapTools=require('../src/battlemap/map-tools.js');const doc=model.createMapDocument();await context.openBattlemap(new Blob(['image']),doc);const frames=[];context.stagebornBattlemapPainter.paint=(ctx,img,d,v,o)=>frames.push(o.tool);context.setBattlemapTool(doc.id,{kind:'measure',a:{x:10,y:10},b:{x:20,y:30}});doc.view.zoom=2;assert.equal(context.updateBattlemap(doc),true);assert.equal(frames.at(-1).kind,'measure');assert.equal(frames.at(-1).b.y,30);context.setBattlemapTool(doc.id,{kind:'pointer',a:{x:50,y:50}});const start=frames.at(-1).startedAt;doc.view.zoom=3;assert.equal(context.updateBattlemap(doc),true);assert.equal(frames.at(-1).startedAt,start);});
+
+test('preparing a scene map leaves the currently displayed map untouched until commit',async()=>{
+ const {context,calls}=harness(),file=new Blob(['image']),doc=model.createMapDocument();
+ await context.openBattlemap(file,doc);
+ const generation=context.visualGeneration;
+ const prepared=await context.openBattlemap(file,doc,[],'image',new AbortController().signal);
+ assert.ok(prepared.el);assert.equal(context.visualGeneration,generation);
+ assert.equal(calls.commit,1);assert.equal(calls.disconnect,0);assert.equal(context.pendingMedia,null);
+ prepared.commit();
+ assert.equal(calls.commit,2);assert.equal(calls.disconnect,1);
+});

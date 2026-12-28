@@ -58,5 +58,28 @@ test('remote heartbeat requests are single-flight across timer and EventSource e
 });
 
 test('a stalled heartbeat aborts and releases the single-flight slot for reconnect',async()=>{
- const timers=[],intervals=[],requests=[],streams=[];const context=vm.createContext({window:{},location:{search:'?token=abcdefghijklmnopqrstuvwxyz',pathname:'/'},URLSearchParams,WeakMap,Map,Blob,AbortController,EventSource:class{constructor(){streams.push(this);}},console:{warn(){}},setInterval(fn){intervals.push(fn);},setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},fetch(url,opts){requests.push(url);if(url.includes('/remote/ping'))return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('timeout'))));return Promise.resolve({ok:true,json:async()=>({})});}});vm.runInContext(source,context);const channel=context.window.stagebornNetwork.remote(),messages=[];channel.onmessage=e=>messages.push(e.data.type);intervals[0]();timers[0]();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(messages,['DISCONNECTED']);intervals[0]();assert.equal(requests.filter(x=>x.includes('/remote/ping')).length,2);timers[1]();await new Promise(resolve=>setImmediate(resolve));
+ const timers=[],intervals=[],requests=[],streams=[];const context=vm.createContext({window:{},location:{search:'?token=abcdefghijklmnopqrstuvwxyz',pathname:'/'},URLSearchParams,WeakMap,Map,Blob,AbortController,EventSource:class{constructor(){streams.push(this);}},console:{warn(){}},setInterval(fn){intervals.push(fn);},setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},fetch(url,opts){requests.push(url);if(url.includes('/remote/ping'))return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('timeout'))));return Promise.resolve({ok:true,json:async()=>({})});}});vm.runInContext(source,context);const channel=context.window.stagebornNetwork.remote(),messages=[];channel.onmessage=e=>messages.push(e.data.type);intervals[0]();timers[0]();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(messages,['NETWORK_RECONNECTING']);intervals[0]();assert.equal(requests.filter(x=>x.includes('/remote/ping')).length,2);timers[1]();await new Promise(resolve=>setImmediate(resolve));
+});
+
+test('a temporary transport failure keeps the same document and announces only a resume',async()=>{
+ const streams=[],intervals=[],posts=[],messages=[];
+ let status=200;
+ const env=vm.createContext({window:{},location:{search:'?token=abcdefghijklmnopqrstuvwxyz',pathname:'/'},URLSearchParams,WeakMap,Map,Blob,AbortController,
+   EventSource:class{constructor(){streams.push(this);}},console,setInterval(fn){intervals.push(fn);},setTimeout,clearTimeout,
+   async fetch(url,opts){if(url.includes('/remote/send'))posts.push(JSON.parse(opts.body).type);return {ok:status===200,status,json:async()=>({})};}});
+ vm.runInContext(source,env);
+ const channel=env.window.stagebornNetwork.remote();channel.onmessage=e=>messages.push(e.data.type);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ streams[0].onopen();await flush();
+ assert.deepEqual(posts,['READY']);
+ streams[0].onerror();streams[0].onerror();await flush();
+ for(let i=0;i<3;i++){intervals[0]();await flush();}
+ assert.deepEqual(messages,['NETWORK_RECONNECTING']);
+ assert.deepEqual(posts,['READY']);
+ streams[0].onopen();await flush();intervals[0]();await flush();
+ assert.deepEqual(posts,['READY','NETWORK_RESUMED']);
+ assert.deepEqual(messages,['NETWORK_RECONNECTING']);
+ status=403;intervals[0]();await flush();
+ streams[0].onmessage({data:JSON.stringify({type:'DISCONNECTED'})});
+ assert.deepEqual(messages,['NETWORK_RECONNECTING','DISCONNECTED']);
 });

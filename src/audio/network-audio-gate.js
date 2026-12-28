@@ -1,6 +1,6 @@
 // Web Audio and HTMLMediaElement playback can have different autoplay policies.
 function createNetworkAudioGate(button){
-  let unlocked=false, pending=false, generation=0, lastState;
+  let unlocked=false, pending=false, generation=0, lastState,recoveryTimer;
   const message=button.querySelector('small');
   const initial='Без нажатия браузер может заблокировать звук.';
   function publish(force=false){
@@ -11,6 +11,7 @@ function createNetworkAudioGate(button){
     }
   }
   function reset(failed=false){
+    clearTimeout(recoveryTimer);recoveryTimer=undefined;
     generation++;
     unlocked=false;
     pending=false;
@@ -19,6 +20,19 @@ function createNetworkAudioGate(button){
     message.textContent=window.stagebornUI.t(failed?'Браузер не разрешил звук. Нажмите, чтобы повторить.':initial);
     refreshGains();
     publish();
+  }
+  function onContextStateChange(){
+    if(!unlocked){publish();return;}
+    const ctx=mixer?.ctx;
+    if(ctx?.state==='running'){clearTimeout(recoveryTimer);recoveryTimer=undefined;publish();return;}
+    if(recoveryTimer!==undefined)return;
+    // Interruptions (sleep, backgrounding, temporary device changes) do not
+    // revoke the user's gesture. Only request another click if recovery fails.
+    ctx?.resume().catch(()=>{});
+    recoveryTimer=setTimeout(()=>{
+      recoveryTimer=undefined;
+      if(unlocked&&ctx?.state!=='running')reset(true);
+    },2000);
   }
   button.hidden=false;
   button.onclick=async()=>{
@@ -70,7 +84,7 @@ function createNetworkAudioGate(button){
       probe?.pause();
     }
   };
-  return {publish,reset,get unlocked(){return unlocked;}};
+  return {publish,reset,onContextStateChange,get unlocked(){return unlocked;}};
 }
 const networkAudioGate=window.stagebornNetwork?.token
   ?createNetworkAudioGate(document.getElementById('networkAudioGate')):null;

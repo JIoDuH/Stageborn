@@ -144,7 +144,7 @@ test('assign saved scene to existing local and network devices without reconnect
  assert.equal(h.remote.playlist[0].file,h.file);assert.equal(h.remote.sceneAtmospherePending,true);
  assert.equal(h.physical.battlemap,undefined);assert.equal(h.physical.battlemapConfirmed,undefined);
  assert.equal(h.screens.get('old'),h.old);assert.deepEqual(h.closed,[]);assert.deepEqual(h.released,['phone','wall']);
- assert.ok(h.messages.some(([id,type])=>id==='phone'&&type==='SCENE_HOLD'));assert.ok(!h.messages.some(([id])=>id==='old'||id==='controller'));
+ assert.ok(!h.messages.some(([id,type])=>['SCENE_HOLD','OPEN_FILE','OPEN_BATTLEMAP','CLEAR_SCREEN','SET_VISUAL','SET_FRAME'].includes(type)));assert.ok(!h.messages.some(([id])=>id==='old'||id==='controller'));
 });
 test('reject wrong device types and duplicate assignment without touching existing screens',async()=>{
  for(const assignments of [['wall','phone'],['phone','phone'],['phone','controller'],['phone','missing']]){
