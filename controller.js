@@ -2545,7 +2545,7 @@
     const list=document.querySelector('#effectList'), items=effects.get(activeScreenId)||[], running=activeEffects.get(activeScreenId)||new Set();
     const screen=typeof targetFor==='function'?targetFor(activeScreenId):screens.get(activeScreenId);
     const connected=!!screen?.ready&&!screen.window?.closed;
-    const w=list.clientWidth||220,h=list.clientHeight||180;const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
+    const w=list.clientWidth||220,h=Math.max(180,Math.round(w*0.8));const maxCols=Math.max(1,Math.floor((w+4)/64)),maxRows=Math.max(1,Math.floor((h+4)/48)),cap=maxCols*maxRows;
     const pages=Math.max(1,Math.ceil(items.length/cap)),page=Math.max(0,Math.min(effectPages.get(activeScreenId)||0,pages-1));effectPages.set(activeScreenId,page);
     const shown=items.slice(page*cap,(page+1)*cap),count=shown.length;
     // Choose a sensible aspect ratio, never reserve more columns than visible pads.
@@ -2554,7 +2554,7 @@
     const rows=Math.max(1,Math.ceil(count/cols)),base=Math.max(1,Math.floor(count/rows)),extra=count%rows;
     const tracks=extra?base*(base+1):base;
     list.style.gridTemplateColumns=`repeat(${tracks},minmax(0,1fr))`;
-    list.style.gridTemplateRows=`repeat(${rows},minmax(0,1fr))`;
+    list.style.gridTemplateRows=`repeat(${rows},${Math.max(48,Math.floor((h-4*(rows-1))/rows))}px)`;
     let row=0,used=0;
     list.replaceChildren();for(const item of shown){
       const rowLength=base+Number(row<extra);
