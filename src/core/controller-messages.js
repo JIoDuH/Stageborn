@@ -37,6 +37,7 @@
     if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&!screen.window?.closed&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
     if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncPlayer.receive(data);
     if(typeof syncPlayer!=='undefined'&&(data.type==='READY'||(data.type==='NETWORK_PRESENCE'&&!data.online)||(data.type==='AUDIO_GATE'&&data.state!=='running')))syncPlayer.lost(data.screenId);
+    if(data.type==='NETWORK_PAIR_REQUEST'){if(screen.remote)approveNetworkConnection(data.screenId,screen,data);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='NETWORK_RESUMED'){if(screen.remote){if(!screen.everReady)return handleMessage({...data,type:'READY'});screen.ready=true;sendToScreen(data.screenId,{type:'AUDIO_GATE_QUERY'});renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}

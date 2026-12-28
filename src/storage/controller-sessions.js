@@ -48,14 +48,14 @@
       return [{file,name:pad.name,icon:pad.icon,volume:pad.volume,loop:pad.loop}];
     });
     const saveMap=screen=>{if(!screen.battlemap||screen.battlemapWorld)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
-    const saved = (onlyGroup?onlyGroup.ids.map(id=>[id,screens.get(id)]).filter(([,s])=>!!s):[...screens].filter(([id])=>id!=='controller')).map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
+    const saved = (onlyGroup?onlyGroup.ids.map(id=>[id,screens.get(id)]).filter(([,s])=>!!s):[...screens].filter(([id])=>id!=='controller')).map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,alias:screen.remote?.alias,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.battlemap&&!screen.battlemapWorld?null:screen.visualFile ? key(screen.visualFile) : null,
       battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of (onlyGroup?onlyGroup.ids.map(id=>screens.get(id)).filter(Boolean):screens.values())) if(screen.visualFile && key(screen.visualFile)==null) missing++;
-    if(onlyGroup){const group={name:onlyGroup.name,kind:onlyGroup.kind,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,...row})=>row),groups:[group],active:0};}
+    if(onlyGroup){const group={name:onlyGroup.name,kind:onlyGroup.kind,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,alias,...row})=>row),groups:[group],active:0};}
     const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
     const groups=typeof captureGroups==='function'?captureGroups(trackKeys,pads):[];
     return {missing,controller,screens:saved,groups,activeGroup:typeof screenGroups!=='undefined'?[...screenGroups.keys()].indexOf(activeScreenId):-1,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
@@ -150,7 +150,7 @@
       const tracks=resolveTracks(saved.tracks);
       let battlemap=null;
       if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
-      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene)delete config.token;
+      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene){delete config.token;delete config.alias;}
       if(saved.battlemap){delete config.webSource;}
       const assigned=sceneAssignments?.[index];
       if(assigned){
@@ -180,7 +180,11 @@
     if(sceneAssignments&&(!validSceneAssignments(item.screens,sceneAssignments)||reusedScene.some(({id,screen})=>screens.get(id)!==screen))){
       discardOpened();return say(t('Назначенный экран больше недоступен.'));
     }
+    // An explicit scene switch retires fully replaced live scenes, not saved
+    // templates, ordinary groups, or partially occupied scenes.
+    const replaced=typeof fullyReplacedScenes==='function'&&item.kind!=='group'?fullyReplacedScenes(reusedScene.map(entry=>entry.id)):[];
     for(const {id,screen,config} of reusedScene)applySceneToExistingScreen(id,screen,config);
+    for(const group of replaced)if(!group.ids.length)deleteGroup(group);
     // Switch reused views to World without destroying the authenticated page.
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       try{await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none'});}

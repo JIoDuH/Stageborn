@@ -76,14 +76,42 @@
   }
   async function openNetwork(saved=null){
     const n=window.stagebornNetwork,id='screen-'+nextScreenNumber++;
-    const info=await n.request('/network/create',{id,token:saved?.token});
+    const info=await n.request('/network/create',{id,token:saved?.token,alias:saved?.alias});
     n.invalidate(info.token);
-    const remote={token:info.token,queue:Promise.resolve(),closed:false};
+    const remote={token:info.token,alias:info.alias,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
     screens.set(id,{displayNumber:freeDisplayNumber(),window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,sceneAtmospherePending:!!saved?.sceneAtmospherePending,sceneVisualPending:!!saved?.sceneVisualPending,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
-  document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};
+  function nextNetworkAlias(){
+    const used=new Set([...screens.values()].map(screen=>screen.remote?.alias));
+    let i=1;while(used.has('screen-'+i))i++;return 'screen-'+i;
+  }
+  function normalizeNetworkAlias(value){
+    let alias=value.trim().toLowerCase();
+    if(alias.startsWith('http://')){
+      try{const u=new URL(alias);if(u.port!=='8766'||u.username||u.password||u.search||u.hash||!u.pathname.startsWith('/s/'))return null;alias=u.pathname.slice(3);}catch{return null;}
+    }
+    return /^[a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?$/.test(alias)?alias:null;
+  }
+  async function createNamedNetworkScreen(){
+    const initial=nextNetworkAlias();
+    const entered=await askDialog('Адрес сетевого экрана (после /s/)',initial,'Создать');
+    if(entered===null)return;
+    const alias=normalizeNetworkAlias(entered);
+    if(!alias)return say(t('Адрес: 1–20 латинских букв, цифр или дефисов.'));
+    if([...screens.values()].some(s=>s.remote?.alias===alias&&!s.remote.closed))return say(t('Этот адрес сетевого экрана уже занят.'));
+    try{await showNetworkLinks(await openNetwork({alias}));}catch(e){say(t('Сетевой экран недоступен: ')+e.message);}
+  }
+  async function approveNetworkConnection(id,screen,data){
+    if(!screen.remote||!/^[-_A-Za-z0-9]{24}$/.test(data.requestId)||data.alias!==screen.remote.alias)return;
+    const approved=!!await askDialog(t('Разрешить подключение к сетевому экрану?')+'\n'+getScreenName(id)+' · '+String(data.ip||'').slice(0,80),null,'Разрешить');
+    if(screens.get(id)!==screen||screen.remote.closed)return;
+    const n=window.stagebornNetwork;
+    try{await n.request(n.endpoint('/network/pair',screen.remote.token),{requestId:data.requestId,approved});}
+    catch(error){say(t('Запрос подключения истёк или недоступен.')+' '+error.message);}
+  }
+  document.querySelector('#openNetwork').onclick=createNamedNetworkScreen;
   document.querySelector('#openScreen').onclick = () => {
     if (!openScreen()) say('Разреши всплывающие окна для Stageborn.');
   };

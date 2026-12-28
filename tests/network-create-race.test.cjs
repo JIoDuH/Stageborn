@@ -8,11 +8,11 @@ function setup(){
   const peers=new Map();
   let release;
   const startup=new Promise(resolve=>{release=resolve;});
-  const ctx=vm.createContext({peers,URL,codeForToken:require('../src/network/screen-links.cjs').codeForToken,startLan:()=>startup,body:async req=>req.payload,
+  const ctx=vm.createContext({peers,URL,codeForToken:require('../src/network/screen-links.cjs').codeForToken,availableAlias:require('../src/network/screen-pairing.cjs').availableAlias,startLan:()=>startup,body:async req=>req.payload,
     reply:(res,status,data)=>{res.status=status;res.data=data;},
     require:()=>({addresses:()=>[]})});
   vm.runInContext(source.slice(source.indexOf('async function local('),source.indexOf('module.exports=')),ctx);
-  const create=(id,token)=>{const res={};return ctx.local({headers:{'x-stageborn-network':'1'},url:'/network/create',method:'POST',payload:{id,token}},res,'.').then(()=>res);};
+  const create=(id,token,alias)=>{const res={};return ctx.local({headers:{'x-stageborn-network':'1'},url:'/network/create',method:'POST',payload:{id,token,alias}},res,'.').then(()=>res);};
   return {peers,release,create};
 }
 test('concurrent creation cannot exceed eight peers',async()=>{
@@ -31,4 +31,10 @@ test('concurrent requests cannot replace a peer with the same token',async()=>{
   const results=await Promise.all([first,second]);
   assert.deepEqual(results.map(r=>r.status),[200,400]);
   assert.equal(h.peers.get(token).id,'screen-1');
+});
+
+test('concurrent creation cannot take the same friendly address',async()=>{
+ const h=setup();const a=h.create('screen-1','a'.repeat(24),'table'),b=h.create('screen-2','b'.repeat(24),'table');
+ await Promise.resolve();h.release();const result=await Promise.all([a,b]);
+ assert.deepEqual(result.map(r=>r.status),[200,409]);assert.equal(h.peers.size,1);
 });

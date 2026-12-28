@@ -171,3 +171,12 @@ test('opening an empty scene restores its typed container without opening or cha
  h.context.restoreSessionEffects=()=>{};h.context.selectGroup=g=>assert.equal(g.id,'empty');
  assert.equal(await h.api.restoreSession(item,false,true,[]),true);assert.deepEqual(h.closed,[]);assert.deepEqual(h.released,[]);assert.deepEqual(h.messages,[]);assert.equal(h.screens.get('old'),h.old);
 });
+
+test('opening a scene retires the fully replaced live instance only after reassignment',async()=>{
+ const h=assignmentSetup(),retired=[],source={ids:['phone','wall'],kind:'scene',name:'Tavern'};
+ h.context.fullyReplacedScenes=ids=>{assert.deepEqual([...ids],['phone','wall']);return [source];};
+ h.context.releaseScreenState=id=>{source.ids=source.ids.filter(member=>member!==id);};
+ h.context.deleteGroup=g=>{assert.equal(g.ids.length,0);retired.push(g);};
+ assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),true);
+ assert.deepEqual(retired,[source]);assert.equal(h.remote.remote.token,'keep-token');assert.equal(h.screens.get('wall'),h.physical);
+});

@@ -3,6 +3,7 @@ const {receiverURL,receiverPreferences,openReceiver}=require('../src/main/receiv
 const url='http://192.168.1.10:8766/s/abcdefghijklmnopqrstuvwx';
 test('receiver accepts Stageborn screen links only',()=>{
  assert.equal(receiverURL(['app','--receiver',url]),url);
+ assert.equal(receiverURL(['app','--receiver','http://192.168.1.10:8766/s/table']),'http://192.168.1.10:8766/s/table');
  const short='http://192.168.1.10:8766/7K4M2R8D5X';assert.equal(receiverURL(['app','--receiver',short]),short);
  assert.equal(receiverURL(['app']),null);
  for(const bad of [undefined,'file:///tmp/a','https://example.com:8766/s/abcdefghijklmnopqrstuvwx','http://example.com:8766/','http://user:pass@host:8766/s/abcdefghijklmnopqrstuvwx',url+'?x=1',url+'#x'])assert.throws(()=>receiverURL(['--receiver',bad]));

@@ -220,3 +220,14 @@ test('session restores empty groups and scenes, and reopening one saved scene re
   const data=env.captureGroups(()=>[]);const restored=env.restoreGroups(data,[],()=>[]);
   assert.equal(restored.length,2);assert.deepEqual([...restored.map(x=>x.kind)],['group','scene']);assert.ok(restored.every(g=>!g.ids.length));
 });
+
+test('scene replacement identifies only occupied scenes whose entire membership is assigned',()=>{
+ const {env}=groupRig();
+ const old=env.makeGroup('Tavern',['a','b'],{kind:'scene',sceneId:'saved'});
+ const partial=env.makeGroup('Cave',['c'],{kind:'scene'});
+ const empty=env.makeGroup('Empty',[],{kind:'scene'});
+ const group=env.makeGroup('Players',['d'],{kind:'group'});
+ assert.deepEqual([...env.fullyReplacedScenes(['a','b','d'])],[old]);
+ assert.deepEqual([...env.fullyReplacedScenes(['a'])],[]);
+ assert.deepEqual([...partial.ids],['c']);assert.equal(empty.ids.length,0);assert.equal(group.kind,'group');
+});

@@ -3565,14 +3565,42 @@
   }
   async function openNetwork(saved=null){
     const n=window.stagebornNetwork,id='screen-'+nextScreenNumber++;
-    const info=await n.request('/network/create',{id,token:saved?.token});
+    const info=await n.request('/network/create',{id,token:saved?.token,alias:saved?.alias});
     n.invalidate(info.token);
-    const remote={token:info.token,queue:Promise.resolve(),closed:false};
+    const remote={token:info.token,alias:info.alias,queue:Promise.resolve(),closed:false};
     const win={closed:false,async close(){this.closed=true;remote.stop?.();n.invalidate(remote.token);await n.request(n.endpoint('/network/close',remote.token),{});}};
     screens.set(id,{displayNumber:freeDisplayNumber(),window:win,remote,ready:false,name:saved?.name||null,frameId:saved?.frameId||'original',playlist:(saved?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name})),shuffleBag:[],playlistMode:saved?.playlistMode||'shuffle',currentTrackId:null,playing:false,paused:false,visualFile:saved?.visual||null,audioSettings:saved?.audio,sceneAtmospherePending:!!saved?.sceneAtmospherePending,sceneVisualPending:!!saved?.sceneVisualPending,visualSettings:{...visualDefaults,...saved?.visualSettings}});
     remote.stop=n.poll('/network/poll',remote.token,handleMessage,e=>say(e.message));selectScreen(id);return id;
   }
-  document.querySelector('#openNetwork').onclick=async()=>{try{await showNetworkLinks(await openNetwork());}catch(e){say('Сетевой экран недоступен: '+e.message);}};
+  function nextNetworkAlias(){
+    const used=new Set([...screens.values()].map(screen=>screen.remote?.alias));
+    let i=1;while(used.has('screen-'+i))i++;return 'screen-'+i;
+  }
+  function normalizeNetworkAlias(value){
+    let alias=value.trim().toLowerCase();
+    if(alias.startsWith('http://')){
+      try{const u=new URL(alias);if(u.port!=='8766'||u.username||u.password||u.search||u.hash||!u.pathname.startsWith('/s/'))return null;alias=u.pathname.slice(3);}catch{return null;}
+    }
+    return /^[a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?$/.test(alias)?alias:null;
+  }
+  async function createNamedNetworkScreen(){
+    const initial=nextNetworkAlias();
+    const entered=await askDialog('Адрес сетевого экрана (после /s/)',initial,'Создать');
+    if(entered===null)return;
+    const alias=normalizeNetworkAlias(entered);
+    if(!alias)return say(t('Адрес: 1–20 латинских букв, цифр или дефисов.'));
+    if([...screens.values()].some(s=>s.remote?.alias===alias&&!s.remote.closed))return say(t('Этот адрес сетевого экрана уже занят.'));
+    try{await showNetworkLinks(await openNetwork({alias}));}catch(e){say(t('Сетевой экран недоступен: ')+e.message);}
+  }
+  async function approveNetworkConnection(id,screen,data){
+    if(!screen.remote||!/^[-_A-Za-z0-9]{24}$/.test(data.requestId)||data.alias!==screen.remote.alias)return;
+    const approved=!!await askDialog(t('Разрешить подключение к сетевому экрану?')+'\n'+getScreenName(id)+' · '+String(data.ip||'').slice(0,80),null,'Разрешить');
+    if(screens.get(id)!==screen||screen.remote.closed)return;
+    const n=window.stagebornNetwork;
+    try{await n.request(n.endpoint('/network/pair',screen.remote.token),{requestId:data.requestId,approved});}
+    catch(error){say(t('Запрос подключения истёк или недоступен.')+' '+error.message);}
+  }
+  document.querySelector('#openNetwork').onclick=createNamedNetworkScreen;
   document.querySelector('#openScreen').onclick = () => {
     if (!openScreen()) say('Разреши всплывающие окна для Stageborn.');
   };
@@ -3627,14 +3655,14 @@
       return [{file,name:pad.name,icon:pad.icon,volume:pad.volume,loop:pad.loop}];
     });
     const saveMap=screen=>{if(!screen.battlemap||screen.battlemapWorld)return undefined;try{return globalThis.stagebornBattlemapPersistence.serialize(screen.battlemap,key);}catch{missing++;return undefined;}};
-    const saved = (onlyGroup?onlyGroup.ids.map(id=>[id,screens.get(id)]).filter(([,s])=>!!s):[...screens].filter(([id])=>id!=='controller')).map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
+    const saved = (onlyGroup?onlyGroup.ids.map(id=>[id,screens.get(id)]).filter(([,s])=>!!s):[...screens].filter(([id])=>id!=='controller')).map(([sid,screen])=>({name:getScreenName(sid),effects:pads(sid),type:screen.remote?'network':'window',token:screen.remote?.token,alias:screen.remote?.alias,frameId:screen.frameId||'original',audio:{...audioSettings(sid,screen)},
       visualSettings:{...visualDefaults,...screen.visualSettings},
       webSource:!screen.remote&&screen.webURL?{url:screen.webURL}:undefined,
       visual:screen.battlemap&&!screen.battlemapWorld?null:screen.visualFile ? key(screen.visualFile) : null,
       battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of (onlyGroup?onlyGroup.ids.map(id=>screens.get(id)).filter(Boolean):screens.values())) if(screen.visualFile && key(screen.visualFile)==null) missing++;
-    if(onlyGroup){const group={name:onlyGroup.name,kind:onlyGroup.kind,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,...row})=>row),groups:[group],active:0};}
+    if(onlyGroup){const group={name:onlyGroup.name,kind:onlyGroup.kind,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,alias,...row})=>row),groups:[group],active:0};}
     const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
     const groups=typeof captureGroups==='function'?captureGroups(trackKeys,pads):[];
     return {missing,controller,screens:saved,groups,activeGroup:typeof screenGroups!=='undefined'?[...screenGroups.keys()].indexOf(activeScreenId):-1,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
@@ -3729,7 +3757,7 @@
       const tracks=resolveTracks(saved.tracks);
       let battlemap=null;
       if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
-      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene)delete config.token;
+      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene){delete config.token;delete config.alias;}
       if(saved.battlemap){delete config.webSource;}
       const assigned=sceneAssignments?.[index];
       if(assigned){
@@ -3759,7 +3787,11 @@
     if(sceneAssignments&&(!validSceneAssignments(item.screens,sceneAssignments)||reusedScene.some(({id,screen})=>screens.get(id)!==screen))){
       discardOpened();return say(t('Назначенный экран больше недоступен.'));
     }
+    // An explicit scene switch retires fully replaced live scenes, not saved
+    // templates, ordinary groups, or partially occupied scenes.
+    const replaced=typeof fullyReplacedScenes==='function'&&item.kind!=='group'?fullyReplacedScenes(reusedScene.map(entry=>entry.id)):[];
     for(const {id,screen,config} of reusedScene)applySceneToExistingScreen(id,screen,config);
+    for(const group of replaced)if(!group.ids.length)deleteGroup(group);
     // Switch reused views to World without destroying the authenticated page.
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       try{await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none'});}
@@ -4123,6 +4155,10 @@
     if(group.run)syncPlayer.volume(group.run,groupGain(group,'music'));
     for(const item of overlays.values())if(item.owner===group.id)syncPlayer.volume(item.run,item.volume*groupGain(group,item.bus)/100);
   }
+  function fullyReplacedScenes(ids){
+    const moved=new Set(ids);
+    return [...screenGroups.values()].filter(g=>g.kind==='scene'&&g.ids.length&&g.ids.every(id=>moved.has(id)));
+  }
   function removeGroupMember(id){
     syncPlayer.lost(id);
     const group=groupOfScreen(id);
@@ -4317,6 +4353,7 @@
     if(data.type==='BATTLEMAP_ACK'){if(!screen.remote&&!screen.window?.closed&&typeof battlemapCommands!=='undefined')battlemapCommands?.accept(data.screenId,data.requestId,data.ok);return;}
     if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncPlayer.receive(data);
     if(typeof syncPlayer!=='undefined'&&(data.type==='READY'||(data.type==='NETWORK_PRESENCE'&&!data.online)||(data.type==='AUDIO_GATE'&&data.state!=='running')))syncPlayer.lost(data.screenId);
+    if(data.type==='NETWORK_PAIR_REQUEST'){if(screen.remote)approveNetworkConnection(data.screenId,screen,data);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='NETWORK_RESUMED'){if(screen.remote){if(!screen.everReady)return handleMessage({...data,type:'READY'});screen.ready=true;sendToScreen(data.screenId,{type:'AUDIO_GATE_QUERY'});renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
@@ -5411,7 +5448,7 @@
   async function chooseSceneAssignments(item,candidates){
     const defaults=defaultSceneAssignments(item.screens,candidates,scenePlacements.get(item.id));
     return sceneDialog(t('Назначение экранов')+' · '+item.name,form=>{
-      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Сохранённые сцены и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
+      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Полностью заменённые активные сцены исчезнут; сохранённые шаблоны и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
       const fields=item.screens.map((slot,i)=>{
         const label=document.createElement('label'),select=document.createElement('select');
         label.textContent=(i+1)+'. '+(slot.name||t('Экран'))+' · '+t(slot.type==='network'?'Сетевой экран':'Локальный экран');

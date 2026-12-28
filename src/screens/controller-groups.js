@@ -161,6 +161,10 @@
     if(group.run)syncPlayer.volume(group.run,groupGain(group,'music'));
     for(const item of overlays.values())if(item.owner===group.id)syncPlayer.volume(item.run,item.volume*groupGain(group,item.bus)/100);
   }
+  function fullyReplacedScenes(ids){
+    const moved=new Set(ids);
+    return [...screenGroups.values()].filter(g=>g.kind==='scene'&&g.ids.length&&g.ids.every(id=>moved.has(id)));
+  }
   function removeGroupMember(id){
     syncPlayer.lost(id);
     const group=groupOfScreen(id);

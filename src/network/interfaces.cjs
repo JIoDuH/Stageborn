@@ -10,11 +10,11 @@ function classify(name,platform=process.platform,wireless=false){
  if (/ethernet|^eth\d|^en[opsx]|^em\d|^eno|^ens|проводное/.test(n)) return ['ethernet','Проводное подключение (Ethernet)',0];
  return ['other','Другой сетевой интерфейс',6];
 }
-function addresses(id,token,interfaces=os.networkInterfaces()){
+function addresses(id,token,interfaces=os.networkInterfaces(),alias=null){
  return Object.entries(interfaces).flatMap(([name,entries])=>{
  const wireless=process.platform==='linux'&&fs.existsSync(path.join('/sys/class/net',name,'wireless'));
  const [type,label,rank]=classify(name,process.platform,wireless);
- return (entries||[]).filter(x=>(x.family==='IPv4'||x.family===4)&&!x.internal&&!/^169\.254\./.test(x.address)&&x.address!=='0.0.0.0').map(x=>({name,type,label,rank,ip:x.address,url:`http://${x.address}:8766/${codeForToken(token)}`}));
+ return (entries||[]).filter(x=>(x.family==='IPv4'||x.family===4)&&!x.internal&&!/^169\.254\./.test(x.address)&&x.address!=='0.0.0.0').map(x=>({name,type,label,rank,ip:x.address,url:`http://${x.address}:8766/${alias?'s/'+alias:codeForToken(token)}`}));
  }).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name)||a.ip.localeCompare(b.ip));
 }
 module.exports={classify,addresses};

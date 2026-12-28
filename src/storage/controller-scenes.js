@@ -92,7 +92,7 @@
   async function chooseSceneAssignments(item,candidates){
     const defaults=defaultSceneAssignments(item.screens,candidates,scenePlacements.get(item.id));
     return sceneDialog(t('Назначение экранов')+' · '+item.name,form=>{
-      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Сохранённые сцены и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
+      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Полностью заменённые активные сцены исчезнут; сохранённые шаблоны и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
       const fields=item.screens.map((slot,i)=>{
         const label=document.createElement('label'),select=document.createElement('select');
         label.textContent=(i+1)+'. '+(slot.name||t('Экран'))+' · '+t(slot.type==='network'?'Сетевой экран':'Локальный экран');
