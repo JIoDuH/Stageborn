@@ -29,9 +29,11 @@
       return;
     }
     const target=screens.get(screenId);
+    if(target?.sceneMusic&&['STOP_AUDIO','PAUSE_AUDIO','RESUME_AUDIO','SEEK_AUDIO'].includes(message.type))return groupMusicCommand(target,message,screenId);
     if (['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_RULER','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_VIEWPORT_REQUEST'].includes(message.type)) {
       if(screenId==='controller'||!target?.ready||target.remote||target.window?.closed)return;
     } else if (target && ['OPEN_FILE','CLEAR_SCREEN'].includes(message.type)) {
+      if(target.sceneVisualPending)target.sceneVisualPending=false;
       if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);
       if(typeof battlemapFreezeCommands!=='undefined')battlemapFreezeCommands?.invalidate(screenId);
       delete target.battlemapConfirmed;

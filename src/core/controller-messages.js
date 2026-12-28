@@ -22,6 +22,8 @@
     if(typeof syncPlayer!=='undefined'&&(data.type==='READY'||(data.type==='NETWORK_PRESENCE'&&!data.online)||(data.type==='AUDIO_GATE'&&data.state!=='running')))syncPlayer.lost(data.screenId);
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
+    // The retired HTML audio player may report its STOP after a scene run is bound.
+    if(screen.sceneMusic&&['MUSIC_TIME','AUDIO_ENDED','AUDIO_INTERRUPTED','AUDIO_BLOCKED','AUDIO_ERROR','AUDIO_PLAYING','AUDIO_PAUSED','AUDIO_STOPPED'].includes(data.type))return;
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
     if(data.type==='EFFECT_STATUS'){let set=activeEffects.get(data.screenId);if(!set)activeEffects.set(data.screenId,set=new Set());if(data.playing)set.add(data.effectId);else set.delete(data.effectId);if(data.screenId===activeScreenId)renderEffects();return;}
     if(data.type==='ATMOSPHERE_STATUS'){screen.atmosphereStatus=data.text;for(const node of document.querySelectorAll('[data-atmosphere-status]'))if(node.dataset.atmosphereStatus===data.screenId)node.textContent=window.stagebornUI.status(data.text);return;}
@@ -60,9 +62,12 @@
       // Restore only content explicitly assigned to this screen, never library selection.
       screen.restoring = false;
       const file = screen.visualFile;
+      if(screen.sceneVisualPending)sendToScreen(data.screenId,{type:'SCENE_HOLD'});
       if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
         screen.battlemapConfirmed=false;
         submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
+      } else if(screen.sceneVisualPending){
+        // The visual is prepared on explicit scene launch; do not start video on connection.
       } else if (file && !file.missing) {
         sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
       } else {

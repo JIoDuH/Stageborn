@@ -113,7 +113,7 @@
       const tracks=resolveTracks(saved.tracks);
       let battlemap=null;
       if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
-      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound};if(appendScene)delete config.token;
+      const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene)delete config.token;
       if(saved.battlemap){delete config.webSource;}
       let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&!s.window?.closed&&!s.remote.closed&&(saved.type==='network'||!saved.type)&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork(config);else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {

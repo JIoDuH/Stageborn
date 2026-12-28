@@ -1,11 +1,13 @@
 // One independent Web Audio source per group track or overlay, sharing the screen mixer.
-function createSyncReceiver({mixerForPlayback,read,now,reply}){
+function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer=(fn,delay)=>setTimeout(fn,delay),clearTimer=id=>clearTimeout(id)}){
   const tracks=new Map();
   function stop(id){
     const track=tracks.get(id);
     if(!track)return;
     tracks.delete(id);
     track.abort.abort();
+    if(track.timer!==undefined)clearTimer(track.timer);
+    track.cue?.dispose();
     if(track.source){
       track.source.onended=null;
       if(track.started)track.source.stop();
@@ -24,6 +26,11 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         if(track)return;
         track={abort:new AbortController()};
         tracks.set(id,track);
+        if(data.bus==='scene'){
+          const cue=await prepareCue(data,track.abort.signal);
+          if(tracks.get(id)!==track){cue.dispose();return;}
+          track.cue=cue;respond('SYNC_READY',{duration:1});return;
+        }
         const m=await mixerForPlayback();
         if(!m||!['effects','music'].includes(data.bus))throw Error();
         const bytes=await read(data.file,track.abort.signal);
@@ -41,8 +48,16 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         source.onended=()=>{if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}};
         respond('SYNC_READY',{duration:buffer.duration});
       }else if(track&&data.type==='SYNC_VOLUME'){track.volume=data.volume;if(track.gain)track.gain.gain.value=Math.min(1,Math.max(0,data.volume/100));
-      }else if(track?.source&&data.type==='SYNC_PING'){
+      }else if((track?.source||track?.cue)&&data.type==='SYNC_PING'){
         respond('SYNC_PONG',{clock:now(),sample:data.sample});
+      }else if(track?.cue&&data.type==='SYNC_START'&&!track.started){
+        const delay=data.at-now();if(!Number.isFinite(delay)||delay<=0)throw Error();
+        track.started=true;
+        track.timer=setTimer(async()=>{
+          if(tracks.get(id)!==track)return;
+          try{await track.cue.commit();if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}}
+          catch{if(tracks.get(id)===track){stop(id);respond('SYNC_FAILED');}}
+        },delay);respond('SYNC_ARMED');
       }else if(track?.source&&data.type==='SYNC_START'&&!track.started){
         const ctx=track.ctx;
         const delay=(data.at-now())/1000;
@@ -78,5 +93,6 @@ const syncReceiver=createSyncReceiver({
     if(!response.ok)throw Error();
     return response.arrayBuffer();
   },
+  prepareCue:prepareSceneCue,
   now:()=>performance.now(),reply:message=>channel.postMessage({...message,screenId})
 });

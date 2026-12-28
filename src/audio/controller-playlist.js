@@ -194,6 +194,7 @@
       resetPlaybackState(screen);
       renderPlaylist(); say(t('Оригинальный файл недоступен: ')+track.name); return;
     }
+    if(screen.sceneMusic)return playSceneTrack(screenId,screen,track);
     screen.shuffleBag = screen.shuffleBag.filter(id=>id!==track.id);
     screen.currentTrackId = track.id;
     screen.playing = true;
@@ -230,7 +231,7 @@
     if (!screen) return;
 
     if (!screen.playing) return;
-    if(typeof groupFor==='function'&&groupFor(musicId)){groupMusicCommand(screen,{type:'PAUSE_AUDIO'});renderPlaylist();return;}
+    if(typeof groupFor==='function'&&(groupFor(musicId)||screen.sceneMusic)){groupMusicCommand(screen,{type:'PAUSE_AUDIO'},screen.sceneMusic?musicId:null);renderPlaylist();return;}
 
     sendToScreen(musicId, { type: 'PAUSE_AUDIO' });
 
@@ -246,7 +247,7 @@
     if (!screen) return;
 
     if (!screen.paused || !screen.currentTrackId) return;
-    if(typeof groupFor==='function'&&groupFor(musicId)){groupMusicCommand(screen,{type:'RESUME_AUDIO'});renderPlaylist();return;}
+    if(typeof groupFor==='function'&&(groupFor(musicId)||screen.sceneMusic)){groupMusicCommand(screen,{type:'RESUME_AUDIO'},screen.sceneMusic?musicId:null);renderPlaylist();return;}
     const track=screen.playlist.find(item=>item.id===screen.currentTrackId);
     if(!track||track.file.missing){
       sendToScreen(musicId,{type:'STOP_AUDIO'});

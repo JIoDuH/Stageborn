@@ -1430,3 +1430,5 @@ dialog.scenePreviewDialog{width:min(790px,94vw);max-height:88vh;box-sizing:borde
 .sceneMissing{color:#e6a296}
 .scenePreviewDialog .dialogActions{display:flex;justify-content:flex-end}
 .sceneCard button.thumb{width:100%;padding:0;cursor:zoom-in}
+
+.sceneLaunch{width:100%;margin-bottom:4px;padding:5px;font-size:12px}

@@ -26,6 +26,8 @@ The renderer manifest defines concatenation order. Source sections retain the or
 
 Storage keys, IndexedDB schema, Electron application ID, IPC channels, screen tokens and media references are retained. This branch adds no runtime dependencies or storage migration.
 
+Scene launch uses the existing group synchronization protocol as a batch: every screen prepares its visual cue and every configured playlist prepares its first track; the controller waits for all readiness replies, probes each peer clock, and distributes one shared deadline. Before the start is armed, a failed or disconnected peer cancels the entire batch. After arming, audio runs remain independent. Scene cue timers use the calibrated device clock; audio sources use Web Audio scheduling. Video/visual presentation and atmosphere use browser scheduling, and no continuous drift correction is performed. Restored scenes hold their display until explicit launch; ordinary group templates do not. Sound pads are not launched automatically.
+
 Run `npm test` for the automated regression suite. CI verifies renderer generation, checks that generated bundles are synchronized, and runs the suite on Windows, Debian 12 and Debian 13. Coverage includes network races and cleanup retries, bounded event queues, media recovery and indexing, bounded restoration, thumbnail cancellation, audio routing, soundboard rendering, atmosphere workers, collision-grid behavior and transition fallbacks.
 
 Future architectural work should introduce explicit renderer state interfaces, isolated modules and documented event/command contracts without changing established public paths or storage formats.

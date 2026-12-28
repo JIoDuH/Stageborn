@@ -68,22 +68,34 @@
     group.playing=false;group.paused=false;
     if(reset){group.currentTrackId=null;group.musicTime=null;group.offset=0;}
   }
-  function playGroup(group,track,offset=0){
-    stopGroupMusic(group);
-    if(!track||!group.playlist.includes(track))return renderPlaylist();
-    group.currentTrackId=track.id;group.offset=offset;
-    group.shuffleBag=group.shuffleBag.filter(id=>id!==track.id);
-    const run=startShared(group.ids,track.file,'music',error=>{
-      if(group.run!==run)return;
-      group.run=null;group.playing=false;group.paused=false;
-      if(!error){playGroup(group,getNextTrack(group));}
-      else{group.currentTrackId=null;group.musicTime=null;renderPlaylist();}
-    },{volume:groupGain(group,'music'),offset});
-    group.run=run;group.playing=!!run;
-    if(!run)group.currentTrackId=null;
+  function synchronizedTrackSpec(target,ids,track,offset=0){
+    const group=groupFor(target.id)===target;
+    const playNext=()=>group?playGroup(target,getNextTrack(target)):playNextTrack(ids[0]);
+    const spec={ids,file:track.file,bus:'music',options:{volume:group?groupGain(target,'music'):100,offset},
+      done:error=>{
+        if(target.run!==spec.run)return;
+        target.run=null;target.playing=false;target.paused=false;
+        if(!error)playNext();
+        else{target.currentTrackId=null;target.musicTime=null;renderPlaylist();}
+      }};
+    return spec;
+  }
+  function bindSynchronizedTrack(target,track,spec,run,offset=0){
+    spec.run=run;target.run=run;target.offset=offset;
+    target.currentTrackId=run?track.id:null;target.playing=!!run;target.paused=false;
+    target.shuffleBag=target.shuffleBag.filter(id=>id!==track.id);
+  }
+  function playSynchronizedTrack(target,ids,track,offset=0){
+    stopGroupMusic(target);
+    if(!track||!target.playlist.includes(track))return renderPlaylist();
+    const spec=synchronizedTrackSpec(target,ids,track,offset);
+    const run=startShared(ids,track.file,'music',spec.done,spec.options);
+    bindSynchronizedTrack(target,track,spec,run,offset);
     renderPlaylist();
   }
-  function groupMusicCommand(group,message){
+  function playGroup(group,track,offset=0){return playSynchronizedTrack(group,group.ids,track,offset);}
+  function playSceneTrack(id,screen,track,offset=0){return playSynchronizedTrack(screen,[id],track,offset);}
+  function groupMusicCommand(group,message,personalId=null){
     if(message.type==='STOP_AUDIO'){stopGroupMusic(group);return;}
     if(message.type==='PAUSE_AUDIO'){
       const time=syncPlayer.position(group.run);
@@ -92,11 +104,57 @@
       stopGroupMusic(group,false);group.paused=true;return;
     }
     const track=group.playlist.find(t=>t.id===group.currentTrackId);
-    if(message.type==='RESUME_AUDIO')return playGroup(group,track,group.offset||0);
+    const play=(offset)=>personalId?playSceneTrack(personalId,group,track,offset):playGroup(group,track,offset);
+    if(message.type==='RESUME_AUDIO')return play(group.offset||0);
     if(message.type==='SEEK_AUDIO'){
       if(group.paused){group.offset=message.position;if(group.musicTime)group.musicTime.position=message.position;return;}
-      return playGroup(group,track,message.position);
+      return play(message.position);
     }
+  }
+  function cancelSceneLaunch(group){
+    const launch=group.launch;group.launch=null;
+    if(launch)for(const run of launch.runs||[])syncPlayer.stop(run);
+    renderScreens();renderPlaylist();
+  }
+  function launchScene(group){
+    if(group.kind!=='scene'||!screenGroups.has(group.id)||!group.ids.length)return;
+    if(group.launch)return cancelSceneLaunch(group);
+    const members=group.ids.map(id=>({id,screen:screens.get(id)}));
+    const unavailable=members.filter(({id,screen})=>!syncAvailable(id)||screen?.battlemap&&!screen.battlemapWorld&&!screen.battlemapConfirmed);
+    if(unavailable.length)return say(t('Сцена не готова: ')+unavailable.map(({id})=>getScreenName(id)).join(', '));
+    const specs=[],bindings=[],launch={runs:[],remaining:members.length};
+    for(const {id,screen} of members){
+      const map=screen.battlemap&&!screen.battlemapWorld;
+      const file=map?undefined:screen.visualFile;
+      if(file?.missing||file&&!files.includes(file))return say(t('Оригинальный файл недоступен: ')+file.name);
+      const kind=map?'map':file?mediaKind(file):'clear';
+      if(!['map','image','video','clear'].includes(kind))return say(t('Сцена не готова: ')+getScreenName(id));
+      specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,settings:{...screen.visualSettings},frameId:screen.frameId||'original'}},done:error=>{
+        if(group.launch!==launch)return;
+        if(error){cancelSceneLaunch(group);if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);return;}
+        screen.sceneAtmospherePending=false;screen.sceneVisualPending=false;
+        if(!--launch.remaining){group.launch=null;renderScreens();renderPlaylist();say(t('Сцена запущена: ')+group.name);}
+      }});
+    }
+    // Start the common playlist and each configured personal playlist at the same deadline.
+    for(const [target,ids] of [[group,group.ids],...members.map(({id,screen})=>[screen,[id]])]){
+      const track=target.playlistMode==='shuffle'?null:target.playlist.find(t=>!t.file.missing);
+      const candidates=target.playlist.filter(t=>!t.file.missing&&files.includes(t.file)&&isAudio(t.file));
+      if(target.playlist.length&&!candidates.length)return say(t('Выберите доступный аудиофайл'));
+      const chosen=candidates.includes(track)?track:target.playlistMode==='shuffle'?candidates[Math.floor(Math.random()*candidates.length)]:candidates[0];
+      if(!chosen)continue;
+      const spec=synchronizedTrackSpec(target,ids,chosen);const done=spec.done;spec.done=error=>{done(error);if(error&&group.launch===launch){cancelSceneLaunch(group);if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);}};bindings.push({target,chosen,spec,index:specs.length});specs.push(spec);
+    }
+    stopGroupMusic(group);
+    for(const {id,screen} of members){stopGroupMusic(screen);screen.sceneMusic=false;sendToScreen(id,{type:'STOP_AUDIO'});}
+    group.launch=launch;
+    const runs=syncPlayer.startBatch(specs,error=>{
+      if(error&&group.launch===launch){group.launch=null;renderScreens();renderPlaylist();if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);}
+    });
+    if(!runs){group.launch=null;return say(t('Сцена не готова: ')+group.name);}
+    launch.runs=runs;
+    for(const {target,chosen,spec,index} of bindings){if(target!==group)target.sceneMusic=true;bindSynchronizedTrack(target,chosen,spec,runs[index]);}
+    renderScreens();renderPlaylist();say(t('Подготовка сцены: ')+group.name);
   }
   function updateGroupAudio(group){
     if(group.run)syncPlayer.volume(group.run,groupGain(group,'music'));
@@ -107,7 +165,18 @@
     const group=groupOfScreen(id);
     if(group){group.ids=group.ids.filter(member=>member!==id);if(!group.ids.length)deleteGroup(group);}
   }
+  function releaseSceneVisual(id){
+    const screen=screens.get(id);if(!screen?.sceneVisualPending)return;
+    screen.sceneVisualPending=false;
+    if(!screen.ready)return;
+    const file=screen.visualFile;
+    if(screen.battlemap&&!screen.battlemapWorld)sendToScreen(id,{type:'SCENE_RELEASE'});
+    else if(file&&!file.missing)sendToScreen(id,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
+    else sendToScreen(id,{type:'CLEAR_SCREEN'});
+  }
   function deleteGroup(group){
+    if(group.launch)cancelSceneLaunch(group);
+    for(const id of group.ids)releaseSceneVisual(id);
     stopGroupMusic(group);
     for(const item of overlays.values())if(item.owner===group.id)syncPlayer.stop(item.run);
     screenGroups.delete(group.id);
@@ -126,6 +195,8 @@
     const old=groupOfScreen(id);
     if(old===group&&group){group.ids=insertScreen(group.ids,id,target,after);syncGroupSelection();return;}
     if(!old&&!group&&!target)return;
+    if(old?.launch)cancelSceneLaunch(old);if(group?.launch)cancelSceneLaunch(group);
+    if(old&&old!==group&&group?.kind!=='scene')releaseSceneVisual(id);
     if(old){for(const item of overlays.values())if(item.owner===old.id)syncPlayer.stop(item.run);stopGroupMusic(old);old.ids=old.ids.filter(x=>x!==id);if(!old.ids.length)deleteGroup(old);}
     if(group){stopGroupMusic(group);group.ids=insertScreen(group.ids,id,target,after);}
     else{
@@ -212,6 +283,7 @@
       const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t(group.kind==='scene'?'Сохранить сцену':'Сохранить группу');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
       const menu=document.createElement('button');menu.textContent='⋯';menu.title=t('Управление группой');menu.onclick=()=>{const r=menu.getBoundingClientRect();groupTools({clientX:r.left,clientY:r.bottom},group);};
       header.append(collapse,label,save,menu);section.append(header);
+      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?'Отменить запуск сцены':'Запустить сцену');launch.onclick=()=>launchScene(group);section.append(launch);}
       const content=document.createElement('div');content.className='screenGroupMembers';content.hidden=!!group.collapsed;
       for(const id of group.ids){const card=cards.get(id);if(card)content.append(card);}
       section.append(content);screenSelector.append(section);acceptScreenDrop(section,group);

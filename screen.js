@@ -930,6 +930,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   const mask=document.createElement('canvas');
   const transitionMask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
+  if(kind==='video')presentation.video=image;
   if(kind==='video')presentation.stopVideo=()=>cleanupBattlemap(()=>stopFrames?.(),()=>image.pause(),()=>image.removeAttribute('src'),()=>image.load());
   let stopFrames=null;
   presentation.redraw=()=>{
@@ -958,7 +959,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   presentation.observer.observe(stage);
   if(kind==='video'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
-    image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+    if(typeof sceneHold==='undefined'||!sceneHold)image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   };
   if(typeof animateVisual!=='function'||typeof visualSettings==='undefined'||visualSettings.transition==='none'||battlemapFrozen){commit();return true;}
@@ -1686,7 +1687,7 @@ function cancelTransition(){
 }
 function filterMedia(el){if(el)el.style.filter=`brightness(${visualSettings.brightness}%) contrast(${visualSettings.contrast}%) saturate(${visualSettings.saturation}%)`;}
 function applyVisual(){filterMedia(currentMedia);filterMedia(pendingMedia?.el);}
-function prepareMedia(file,kind,name){
+function prepareMedia(file,kind,name,hold=false){
   const el=document.createElement(kind==='image'?'img':'video');
   const url=mediaURL(file);
   const p={el,url,abort:null};
@@ -1700,13 +1701,13 @@ function prepareMedia(file,kind,name){
     el.addEventListener('error',fail,{once:true});
     if(kind==='video'){
       el.controls=false;el.disablePictureInPicture=true;el.disableRemotePlayback=true;el.addEventListener("contextmenu",e=>e.preventDefault());el.autoplay=false;el.playsInline=true;el.loop=true;el.preload='auto';if(window.stagebornNetwork?.token)el.muted=true;
-      el.addEventListener('loadeddata',loaded,{once:true});el.src=url;el.load();if(window.stagebornNetwork?.token)el.play().catch(()=>{});
+      el.addEventListener('loadeddata',loaded,{once:true});el.src=url;el.load();if(window.stagebornNetwork?.token&&!hold)el.play().catch(()=>{});
       if(el.readyState>=2)loaded();
     }else{el.alt=name||'';el.src=url;el.decode().then(loaded,fail);}
   });
   return p;
 }
-function commitMedia(p,kind,name){
+function commitMedia(p,kind,name,strict=false){
   if(kind!=='battlemap')freezeBattlemap(false);
   disposeBattlemap();
   const old=currentMedia,oldURL=currentURL;
@@ -1723,7 +1724,7 @@ function commitMedia(p,kind,name){
     el.addEventListener('error',()=>{if(currentMedia===el)report('Ошибка воспроизведения видео');});
     el.addEventListener('playing',()=>{if(currentMedia===el)report(name ? 'Воспроизведение: '+name : 'Воспроизводится видео.');});
     el.addEventListener('pause',()=>{if(currentMedia===el)report('Видео на паузе');});
-    routeMedia(el).then(()=>{if(currentMedia===el)return el.play();}).catch(()=>{if(currentMedia!==el)return;el.muted=true;el.play().catch(()=>report('Нажмите на экран для запуска видео'));report('Видео: автоматический запуск со звуком заблокирован');});
+    return routeMedia(el).then(()=>{if(currentMedia===el)return el.play();}).catch(error=>{if(strict)throw error;if(currentMedia!==el)return;el.muted=true;el.play().catch(()=>report('Нажмите на экран для запуска видео'));report('Видео: автоматический запуск со звуком заблокирован');});
   }else report(name ? 'Изображение открыто: '+name : 'Изображение открыто.');
 }
 async function transitionFile(file,kind,name,profile){
@@ -1833,6 +1834,46 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
 
 /* Управление видео */
 
+
+
+// A prepared scene stays private until its coordinated launch.
+let sceneHold=null;
+function setSceneHold(show){
+  if(!show){sceneHold?.remove();sceneHold=null;return;}
+  if(!sceneHold){sceneHold=document.createElement('div');sceneHold.className='sceneHold';document.body.append(sceneHold);}
+  sceneHold.textContent=window.stagebornUI.t('Ожидание запуска сцены…');
+  if(currentMedia?.tagName==='VIDEO')currentMedia.pause();
+  battlemapPresentation?.video?.pause();
+}
+// Prepare a scene's presentation without touching the live output until the common deadline.
+async function prepareSceneCue(data,signal){
+  const scene=data.scene||{},kind=scene.kind;
+  let pending=null,committed=false;
+  const dispose=()=>{if(pending&&!committed){pending.abort?.();disposeMedia(pending.el,pending.url);pending=null;}};
+  signal.addEventListener('abort',dispose,{once:true});
+  try{
+    if(kind==='map'){
+      if(window.stagebornNetwork?.token||!battlemapPresentation)throw Error('map not ready');
+    }else if(kind==='image'||kind==='video'){
+      if(!data.file)throw Error('missing visual');
+      pending=prepareMedia(data.file,kind,data.file.name,true);
+      await pending.ready;
+      if(signal.aborted)throw Error('cancelled');
+      await preloadFrame(scene.frameId||'original');
+      if(kind==='video'){await routeMedia(pending.el);if(!routeOK||mixer?.ctx.state!=='running')throw Error('audio not ready');}
+    }else if(kind!=='clear')throw Error('invalid scene cue');
+    if(signal.aborted)throw Error('cancelled');
+    return {dispose,async commit(){
+      if(signal.aborted)throw Error('cancelled');
+      if(kind==='map'&&!battlemapPresentation)throw Error('map not ready');
+      visualSettings={...visualSettings,...scene.settings};
+      frameTheme=scene.frameId||'original';
+      if(kind==='map'){const video=battlemapPresentation.video;if(video){video.currentTime=0;await video.play();}applyVisual();applyFrame();freezeBattlemap(false);syncAtmosphere();setSceneHold(false);return;}
+      if(kind==='clear'){clearScreen(true);setSceneHold(false);return;}
+      cancelTransition();committed=true;await commitMedia(pending,kind,data.file.name,true);setSceneHold(false);
+    }};
+  }catch(error){dispose();throw error;}
+}
 function togglePlay() {
   if (!currentMedia || currentMedia.tagName !== 'VIDEO') return;
 
@@ -1942,13 +1983,15 @@ function createNetworkAudioGate(button){
 const networkAudioGate=window.stagebornNetwork?.token
   ?createNetworkAudioGate(document.getElementById('networkAudioGate')):null;
 // One independent Web Audio source per group track or overlay, sharing the screen mixer.
-function createSyncReceiver({mixerForPlayback,read,now,reply}){
+function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer=(fn,delay)=>setTimeout(fn,delay),clearTimer=id=>clearTimeout(id)}){
   const tracks=new Map();
   function stop(id){
     const track=tracks.get(id);
     if(!track)return;
     tracks.delete(id);
     track.abort.abort();
+    if(track.timer!==undefined)clearTimer(track.timer);
+    track.cue?.dispose();
     if(track.source){
       track.source.onended=null;
       if(track.started)track.source.stop();
@@ -1967,6 +2010,11 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         if(track)return;
         track={abort:new AbortController()};
         tracks.set(id,track);
+        if(data.bus==='scene'){
+          const cue=await prepareCue(data,track.abort.signal);
+          if(tracks.get(id)!==track){cue.dispose();return;}
+          track.cue=cue;respond('SYNC_READY',{duration:1});return;
+        }
         const m=await mixerForPlayback();
         if(!m||!['effects','music'].includes(data.bus))throw Error();
         const bytes=await read(data.file,track.abort.signal);
@@ -1984,8 +2032,16 @@ function createSyncReceiver({mixerForPlayback,read,now,reply}){
         source.onended=()=>{if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}};
         respond('SYNC_READY',{duration:buffer.duration});
       }else if(track&&data.type==='SYNC_VOLUME'){track.volume=data.volume;if(track.gain)track.gain.gain.value=Math.min(1,Math.max(0,data.volume/100));
-      }else if(track?.source&&data.type==='SYNC_PING'){
+      }else if((track?.source||track?.cue)&&data.type==='SYNC_PING'){
         respond('SYNC_PONG',{clock:now(),sample:data.sample});
+      }else if(track?.cue&&data.type==='SYNC_START'&&!track.started){
+        const delay=data.at-now();if(!Number.isFinite(delay)||delay<=0)throw Error();
+        track.started=true;
+        track.timer=setTimer(async()=>{
+          if(tracks.get(id)!==track)return;
+          try{await track.cue.commit();if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}}
+          catch{if(tracks.get(id)===track){stop(id);respond('SYNC_FAILED');}}
+        },delay);respond('SYNC_ARMED');
       }else if(track?.source&&data.type==='SYNC_START'&&!track.started){
         const ctx=track.ctx;
         const delay=(data.at-now())/1000;
@@ -2021,6 +2077,7 @@ const syncReceiver=createSyncReceiver({
     if(!response.ok)throw Error();
     return response.arrayBuffer();
   },
+  prepareCue:prepareSceneCue,
   now:()=>performance.now(),reply:message=>channel.postMessage({...message,screenId})
 });
 function ackBattlemap(data,ok){
@@ -2038,13 +2095,15 @@ channel.onmessage = event => {
   const data = event.data;
 
   if (!data || !data.type) return;
-  if(data.type==='DISCONNECTED'){syncReceiver.clear();networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
+  if(data.type==='DISCONNECTED'){syncReceiver.clear();setSceneHold(false);networkAudioGate?.reset();freezeBattlemap(false);showBattlemapRuler(false);clearScreen(true);stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();hint.textContent=window.stagebornUI.t("Экран отключён. Ведущий завершил трансляцию. Ожидание восстановления соединения…");return;}
   if (data.screenId !== screenId) return;
   if(typeof data.type==='string'&&data.type.startsWith('SYNC_'))return syncReceiver.receive(data);
   // Battlemap commands are local-only, including transient tools and overlays.
   if(window.stagebornNetwork?.token&&['OPEN_BATTLEMAP','UPDATE_BATTLEMAP','BATTLEMAP_TOOL','BATTLEMAP_FREEZE','BATTLEMAP_RULER','BATTLEMAP_VIEWPORT_REQUEST'].includes(data.type))return;
 
   switch (data.type) {
+    case 'SCENE_HOLD': setSceneHold(true);break;
+    case 'SCENE_RELEASE': setSceneHold(false);battlemapPresentation?.video?.play().catch(()=>{});break;
 
     case 'BATTLEMAP_VIEWPORT_REQUEST':
       if(!window.stagebornNetwork?.token)channel.postMessage({type:'BATTLEMAP_VIEWPORT',screenId,width:stage.clientWidth,height:stage.clientHeight});
@@ -2087,6 +2146,7 @@ channel.onmessage = event => {
       Promise.resolve().then(()=>updateBattlemap(data.document)).then(ok=>ackBattlemap(data,ok===true),()=>ackBattlemap(data,false));
       break;
     case 'OPEN_FILE':
+      setSceneHold(false);
       freezeBattlemap(false);
       showBattlemapRuler(false);
       transitionFile(data.file, data.kind, data.name,data.profile);
@@ -2118,6 +2178,7 @@ channel.onmessage = event => {
       break;
 
     case 'CLEAR_SCREEN':
+      setSceneHold(false);
       freezeBattlemap(false);
       showBattlemapRuler(false);
       clearScreen();

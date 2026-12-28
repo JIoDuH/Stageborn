@@ -24,6 +24,9 @@ function rig(serialQueue=false){
       }};
     devices[id]=receiver({now:()=>time+offset,mixerForPlayback:async()=>({ctx,channels:{music:{},effects:{}}}),
       read:async file=>{if(id==='b'&&file.wait)await new Promise(resolve=>pending.push(resolve));return {};},
+      prepareCue:async(data)=>{if(id==='b'&&data.scene.wait)await new Promise(resolve=>pending.push(resolve));return {dispose(){},commit(){starts.push(['cue-'+id,Math.round(time)]);}};},
+      setTimer:(fn,delay)=>{const event={at:time+delay,delay,fn};events.push(event);return event;},
+      clearTimer:event=>{const index=events.indexOf(event);if(index>=0)events.splice(index,1);},
       reply:msg=>deliver(id,()=>sync.receive({...msg,screenId:id}))});
   }
   async function drain(){
@@ -67,6 +70,33 @@ test('clock probes do not contend for a serialized transport queue',async()=>{
   const r=rig(true);r.play();await r.drain();
   assert.equal(r.starts.length,2);
   assert.equal(r.starts[0][1],r.starts[1][1]);
+});
+
+test('scene barrier shares one deadline across visual cues, common music and a personal track',async()=>{
+  const r=rig();
+  const result=[];
+  r.sync.startBatch([
+    {ids:['a'],bus:'scene',options:{scene:{}}},
+    {ids:['b'],bus:'scene',options:{scene:{wait:true}}},
+    {ids:['a','b'],file:{},bus:'music'},
+    {ids:['a'],file:{},bus:'music'}
+  ],error=>result.push(error));
+  await r.drain();assert.equal(r.starts.length,0);
+  r.pending.shift()();await flush();await r.drain();
+  assert.deepEqual(result,[null]);assert.equal(r.starts.length,5);
+  assert.equal(new Set(r.starts.map(s=>s[1])).size,1);
+});
+test('scene preparation aborts every run on a lost peer and never starts a late visual cue',async()=>{
+  const r=rig(),result=[];
+  r.sync.startBatch([
+    {ids:['a'],bus:'scene',options:{scene:{}}},
+    {ids:['b'],bus:'scene',options:{scene:{wait:true}}},
+    {ids:['a','b'],file:{},bus:'music'}
+  ],error=>result.push(error));
+  await r.drain();r.sync.lost('b');await r.drain();
+  r.pending.shift()();await flush();await r.drain();
+  assert.equal(result.length,1);assert.ok(result[0]);assert.equal(r.starts.length,0);
+  assert.equal(r.timers.size,0);
 });
 
 function groupRig(){

@@ -124,6 +124,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   const mask=document.createElement('canvas');
   const transitionMask=document.createElement('canvas');
   const presentation={doc:snapshot,observer:null,redraw:null,layerImages,canvas,tool:null};
+  if(kind==='video')presentation.video=image;
   if(kind==='video')presentation.stopVideo=()=>cleanupBattlemap(()=>stopFrames?.(),()=>image.pause(),()=>image.removeAttribute('src'),()=>image.load());
   let stopFrames=null;
   presentation.redraw=()=>{
@@ -152,7 +153,7 @@ async function openBattlemap(file,doc,layerFiles=[],kind='image'){
   presentation.observer.observe(stage);
   if(kind==='video'){
     stopFrames=globalThis.stagebornBattlemapVideo.watch(image,redrawSafely);
-    image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
+    if(typeof sceneHold==='undefined'||!sceneHold)image.play().catch(()=>{if(battlemapPresentation===presentation)report('Не удалось запустить видео');});
   }
   };
   if(typeof animateVisual!=='function'||typeof visualSettings==='undefined'||visualSettings.transition==='none'||battlemapFrozen){commit();return true;}

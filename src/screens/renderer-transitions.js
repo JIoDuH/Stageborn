@@ -11,7 +11,7 @@ function cancelTransition(){
 }
 function filterMedia(el){if(el)el.style.filter=`brightness(${visualSettings.brightness}%) contrast(${visualSettings.contrast}%) saturate(${visualSettings.saturation}%)`;}
 function applyVisual(){filterMedia(currentMedia);filterMedia(pendingMedia?.el);}
-function prepareMedia(file,kind,name){
+function prepareMedia(file,kind,name,hold=false){
   const el=document.createElement(kind==='image'?'img':'video');
   const url=mediaURL(file);
   const p={el,url,abort:null};
@@ -25,13 +25,13 @@ function prepareMedia(file,kind,name){
     el.addEventListener('error',fail,{once:true});
     if(kind==='video'){
       el.controls=false;el.disablePictureInPicture=true;el.disableRemotePlayback=true;el.addEventListener("contextmenu",e=>e.preventDefault());el.autoplay=false;el.playsInline=true;el.loop=true;el.preload='auto';if(window.stagebornNetwork?.token)el.muted=true;
-      el.addEventListener('loadeddata',loaded,{once:true});el.src=url;el.load();if(window.stagebornNetwork?.token)el.play().catch(()=>{});
+      el.addEventListener('loadeddata',loaded,{once:true});el.src=url;el.load();if(window.stagebornNetwork?.token&&!hold)el.play().catch(()=>{});
       if(el.readyState>=2)loaded();
     }else{el.alt=name||'';el.src=url;el.decode().then(loaded,fail);}
   });
   return p;
 }
-function commitMedia(p,kind,name){
+function commitMedia(p,kind,name,strict=false){
   if(kind!=='battlemap')freezeBattlemap(false);
   disposeBattlemap();
   const old=currentMedia,oldURL=currentURL;
@@ -48,7 +48,7 @@ function commitMedia(p,kind,name){
     el.addEventListener('error',()=>{if(currentMedia===el)report('Ошибка воспроизведения видео');});
     el.addEventListener('playing',()=>{if(currentMedia===el)report(name ? 'Воспроизведение: '+name : 'Воспроизводится видео.');});
     el.addEventListener('pause',()=>{if(currentMedia===el)report('Видео на паузе');});
-    routeMedia(el).then(()=>{if(currentMedia===el)return el.play();}).catch(()=>{if(currentMedia!==el)return;el.muted=true;el.play().catch(()=>report('Нажмите на экран для запуска видео'));report('Видео: автоматический запуск со звуком заблокирован');});
+    return routeMedia(el).then(()=>{if(currentMedia===el)return el.play();}).catch(error=>{if(strict)throw error;if(currentMedia!==el)return;el.muted=true;el.play().catch(()=>report('Нажмите на экран для запуска видео'));report('Видео: автоматический запуск со звуком заблокирован');});
   }else report(name ? 'Изображение открыто: '+name : 'Изображение открыто.');
 }
 async function transitionFile(file,kind,name,profile){
@@ -158,3 +158,43 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
 
 /* Управление видео */
 
+
+
+// A prepared scene stays private until its coordinated launch.
+let sceneHold=null;
+function setSceneHold(show){
+  if(!show){sceneHold?.remove();sceneHold=null;return;}
+  if(!sceneHold){sceneHold=document.createElement('div');sceneHold.className='sceneHold';document.body.append(sceneHold);}
+  sceneHold.textContent=window.stagebornUI.t('Ожидание запуска сцены…');
+  if(currentMedia?.tagName==='VIDEO')currentMedia.pause();
+  battlemapPresentation?.video?.pause();
+}
+// Prepare a scene's presentation without touching the live output until the common deadline.
+async function prepareSceneCue(data,signal){
+  const scene=data.scene||{},kind=scene.kind;
+  let pending=null,committed=false;
+  const dispose=()=>{if(pending&&!committed){pending.abort?.();disposeMedia(pending.el,pending.url);pending=null;}};
+  signal.addEventListener('abort',dispose,{once:true});
+  try{
+    if(kind==='map'){
+      if(window.stagebornNetwork?.token||!battlemapPresentation)throw Error('map not ready');
+    }else if(kind==='image'||kind==='video'){
+      if(!data.file)throw Error('missing visual');
+      pending=prepareMedia(data.file,kind,data.file.name,true);
+      await pending.ready;
+      if(signal.aborted)throw Error('cancelled');
+      await preloadFrame(scene.frameId||'original');
+      if(kind==='video'){await routeMedia(pending.el);if(!routeOK||mixer?.ctx.state!=='running')throw Error('audio not ready');}
+    }else if(kind!=='clear')throw Error('invalid scene cue');
+    if(signal.aborted)throw Error('cancelled');
+    return {dispose,async commit(){
+      if(signal.aborted)throw Error('cancelled');
+      if(kind==='map'&&!battlemapPresentation)throw Error('map not ready');
+      visualSettings={...visualSettings,...scene.settings};
+      frameTheme=scene.frameId||'original';
+      if(kind==='map'){const video=battlemapPresentation.video;if(video){video.currentTime=0;await video.play();}applyVisual();applyFrame();freezeBattlemap(false);syncAtmosphere();setSceneHold(false);return;}
+      if(kind==='clear'){clearScreen(true);setSceneHold(false);return;}
+      cancelTransition();committed=true;await commitMedia(pending,kind,data.file.name,true);setSceneHold(false);
+    }};
+  }catch(error){dispose();throw error;}
+}
