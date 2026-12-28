@@ -8,16 +8,17 @@ const soundboard=fs.readFileSync(
   path.join(__dirname,'../src/audio/controller-soundboard.js'),
   'utf8'
 );
+const glyphs=fs.readFileSync(path.join(__dirname,'../src/audio/effect-glyphs.js'),'utf8');
 const inspector=fs.readFileSync(
   path.join(__dirname,'../src/screens/controller-inspector.js'),
   'utf8'
 );
 
 const {translate}=require('../src/ui/theme.js');
-function runEffects(screen,items,language='ru'){
+function runEffects(screen,items,language='ru',width=520,height=400,page=0){
   const children=[];
   const list={
-    clientWidth:520,clientHeight:400,style:{},
+    clientWidth:width,clientHeight:height,style:{},
     replaceChildren(){children.length=0;},
     append(node){children.push(node);}
   };
@@ -44,7 +45,7 @@ function runEffects(screen,items,language='ru'){
     activeScreenId:'screen-1',
     effects:new Map([['screen-1',items]]),
     activeEffects:new Map(),
-    effectPages:new Map(),
+    effectPages:new Map([['screen-1',page]]),
     screens:new Map([['screen-1',screen]]),
     sendToScreen(){},
     editEffect(){}
@@ -52,8 +53,8 @@ function runEffects(screen,items,language='ru'){
   const start=soundboard.indexOf('  function renderEffects(){');
   const end=soundboard.indexOf('  function editEffect(',start);
   assert.ok(start>=0&&end>start);
-  vm.runInContext(soundboard.slice(start,end)+'\nrenderEffects()',context);
-  return children;
+  vm.runInContext(glyphs+soundboard.slice(start,end)+'\nrenderEffects()',context);
+  return Object.assign(children,{grid:list.style,page:elements['#effectPage'].textContent,prev:elements['#effectPrev'].disabled,next:elements['#effectNext'].disabled});
 }
 
 test('soundboard checks screen availability once instead of pruning for every pad',()=>{
@@ -114,4 +115,57 @@ test('screen list rendering delegates effect refresh to the active-screen cache'
 test('English soundboard tooltip preserves effect name',()=>{
   const pads=runEffects({ready:true},[{id:'effect-1',name:'Гроза',icon:'♫'}],'en');
   assert.equal(pads[0].title,'Гроза · Right click: settings');
+});
+
+test('sound icons preserve legacy keys and render distinct scalable drawings',()=>{
+  const {effectIcons,effectGlyph}=vm.runInNewContext(glyphs+'\n;({effectIcons,effectGlyph})',{
+    document:{createElement:()=>({})}
+  });
+  const drawings=Array.from(effectIcons,key=>effectGlyph(key).innerHTML);
+  assert.equal(effectIcons.length,100);
+  assert.equal(new Set(drawings).size,100);
+  assert.equal(effectIcons[40],"axe");
+  assert.equal(effectIcons[99],"heart");
+  for(const svg of drawings) assert.match(svg,/viewBox="0 0 32 32"/);
+  assert.notEqual(effectGlyph('🪤').innerHTML,drawings[0]);
+  assert.equal(effectGlyph('<unknown>').innerHTML,drawings[0]);
+});
+
+test('one, two and three pads fill the screenshot-width row rather than reserving empty cells',()=>{
+ for(const count of [1,2,3]){
+  const items=Array.from({length:count},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
+  const pads=runEffects({ready:true},items,'ru',450,122);
+  assert.equal(pads.grid.gridTemplateColumns,`repeat(${count},minmax(0,1fr))`);
+  assert.equal(pads.grid.gridTemplateRows,'repeat(1,160px)');
+  assert.ok(pads.every(pad=>pad.style.gridColumn==='span 1'));
+ }
+});
+test('balanced rows span the entire grid even when there are fewer pads in the final row',()=>{
+ for(const [count,w,h] of [[5,450,280],[7,320,320],[11,500,300],[13,450,400],[60,520,400]]){
+  const items=Array.from({length:count},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
+  const pads=runEffects({ready:true},items,'ru',w,h);
+  const tracks=Number(pads.grid.gridTemplateColumns.match(/repeat\((\d+)/)[1]);
+  const rows=Number(pads.grid.gridTemplateRows.match(/repeat\((\d+)/)[1]);
+  let used=0,filled=0;
+  for(const pad of pads){used+=Number(pad.style.gridColumn.split(' ')[1]);assert.ok(used<=tracks);if(used===tracks){filled++;used=0;}}
+  assert.equal(used,0);assert.equal(filled,rows);
+ }
+});
+test('resizing and paginating retains all pads and fills the last short page',()=>{
+ const items=Array.from({length:22},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
+ const first=runEffects({ready:true},items,'ru',260,120,0);
+ const second=runEffects({ready:true},items,'ru',260,120,1);
+ assert.equal(first.length,16);assert.equal(first.page,'1 / 2');
+ assert.equal(second.length,6);assert.equal(second.page,'2 / 2');assert.equal(second.next,true);
+ const resized=runEffects({ready:true},items,'ru',520,400,1);
+ assert.equal(resized.length,22);assert.equal(resized.page,'1 / 1');
+});
+
+test('opening and closing adjacent inspector controls does not resize sound pads or change pagination',()=>{
+ const items=Array.from({length:22},(_,id)=>({id:'effect-'+id,name:'Effect '+id,icon:'♫'}));
+ for(const page of [0,1]){
+  const full=runEffects({ready:true},items,'ru',260,400,page);
+  const cramped=runEffects({ready:true},items,'ru',260,90,page);
+  assert.deepEqual(full.grid,cramped.grid);assert.equal(full.page,cramped.page);assert.equal(full.length,cramped.length);
+ }
 });

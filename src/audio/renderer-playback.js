@@ -72,15 +72,16 @@ function ensureMixer(){
  master.gain.value=0;master.connect(ctx.destination);
  for(const name of buses){channels[name]=ctx.createGain();channels[name].connect(master);}
  mixer={ctx,master,channels};
- const gate=()=>{if(window.stagebornNetwork?.token)channel.postMessage({type:'AUDIO_GATE',screenId,state:ctx.state});};
- gate();ctx.addEventListener('statechange',gate);
+ if(networkAudioGate)ctx.addEventListener('statechange',()=>{
+   networkAudioGate.onContextStateChange();
+ });
  ctx.addEventListener('statechange',()=>{if(ctx.state==='running')outputStatus(routeOK?'Микшер активен':'Ожидание аудиовыхода');});
  return mixer;
 }
 function refreshGains(){
  if(!mixer)return;
  for(const name of buses){const c=outputSettings.channels?.[name]||{};smoothGain(mixer.channels[name],c.muted?0:clampVolume(c.volume??100));}
- smoothGain(mixer.master,routeOK&&!outputSettings.muted?clampVolume(outputSettings.volume):0);
+ smoothGain(mixer.master,routeOK&&(!networkAudioGate||networkAudioGate.unlocked)&&!outputSettings.muted?clampVolume(outputSettings.volume):0);
 }
 function mediaGain(media){
  const node=nodes.get(media);if(!node)return;
@@ -113,7 +114,7 @@ function routeOutput(){
   const activate=text=>{
    routeOK=true;refreshGains();
    if(mixer.ctx.state!=='running')mixer.ctx.resume().catch(()=>{});
-   outputStatus(text);
+   outputStatus(text);networkAudioGate?.publish();
   };
   try{
    if(canSelect){if(mixer.ctx.sinkId!==sink)await mixer.ctx.setSinkId(sink);}
@@ -207,10 +208,17 @@ function playAudio(file, name, trackId) {
     });
   });
 
-  routeMedia(audio).then(()=>{if(currentAudio===audio)return audio.play();}).catch(() => {
+  routeMedia(audio).then(()=>{
+    if(currentAudio!==audio)return;
+    if(networkAudioGate&&!networkAudioGate.unlocked){audio.stagebornPending=true;return;}
+    return audio.play();
+  }).catch(error => {
     if (currentAudio !== audio) return;
 
-    if(window.stagebornNetwork?.token)audio.stagebornPending=true;
+    if(networkAudioGate&&error.name==='NotAllowedError'){
+      audio.stagebornPending=true;
+      if(networkAudioGate.unlocked)networkAudioGate.reset(true);
+    }
     reportAudio('AUDIO_BLOCKED');
 
     report(
@@ -224,6 +232,7 @@ function playAudio(file, name, trackId) {
 /* Пауза */
 
 function pauseAudio() {
+  if(currentAudio)currentAudio.stagebornPending=false;
   if (!currentAudio || currentAudio.paused) return;
 
   currentAudio.pause();
@@ -234,7 +243,14 @@ function pauseAudio() {
 function resumeAudio() {
   if (!currentAudio || !currentAudio.paused) return;
 
-  currentAudio.play().catch(() => {
+  if(networkAudioGate&&!networkAudioGate.unlocked){currentAudio.stagebornPending=true;return;}
+  const audio=currentAudio;
+  audio.play().catch(error => {
+    if(audio!==currentAudio)return;
+    if(networkAudioGate&&error.name==='NotAllowedError'){
+      audio.stagebornPending=true;
+      networkAudioGate.reset(true);
+    }
     report(
       'Не удалось продолжить музыку. ' +
       'Проверь разрешение на воспроизведение звука.'

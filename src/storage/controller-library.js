@@ -195,3 +195,23 @@
     }, {once:true});
     picker.click();
   }
+
+  // Reuse the library's normal import and disk registration for layer originals.
+  async function importBattlemapLayer(file){return importSessionMedia(file);}
+  async function importSessionMedia(file){
+    if(!libraryReady||pendingWrites)throw Error('library busy');
+    const ref=await window.stagebornNetwork.register(file);
+    if(!ref?.path)throw Error('media unavailable');
+    const existing=files.find(f=>f.path===ref.path&&!f.missing);
+    if(existing)return existing;
+    if(files.some(f=>f.path===ref.path))throw Error('recover original first');
+    if(pendingWrites)throw Error('library busy');
+    const material={...ref,sourceId:ref.id,name:file.name,type:ref.type};
+    pendingWrites++;
+    try{
+      const req=await libraryTransaction('readwrite',store=>store.add(mediaRecord(material)));
+      fileKeys.set(material,req.result);files=files.concat(material);
+      syncMediaWatch();invalidateMediaCatalogIndex();render();
+      return material;
+    }finally{pendingWrites--;}
+  }

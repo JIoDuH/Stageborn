@@ -1,9 +1,9 @@
   function getActiveScreen() {
-    return activeScreenId ? screens.get(activeScreenId) : null;
+    return activeScreenId ? (typeof targetFor==='function'?targetFor(activeScreenId):screens.get(activeScreenId)) : null;
   }
 
-  function getMusicScreen(){return screens.get(musicId);}
-  function getConnectedMusicScreen(){const screen=getMusicScreen();return screen?.ready?screen:null;}
+  function getMusicScreen(){return typeof targetFor==='function'?targetFor(musicId):screens.get(musicId);}
+  function getConnectedMusicScreen(){const screen=getMusicScreen();return screen&&(screen.ready||(typeof groupOfScreen==='function'&&groupOfScreen(musicId)))?screen:null;}
   function getActivePlaylist() {
     const screen = getMusicScreen();
     return screen ? screen.playlist : [];

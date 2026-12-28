@@ -38,6 +38,7 @@
   function visualTargets(){return [...selectedScreenIds].filter(id=>id!=='controller'&&screens.has(id)&&!screens.get(id).window?.closed);}
   function sendLabel(){return visualTargets().length>1?'Отправить на выбранные экраны':'Отправить на экран';}
   function readyVisualTargets(){return visualTargets().filter(id=>screens.get(id).ready);}
+  function assignableVisualTargets(){return visualTargets().filter(id=>screens.get(id).ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)));}
   /* Выбранный экран */
 
   function getConnectedActiveScreen() {
@@ -51,7 +52,7 @@
       return null;
     }
 
-    if (!screen.ready) {
+    if (!screen.ready && !(typeof groupOfScreen==='function'&&groupOfScreen(activeScreenId))) {
       say(getScreenName(activeScreenId) + t(' ещё не подключён.'));
       updateButtons();
       return null;
@@ -67,8 +68,9 @@
     const screen = getConnectedActiveScreen();
     if (!screen) return;
 
-    screen.visualFile = null;renderScreens();
-    sendToScreen(activeScreenId, { type: 'CLEAR_SCREEN' });
+    const ids=typeof groupFor==='function'&&groupFor(activeScreenId)?visualTargets():[activeScreenId];
+    for(const id of ids){const device=screens.get(id);if(!device)continue;device.visualFile=null;delete device.battlemap;if(device.ready)sendToScreen(id,{type:'CLEAR_SCREEN'});}
+    renderScreens();
 
     say(getScreenName(activeScreenId) + t(' очищен. Музыка продолжает играть.'));
   }

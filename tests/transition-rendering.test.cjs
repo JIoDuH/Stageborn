@@ -80,3 +80,43 @@ test('missing 2D canvas context commits transition and releases overlay',()=>{
     assert.equal(randomCalls,0,mode+' allocates no cloud particles before context validation');
   }
 });
+
+function sceneHarness(){
+  let swaps=0,disposed=0,animation,old={tagName:'IMG',style:{}};
+  const next={tagName:'IMG',style:{},remove(){disposed++;}};
+  const hint={style:{},parentNode:null,remove(){}};
+  const env=vm.createContext({
+    window:{},visualGeneration:0,visualSettings:{transition:'none',duration:3,brightness:100,contrast:100,saturation:100},
+    frameTheme:'original',battlemapFrozenFrame:null,currentMedia:old,initialVisual:false,hint,
+    fadeComposition:null,transitionLayer:null,pendingMedia:null,stage:{},
+    freezeBattlemap(){},showBattlemapRuler(){},preloadFrame:async()=>{},
+    URL:{revokeObjectURL(){}}
+  });
+  vm.runInContext(source,env);
+  env.prepareMedia=()=>({el:next,url:'blob:next',ready:Promise.resolve()});
+  env.commitMedia=p=>{swaps++;env.currentMedia=p.el;};
+  env.animateVisual=(mode,token,incoming,swap,frame,duration,done)=>{animation={mode,token,incoming,swap,frame,duration,done};};
+  return {env,old,next,get swaps(){return swaps;},get disposed(){return disposed;},get animation(){return animation;}};
+}
+test('scene preload does not replace the live output; launch uses incoming settings and waits for transition completion',async()=>{
+  const h=sceneHarness(),abort=new AbortController();
+  const cue=await h.env.prepareSceneCue({file:{name:'new'},scene:{kind:'image',settings:{transition:'shadow',duration:2,brightness:75},frameId:'none'}},abort.signal);
+  assert.equal(h.env.currentMedia,h.old);assert.equal(h.env.visualSettings.transition,'none');assert.equal(h.env.visualGeneration,0);
+  let finished=false;
+  const launch=cue.commit().then(()=>{finished=true;});
+  assert.equal(h.animation.mode,'shadow');assert.equal(h.animation.duration,2);assert.equal(h.animation.frame,'none');
+  assert.equal(h.env.currentMedia,h.old);assert.equal(h.next.style.filter,'brightness(75%) contrast(100%) saturate(100%)');
+  h.animation.swap();await Promise.resolve();
+  assert.equal(h.env.currentMedia,h.next);assert.equal(h.swaps,1);assert.equal(h.env.visualSettings.transition,'shadow');assert.equal(finished,false);
+  h.animation.done();await launch;
+  abort.abort();assert.equal(h.disposed,0,'completed scene stays visible after sync tracking is released');
+});
+test('cancelling a prepared scene or its transition before the swap preserves the last live presentation',async()=>{
+  for(const started of [false,true]){
+    const h=sceneHarness(),abort=new AbortController();
+    const cue=await h.env.prepareSceneCue({file:{name:'new'},scene:{kind:'image',settings:{transition:'fade'}}},abort.signal);
+    if(started){const running=cue.commit();abort.abort();await assert.rejects(running,/cancelled/);}
+    else abort.abort();
+    assert.equal(h.env.currentMedia,h.old);assert.equal(h.swaps,0);assert.equal(h.disposed,1);
+  }
+});
