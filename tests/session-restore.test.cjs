@@ -18,14 +18,24 @@ function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0, langua
     Option:function(text,value){this.text=text;this.value=value;}, localStorage:{getItem:()=>persisted,setItem(k,v){if(failWrite)throw Error('quota');persisted=v;}},
     say:m=>notices.push(m), libraryReady:true,pendingWrites:0,screens,files:[file],fileKeys:new Map([[file,'track']]),
     askDialog:async()=>confirm,window:{},URL,visualDefaults:{},nextTrackId:1,activeScreenId:'old',
-    openScreen(saved){opens++;if(opens===failOpenAt)return null;const id='new'+opens;screens.set(id,{...saved,window:{close:()=>closed.push(id)}});return id;},
+    openScreen(saved){opens++;if(opens===failOpenAt)return null;const id='new'+opens;screens.set(id,{...saved,ready:true,playlist:[],window:{close:()=>closed.push(id)}});return id;},
     sendToScreen:(id,m)=>messages.push([id,m.type]),sendAudioSettings(){},visualSettings(){},handleMessage(){},
     closeScreenWindow(screen){return Promise.resolve(screen?.window?.close?.());},
     releaseScreenState:id=>released.push(id),
     musicId:'controller',selectedScreenIds:new Set(),screenAnchor:null,selected:0,selectedPlaylistIndex:0,
     render(){},renderScreens(){},renderPlaylist(){}
   });
+  const groups=new Map();
+  Object.assign(context,{screenGroups:groups,effects:new Map(),activeEffects:new Map(),effectPages:new Map(),effectSerial:0,effectIcons:['heart'],
+    makeGroup:(name,ids,config,register)=>{const group={id:'fresh-group',name,ids:[...ids],playlist:[],shuffleBag:[],...config};if(register)groups.set(group.id,group);return group;},
+    restoredGroupConfig:(row,resolve)=>({...row,playlist:resolve(row.tracks)}),
+    resolveEffectPads:()=>[],syncAvailable:id=>!!screens.get(id)?.ready,
+    fullyReplacedScenes:()=>[],syncPlayer:{retire(){}},stopGroupMusic:screen=>{screen.playing=false;},
+    startScenePlayback:async(group,members,commit,signal)=>{if(signal?.aborted)return false;context.stagedMembers=members;context.restoredOrder=[...group.ids];commit(['new-run']);return true;},
+    selectGroup:group=>{context.selectedGroup=group;}
+  });
   const api=vm.runInContext(source+'\n;({commitSessions,getSessions:()=>sessions,restoreSession,captureSession})',context);
+  vm.runInContext('waitForSceneScreens=async (members,signal)=>!signal?.aborted',context);
   return {api,context,elements,notices,closed,messages,released,screens,controller,old,file,read:()=>persisted};
 }
 const item={id:'s',name:'Session',screens:[{name:'One',type:'window',tracks:['track'],visual:null},{name:'Two',type:'window',tracks:[],visual:null}],controller:{tracks:['track']},active:0};
@@ -91,10 +101,10 @@ test('failed map restoration never exposes the original visual or web source',as
 
 test('opening a scene appends ordered displays, preserves existing session and controller and strips network token',async()=>{
  const h=setup(), calls=[];
- h.context.openNetwork=async config=>{calls.push(config);h.screens.set('network-new',{...config,remote:{token:'fresh'}});return 'network-new';};
+ h.context.openNetwork=async config=>{calls.push(config);h.screens.set('network-new',{...config,ready:true,playlist:[],remote:{token:'fresh'}});return 'network-new';};
  h.context.restoreGroups=(groups,opened,resolve,append)=>{assert.equal(append,true);assert.deepEqual([...opened],['network-new','new1']);assert.equal(groups[0].sceneId,'scene-id');assert.equal(groups[0].kind,'scene');return [{id:'fresh-group',sceneId:groups[0].sceneId,kind:groups[0].kind}];};
  h.context.restoreSessionEffects=(item,opened,lookup,missing,append)=>assert.equal(append,true);
- h.context.selectGroup=group=>assert.equal(group.sceneId,'scene-id');
+ h.context.selectGroup=group=>{assert.equal(group.sceneId,'scene-id');assert.deepEqual([...group.ids],['network-new','new1']);};
  const scene={id:'scene-id',name:'Tavern',screens:[{...item.screens[0],type:'network',token:'old-token',visualSettings:{atmosphereSound:true}},item.screens[1]],groups:[{name:'Tavern',members:[0,1],tracks:['track']}]};
  assert.equal(await h.api.restoreSession(scene,false,true),true);
  assert.equal(calls[0].token,undefined);assert.equal(calls[0].sceneAtmospherePending,true);
@@ -158,10 +168,12 @@ test('failure creating additional screen leaves already allocated devices unmodi
  assert.notEqual(await h.api.restoreSession(h.scene,false,true,['phone',null]),true);
  assert.equal(h.remote.audioSettings.volume,23);assert.equal(h.remote.name,'Phone');assert.deepEqual(h.messages,[]);assert.deepEqual(h.released,[]);
 });
-test('disconnected assigned display retains pending config without simulating READY',async()=>{
+test('unavailable assigned display does not overwrite the old scene or simulate READY',async()=>{
  const h=assignmentSetup();h.remote.ready=false;h.remote.audioGate='';
- assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),true);
- assert.equal(h.remote.ready,false);assert.equal(h.remote.audioGate,'');assert.equal(h.remote.sceneVisualPending,true);
+ vm.runInContext('waitForSceneScreens=async()=>false',h.context);
+ assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),false);
+ assert.equal(h.remote.ready,false);assert.equal(h.remote.audioGate,'');assert.equal(h.remote.sceneVisualPending,undefined);
+ assert.equal(h.remote.audioSettings.volume,23);assert.deepEqual(h.released,[]);
  assert.ok(!h.messages.some(([id])=>id==='phone'));
 });
 
@@ -179,4 +191,36 @@ test('opening a scene retires the fully replaced live instance only after reassi
  h.context.deleteGroup=g=>{assert.equal(g.ids.length,0);retired.push(g);};
  assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),true);
  assert.deepEqual(retired,[source]);assert.equal(h.remote.remote.token,'keep-token');assert.equal(h.screens.get('wall'),h.physical);
+});
+
+test('opening a prepared scene automatically stages playback and preserves the old scene until the shared commit',async()=>{
+ const h=assignmentSetup(),retired=[],source={ids:['phone','wall'],kind:'scene',name:'Old',playing:true};
+ h.remote.playing=true;h.remote.run='old-run';
+ let finish;
+ h.context.fullyReplacedScenes=()=>[source];
+ h.context.syncPlayer.retire=(ids,keep)=>{assert.deepEqual([...ids],['phone','wall']);assert.deepEqual([...keep],['next-run']);retired.push('audio');};
+ h.context.releaseScreenState=id=>{source.ids=source.ids.filter(member=>member!==id);};
+ h.context.deleteGroup=g=>{assert.equal(g.ids.length,0);retired.push('group');};
+ h.context.startScenePlayback=(group,members,commit)=>new Promise(resolve=>{
+   assert.equal(group.name,'Tavern');assert.equal(group.playlist[0],h.file);
+   assert.equal(members[0].screen.audioSettings.volume,60);
+   assert.equal(members[0].screen.playlist[0].file,h.file);
+   finish=()=>{commit(['next-run']);resolve(true);};
+ });
+ const result=h.api.restoreSession(h.scene,false,true,['phone','wall']);
+ await new Promise(setImmediate);
+ assert.equal(typeof finish,'function');
+ assert.equal(h.remote.playing,true);assert.equal(h.remote.run,'old-run');assert.equal(h.remote.audioSettings.volume,23);
+ assert.deepEqual(source.ids,['phone','wall']);assert.deepEqual(retired,[]);assert.deepEqual(h.messages,[]);
+ finish();assert.equal(await result,true);
+ assert.deepEqual(retired,['audio','group']);assert.equal(h.remote.audioSettings.volume,60);
+ assert.equal(h.remote.remote.token,'keep-token');assert.equal(h.context.screenGroups.get('fresh-group').name,'Tavern');
+ assert.deepEqual(h.messages,[]);
+});
+test('a failed automatic scene preparation leaves the existing devices and playback unchanged',async()=>{
+ const h=assignmentSetup();h.remote.playing=true;h.remote.run='old';
+ h.context.startScenePlayback=async()=>false;
+ assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),false);
+ assert.equal(h.remote.playing,true);assert.equal(h.remote.run,'old');assert.equal(h.remote.audioSettings.volume,23);
+ assert.deepEqual(h.released,[]);assert.deepEqual(h.messages,[]);assert.equal(h.context.screenGroups.size,0);
 });

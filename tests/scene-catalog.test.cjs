@@ -112,9 +112,9 @@ test('scene slot assignment reserves matching names before suggesting compatible
 test('previously assigned scene opens directly; explicit reassignment is always available',async()=>{
  const stored={...scene,screens:[{name:'Phone',type:'network',tracks:[]}],groups:[{...scene.groups[0],members:[0]}]};
  const device={remote:{token:'same'},ready:true},calls=[];
- const env=vm.createContext({localStorage:{getItem:()=>'[]'},say(){},t:x=>x,sessionRestoring:false,screens:new Map([['phone',device]]),
+ const env=vm.createContext({AbortController,renderScenesCatalog(){},localStorage:{getItem:()=>'[]'},say(){},t:x=>x,sessionRestoring:false,screens:new Map([['phone',device]]),
   getScreenName:()=> 'Phone',groupOfScreen:()=>null,activeScreenId:'g',groupFor:()=>({sceneId:stored.id,ids:['phone']}),
-  restoreSession:async(item,draft,append,ids)=>{calls.push([...ids]);return true;}});
+  restoreSession:async(item,draft,append,ids,signal)=>{assert.ok(signal instanceof AbortSignal);calls.push([...ids]);return true;}});
  const api=vm.runInContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({loadScene,scenePlacements})',env);
  api.scenePlacements.set(stored.id,['phone']);
  // Direct open must not create a dialog or allocate a new network endpoint.

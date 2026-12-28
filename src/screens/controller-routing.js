@@ -56,8 +56,8 @@
 
   /* Освобождение состояния экрана принадлежит профильным модулям. */
 
-  function releaseScreenState(screenId) {
-    if(typeof removeGroupMember==='function')removeGroupMember(screenId);
+  function releaseScreenState(screenId,retired=false) {
+    if(typeof removeGroupMember==='function')removeGroupMember(screenId,retired);
     if(typeof releaseWebDock==='function')releaseWebDock(screenId);
     if(typeof discardBattlemapEditor==='function')discardBattlemapEditor(screenId);
     if(typeof battlemapCommands!=='undefined')battlemapCommands?.invalidate(screenId);

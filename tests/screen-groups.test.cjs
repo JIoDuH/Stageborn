@@ -18,7 +18,7 @@ function rig(serialQueue=false){
     const ctx={state:'running',get currentTime(){return (time+offset)/1000;},
       decodeAudioData:async()=>({duration:42}),createGain:()=>({gain:{},connect(){},disconnect(){}}),
       createBufferSource(){
-        const source={id,connect(){},disconnect(){},stop(){this.stopped=true;},
+        const source={id,connect(){},disconnect(){},stop(){this.stopped=true;this.stoppedAt=time;},
           start(at){starts.push([id,Math.round(at*1000-offset)]);}};
         sources.push(source);return source;
       }};
@@ -100,20 +100,20 @@ test('scene preparation aborts every run on a lost peer and never starts a late 
 });
 
 function groupRig(){
-  const started=[],playing=new Map(),files=[{name:'music'},{name:'voice'}];
+  const started=[],playing=new Map(),commits=[],files=[{name:'music'},{name:'voice'}];
   const screens=new Map(['a','b','c'].map(id=>[id,{ready:true,playlist:[],visualSettings:{}}]));
   const selectedScreenIds=new Set();
   const env=vm.createContext({screens,crypto,files,selectedScreenIds,effects:new Map(),effectIcons:['heart'],effectSerial:0,nextTrackId:1,
     document:{querySelector:()=>({})},t:s=>s,getScreenName:id=>id,sendToScreen(){},setTimeout,clearTimeout,
-    musicId:'a',activeScreenId:'a',visualTargets:()=>['b','c'],isAudio:()=>true,say(){},
+    sessionRestoring:false,musicId:'a',activeScreenId:'a',visualTargets:()=>['b','c'],isAudio:()=>true,say(){},
     visualDefaults:{atmosphere:'none'},renderScreens(){},renderEffects(){},renderPlaylist(){},
     forgetScreenEffects(){},forgetScreenPlaylistState(){},selectMusicTarget(){},
     audioSettings:()=>({volume:100,channels:{music:{volume:100},effects:{volume:100}}}),
-    createSyncPlayer:()=>({startBatch(specs){return specs.map(spec=>{const id=started.push(spec);playing.set(id,spec.done);return id;});},start(ids,file,bus,done){const id=started.push({ids,file,bus});playing.set(id,done);return id;},
+    createSyncPlayer:()=>({startBatch(specs,done,commit){const ids=specs.map(spec=>{const id=started.push(spec);playing.set(id,error=>{spec.done?.(error);done?.(error);});return id;});commits.push(()=>{commit?.(ids);done?.(null);});return ids;},start(ids,file,bus,done){const id=started.push({ids,file,bus});playing.set(id,done);return id;},
       stop(id){const done=playing.get(id);playing.delete(id);done?.('stop');},lost(){},position(){return {position:3,duration:12}}})});
   const source=read('screens/controller-groups').split("  document.querySelector('#createGroup')")[0].replaceAll('renderOverlayControls();','');
   vm.runInContext(source,env);
-  return {env,started,playing,files,screens};
+  return {env,started,playing,files,screens,commits};
 }
 test('group playlists and selected cues have independent playback state',()=>{
   const {env,started,playing,files,screens}=groupRig();
@@ -280,4 +280,83 @@ test('a shared playlist chooses the next track once and schedules it for the sam
  env.playGroup(group,group.playlist[0]);
  const run=group.run,ended=playing.get(run);playing.delete(run);ended(null);
  assert.equal(started.length,2);assert.equal(started[1].file,files[1]);assert.deepEqual([...started[1].ids],['a','b']);assert.equal(group.currentTrackId,2);
+});
+
+test('a slow new scene preserves old audio until its local deadline, then retires only the previous batch',async()=>{
+ const r=rig();r.play();await r.drain();const original=r.sources.slice();
+ const result=[];
+ r.sync.startBatch([
+   {ids:['a'],bus:'scene',options:{scene:{replaceAudio:true}}},
+   {ids:['b'],bus:'scene',options:{scene:{replaceAudio:true,wait:true}}},
+   {ids:['a','b'],file:{},bus:'music'}
+ ],error=>result.push(error));
+ await r.drain();assert.ok(original.every(source=>!source.stopped));
+ assert.equal(r.starts.length,2);
+ r.pending.shift()();await flush();await r.drain();
+ assert.deepEqual(result,[null]);
+ const next=r.starts.slice(2);assert.equal(next.length,4);
+ assert.equal(new Set(next.map(row=>row[1])).size,1);
+ assert.ok(original.every(source=>source.stoppedAt===next[0][1]));
+ assert.ok(r.sources.slice(2).every(source=>!source.stopped));
+});
+test('cancelled preparation leaves the previous audio sources running on both devices',async()=>{
+ const r=rig();const old=r.play();await r.drain();const original=r.sources.slice();
+ const next=r.sync.startBatch([
+   {ids:['a'],bus:'scene',options:{scene:{replaceAudio:true}}},
+   {ids:['b'],bus:'scene',options:{scene:{replaceAudio:true,wait:true}}},
+   {ids:['a','b'],file:{},bus:'music'}
+ ]);
+ await r.drain();r.sync.stop(next[0]);await r.drain();
+ r.pending.shift()();await flush();await r.drain();
+ assert.ok(original.every(source=>!source.stopped));assert.equal(r.starts.length,2);
+ r.sync.stop(old);await r.drain();
+});
+test('controller scene commit waits for the deadline after all acknowledgements, retires old runs and preserves the new run',()=>{
+ let clock=1000,serial=0;const sent=[],timers=new Map(),results=[],commits=[];
+ const sync=player({now:()=>clock,uuid:()=>String(++serial),available:()=>true,
+   send:(id,msg)=>sent.push({id,...msg}),setTimer:(fn,delay)=>{const id=++serial;timers.set(id,{fn,at:clock+delay});return id;},clearTimer:id=>timers.delete(id)});
+ function arm(runs){
+   for(const run of runs)sync.receive({type:'SYNC_READY',run,screenId:'a',duration:42});
+   while(sent.at(-1).type==='SYNC_PING'){
+     const m=sent.at(-1);clock+=4;sync.receive({type:'SYNC_PONG',run:m.run,screenId:'a',sample:m.sample,clock:clock+100});
+   }
+   for(const run of runs)sync.receive({type:'SYNC_ARMED',run,screenId:'a'});
+ }
+ const old=sync.start(['a'],{},'music',()=>{});arm([old]);
+ const next=sync.startBatch([{ids:['a'],bus:'scene',options:{scene:{replaceAudio:true}}},{ids:['a'],file:{},bus:'music'}],error=>results.push(error),runs=>{
+   commits.push(clock);sync.retire(['a'],runs);
+ });
+ arm(next);
+ assert.deepEqual(results,[]);assert.deepEqual(commits,[]);
+ assert.ok(!sent.some(m=>m.type==='SYNC_STOP'&&m.run===old));
+ const deadline=sent.find(m=>m.type==='SYNC_START'&&m.run===next[0]).at-102;
+ const entry=[...timers.entries()].find(([,v])=>v.at===deadline);
+ assert.ok(entry);clock=deadline;timers.delete(entry[0]);entry[1].fn();
+ assert.deepEqual(commits,[deadline]);assert.deepEqual(results,[null]);
+ assert.ok(sent.some(m=>m.type==='SYNC_STOP'&&m.run===old));
+ assert.ok(!sent.some(m=>m.type==='SYNC_STOP'&&next.includes(m.run)));
+});
+test('controller cancellation after arming but before the deadline never commits the new configuration',()=>{
+ let clock=0,serial=0;const sent=[],timers=new Map(),results=[];let commits=0;
+ const sync=player({now:()=>clock,uuid:()=>String(++serial),available:()=>true,
+ send:(id,msg)=>sent.push({id,...msg}),setTimer:(fn,delay)=>{const id=++serial;timers.set(id,{fn,delay});return id;},clearTimer:id=>timers.delete(id)});
+ const [run]=sync.startBatch([{ids:['a'],bus:'scene',options:{scene:{}}}],error=>results.push(error),()=>commits++);
+ sync.receive({type:'SYNC_READY',run,screenId:'a',duration:1});
+ while(sent.at(-1).type==='SYNC_PING'){const m=sent.at(-1);clock+=4;sync.receive({type:'SYNC_PONG',run,screenId:'a',sample:m.sample,clock:clock});}
+ sync.receive({type:'SYNC_ARMED',run,screenId:'a'});
+ assert.equal(commits,0);assert.equal(timers.size,1);
+ sync.stop(run);assert.equal(commits,0);assert.deepEqual(results,['stop']);assert.equal(timers.size,0);
+});
+
+test('prepared audio stays detached until commit, then binds group and personal tracks to the live screens',async()=>{
+ const {env,files,screens,commits,started}=groupRig();
+ const old=screens.get('a');old.playing=true;old.run='old';old.playlist=[{id:100,file:files[1]}];
+ const group=env.makeGroup('New',['a'],{kind:'scene',playlist:[{id:1,file:files[0]}]},false);
+ const staged={playlist:[{id:2,file:files[1]}],playlistMode:'sequence',visualSettings:{},shuffleBag:[]};
+ const result=env.startScenePlayback(group,[{id:'a',screen:staged}],()=>{Object.assign(old,staged);old.run=null;});
+ assert.equal(old.run,'old');assert.equal(old.playing,true);assert.equal(group.playing,false);
+ assert.equal(started.length,3);assert.equal(started[0].options.scene.replaceAudio,true);
+ commits.shift()();assert.equal(await result,true);
+ assert.equal(group.run,2);assert.equal(group.currentTrackId,1);assert.equal(old.run,3);assert.equal(old.currentTrackId,2);
+ assert.equal(old.sceneMusic,true);assert.equal(group.started,true);assert.equal(started[2].target,old);
 });

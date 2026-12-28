@@ -47,9 +47,9 @@
         refreshClock(run);
       },10000);
     }
-    function startBatch(specs,done=()=>{}){
+    function startBatch(specs,done=()=>{},commit=null){
       if(!specs.length||!specs.every(s=>s.ids.length&&s.ids.every(available)&&(s.bus==='scene'||s.file&&!s.file.missing)))return null;
-      const batch={runs:[],phase:'prepare',done};
+      const batch={runs:[],phase:'prepare',done,commit};
       for(const {ids,file,bus,done:complete=()=>{},options={}} of specs){
         const peers=new Map(ids.map(id=>[id,{count:0,rtt:Infinity}]));
         const run={id:uuid(),peers,done:complete,batch,file,bus,options,loop:!!options.loop,offset:Math.max(0,Number(options.offset)||0)};
@@ -57,7 +57,7 @@
       }
       batchTimeout(batch,60000);
       for(const run of batch.runs)for(const id of run.peers.keys()){
-        send(id,{type:'SYNC_PREPARE',run:run.id,file:run.file,bus:run.bus,loop:run.loop,volume:run.options.volume,...(run.bus==='scene'?{scene:run.options.scene}: {})});
+        send(id,{type:'SYNC_PREPARE',run:run.id,batch:batch.runs[0].id,file:run.file,bus:run.bus,loop:run.loop,volume:run.options.volume,...(run.bus==='scene'?{scene:run.options.scene}: {})});
       }
       return batch.runs.map(run=>run.id);
     }
@@ -99,23 +99,35 @@
       }else if(data.type==='SYNC_ARMED'&&batch.phase==='scheduled'){
         peer.armed=true;
         if(!every(batch,p=>p.armed))return;
-        batch.phase='playing';clearTimer(batch.timer);
-        for(const member of batch.runs)if(!member.loop)member.timer=setTimer(()=>finish(member,'Нет ответа от экрана'),15000+1000*Math.max(...[...member.peers.values()].map(p=>p.duration-member.offset)));
-        for(const member of batch.runs)refreshClock(member);
-        batch.done(null);
+        clearTimer(batch.timer);
+        const begin=()=>{
+          if(batch.phase==='closed')return;
+          if(!batch.runs.every(member=>[...member.peers.keys()].every(available)))return finish(run,'Экран отключён');
+          try{batch.commit?.(batch.runs.map(member=>member.id));}
+          catch(error){return finish(run,error.message||'stop');}
+          batch.phase='playing';
+          for(const member of batch.runs)if(!member.loop)member.timer=setTimer(()=>finish(member,'Нет ответа от экрана'),15000+1000*Math.max(...[...member.peers.values()].map(p=>p.duration-member.offset)));
+          for(const member of batch.runs)refreshClock(member);
+          batch.done(null);
+          for(const member of batch.runs)if([...member.peers.values()].every(p=>p.ended))finish(member,null);
+        };
+        // Keep the batch cancellable until the shared deadline, not just until ACKs.
+        if(batch.commit){batch.phase='armed';batch.timer=setTimer(begin,Math.max(0,run.at-now()));}
+        else begin();
       }else if(data.type==='SYNC_PONG'&&batch.phase==='playing'&&run.bus==='music'&&peer.probe?.sample===data.sample){
         const probe=peer.probe;peer.probe=null;
         const rtt=now()-probe.sent;
         if(!Number.isFinite(data.clock)||rtt<0||rtt>Math.max(80,peer.rtt+30))return;
         const offset=data.clock-probe.sent-rtt/2;
         send(id,{type:'SYNC_ADJUST',run:run.id,at:run.at+offset,position:run.offset});
-      }else if(data.type==='SYNC_ENDED'&&batch.phase==='playing'){
+      }else if(data.type==='SYNC_ENDED'&&['armed','playing'].includes(batch.phase)){
         peer.ended=true;
-        if([...run.peers.values()].every(p=>p.ended))finish(run,null);
+        if(batch.phase==='playing'&&[...run.peers.values()].every(p=>p.ended))finish(run,null);
       }
     }
     return {start,startBatch,receive,position(id){const run=runs.get(id);if(!run?.duration||run.bus==='scene')return null;return {duration:run.duration,position:Math.min(run.duration,run.offset+Math.max(0,(now()-(run.at??now()))/1000))};},
       volume(id,volume){const run=runs.get(id);if(run)for(const target of run.peers.keys())send(target,{type:'SYNC_VOLUME',run:id,volume});},
       stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
+      retire(ids,keep=[]){const wanted=new Set(ids),preserved=new Set(keep);for(const run of [...runs.values()])if(!preserved.has(run.id)&&[...run.peers.keys()].some(id=>wanted.has(id)))finish(run,'stop');},
       lost(id){for(const run of [...runs.values()])if(run.peers.has(id))finish(run,'Экран отключён');}};
   }

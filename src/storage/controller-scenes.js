@@ -1,6 +1,6 @@
   // Prepared scenes are templates. No live screen IDs or network credentials are persisted.
   const scenesKey='stageborn.scenes.v1',startupSceneKey='stageborn.scenes.startup.v1';
-  let scenes=[],sceneSnapshot=null,sceneReadError=null,sceneBusy=false;
+  let scenes=[],sceneSnapshot=null,sceneReadError=null,sceneBusy=false,sceneSwitch=null;
   const scenePlacements=new Map();
   const templateKind=item=>item.kind==='group'?'group':'scene';
   const preparedScenes=()=>scenes.filter(item=>templateKind(item)==='scene');
@@ -92,7 +92,7 @@
   async function chooseSceneAssignments(item,candidates){
     const defaults=defaultSceneAssignments(item.screens,candidates,scenePlacements.get(item.id));
     return sceneDialog(t('Назначение экранов')+' · '+item.name,form=>{
-      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Полностью заменённые активные сцены исчезнут; сохранённые шаблоны и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
+      const note=document.createElement('p');note.textContent=t('Новая сцена запустится автоматически после подготовки всех экранов. Прежняя сцена продолжает работать до общего момента переключения. Сохранённые шаблоны и подключения останутся.');form.append(note);
       const fields=item.screens.map((slot,i)=>{
         const label=document.createElement('label'),select=document.createElement('select');
         label.textContent=(i+1)+'. '+(slot.name||t('Экран'))+' · '+t(slot.type==='network'?'Сетевой экран':'Локальный экран');
@@ -101,7 +101,7 @@
         select.value=defaults[i]||'';label.append(select);form.append(label);return select;
       });
       const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
-      sceneAction(actions,'cancel','Отмена');const confirm=sceneAction(actions,'open','Подготовить сцену',true);
+      sceneAction(actions,'cancel','Отмена');const confirm=sceneAction(actions,'open','Запустить сцену',true);
       const status=document.createElement('small');status.setAttribute('role','status');form.insertBefore(status,actions);
       function validate(){
         const values=fields.map(select=>select.value);
@@ -165,6 +165,7 @@
     }finally{sceneBusy=false;}
   }
   async function loadScene(item,forceAssignment=false){
+    if(sceneSwitch?.id===item.id){sceneSwitch.controller.abort();return;}
     if(sceneBusy||sessionRestoring||!validScene(item))return;
     sceneBusy=true;
     try{
@@ -172,18 +173,22 @@
       const remembered=scenePlacements.get(item.id);
       const validRemembered=Array.isArray(remembered)&&remembered.length===item.screens.length&&
         new Set(remembered).size===remembered.length&&remembered.every((id,i)=>candidates.some(c=>c.id===id&&c.type===item.screens[i].type));
-      // Once assigned, Open + Launch is enough. The context menu always allows remapping.
+      // Once assigned, Open prepares and launches in one action. The context menu always allows remapping.
       const assignments=templateKind(item)==='scene'&&item.screens.length&&(candidates.length||forceAssignment)?
         !forceAssignment&&validRemembered?[...remembered]:await chooseSceneAssignments(item,candidates):item.screens.map(()=>null);
       if(!assignments)return;
       if(item.screens.filter((s,i)=>s.type==='network'&&!assignments[i]).length>remainingNetworkSlots())return say(t('Недостаточно свободных сетевых экранов'));
-      const restored=await restoreSession(item,false,true,assignments);
+      const controller=new AbortController();
+      if(templateKind(item)==='scene'&&item.screens.length){
+        sceneSwitch={id:item.id,controller};renderScenesCatalog();
+      }
+      const restored=await restoreSession(item,false,true,assignments,controller.signal);
       if(restored&&templateKind(item)==='scene'){
         const group=groupFor(activeScreenId);
         if(group?.sceneId===item.id)scenePlacements.set(item.id,[...group.ids]);
       }
       return restored;
-    }finally{sceneBusy=false;}
+    }finally{sceneBusy=false;if(sceneSwitch){sceneSwitch=null;renderScenesCatalog();}}
   }
   function updateSceneMetadata(id,patch){
     if(!scenes.some(item=>item.id===id))return false;
@@ -270,7 +275,7 @@
         const thumb=document.createElement('button');thumb.type='button';thumb.className='thumb';thumb.textContent=kind==='group'?'▦':'▣';thumb.title=t('Предпросмотр');thumb.setAttribute('aria-label',t('Предпросмотр')+' · '+item.name);thumb.onclick=()=>previewScene(item);
         const name=document.createElement('span');name.className='name';name.textContent=item.name;
         const info=document.createElement('small');info.textContent=t(kind==='group'?'Группа':'Сцена')+' · '+item.screens.length+' '+t('экр.');
-        const open=document.createElement('button');open.type='button';open.textContent=t('Открыть');open.onclick=()=>loadScene(item);row.append(thumb,name,info,open);row.ondblclick=e=>{if(!e.target.closest('button'))loadScene(item);};
+        const open=document.createElement('button');open.type='button';open.textContent=t(sceneSwitch?.id===item.id?'Отменить запуск сцены':'Открыть');open.disabled=!!sceneSwitch&&sceneSwitch.id!==item.id;open.onclick=()=>loadScene(item);row.append(thumb,name,info,open);row.ondblclick=e=>{if(!e.target.closest('button'))loadScene(item);};
         row.draggable=true;row.ondragstart=e=>{e.dataTransfer.setData('application/x-stageborn-scene-items',JSON.stringify([item.id]));e.dataTransfer.effectAllowed='copy';};
         row.oncontextmenu=e=>{e.preventDefault();const actions=[
           ['preview','Предпросмотр',()=>previewScene(item)],

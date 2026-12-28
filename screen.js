@@ -2033,7 +2033,7 @@ function createNetworkAudioGate(button){
 const networkAudioGate=window.stagebornNetwork?.token
   ?createNetworkAudioGate(document.getElementById('networkAudioGate')):null;
 // One independent Web Audio source per group track or overlay, sharing the screen mixer.
-function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer=(fn,delay)=>setTimeout(fn,delay),clearTimer=id=>clearTimeout(id)}){
+function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,replaceAudio=()=>{},setTimer=(fn,delay)=>setTimeout(fn,delay),clearTimer=id=>clearTimeout(id)}){
   const tracks=new Map();
   function stop(id){
     const track=tracks.get(id);
@@ -2058,12 +2058,12 @@ function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer
     try{
       if(data.type==='SYNC_PREPARE'){
         if(track)return;
-        track={abort:new AbortController()};
+        track={abort:new AbortController(),batch:data.batch||id,replace:!!data.scene?.replaceAudio};
         tracks.set(id,track);
         if(data.bus==='scene'){
           const cue=await prepareCue(data,track.abort.signal);
           if(tracks.get(id)!==track){cue.dispose();return;}
-          track.cue=cue;respond('SYNC_READY',{duration:1});return;
+          track.cue=cue;track.settings=data.scene?.audio;respond('SYNC_READY',{duration:1});return;
         }
         const m=await mixerForPlayback();
         if(!m||!['effects','music'].includes(data.bus))throw Error();
@@ -2089,7 +2089,14 @@ function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer
         track.started=true;
         track.timer=setTimer(async()=>{
           if(tracks.get(id)!==track)return;
-          try{await track.cue.commit();if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}}
+          try{
+            if(track.replace){
+              // This runs locally at the same deadline as the new scheduled audio.
+              // Keep every source in the new batch, even on a multi-playlist screen.
+              for(const [oldId,old] of tracks)if(old.batch!==track.batch)stop(oldId);
+              replaceAudio(data,track.settings);
+            }
+            await track.cue.commit();if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}}
           catch{if(tracks.get(id)===track){stop(id);respond('SYNC_FAILED');}}
         },delay);respond('SYNC_ARMED');
       }else if(track?.source&&track.started&&data.type==='SYNC_ADJUST'){
@@ -2153,6 +2160,10 @@ const syncReceiver=createSyncReceiver({
     return response.arrayBuffer();
   },
   prepareCue:prepareSceneCue,
+  replaceAudio(_data,settings){
+    stopAudio(false,false);for(const a of [...effectPlayers])a.effectCleanup();
+    if(settings)updateAudioOutput(window.stagebornNetwork?.token?{...settings,output:'default'}:settings);
+  },
   now:()=>performance.now(),reply:message=>channel.postMessage({...message,screenId})
 });
 function ackBattlemap(data,ok){
