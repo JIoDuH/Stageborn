@@ -149,7 +149,7 @@ test('moving members between groups does not duplicate membership or delete phys
   env.moveGroupMember('a',g2,'c');
   assert.deepEqual([...g1.ids],['b']);assert.deepEqual([...g2.ids],['a','c']);
   env.moveGroupMember('b',null);
-  assert.equal(vm.runInContext('screenGroups.size',env),1);
+  assert.equal(vm.runInContext('screenGroups.size',env),2);assert.deepEqual([...g1.ids],[]);assert.equal(g1.kind,'group');
   assert.equal(screens.size,3);
   env.deleteGroup(g2);assert.equal(screens.size,3);
 });
@@ -180,4 +180,43 @@ test('free cards can be reordered and restoring typed groups preserves their kin
   const saved=env.captureGroups(()=>[]);
   const [restored]=env.restoreGroups(saved,['new1','new2','new3'],()=>[]);
   assert.equal(restored.kind,'group');
+});
+
+test('creating a group while a scene is selected creates an independent empty group',async()=>{
+  const {env,files}=groupRig();
+  const scene=env.makeGroup('Tavern',['b','c'],{kind:'scene',sceneId:'template'});
+  scene.playlist.push({id:1,file:files[0]});env.selectGroup(scene);env.askDialog=async()=> 'Players';
+  await env.createGroup();
+  const created=vm.runInContext('groupFor(activeScreenId)',env);
+  assert.notEqual(created,scene);assert.equal(created.kind,'group');assert.deepEqual([...created.ids],[]);
+  assert.equal(scene.kind,'scene');assert.deepEqual([...scene.ids],['b','c']);assert.equal(scene.playlist.length,1);
+  assert.equal(scene.sceneId,'template');assert.equal(vm.runInContext('screenGroups.size',env),2);
+});
+test('creation only includes selected ungrouped screens, not occupied or repeated screens',async()=>{
+  const {env}=groupRig();const scene=env.makeGroup('Tavern',['b'],{kind:'scene'});
+  env.askDialog=async()=> 'Players';await env.createGroup(['a','b','a','c']);
+  const created=vm.runInContext('groupFor(activeScreenId)',env);
+  assert.deepEqual([...created.ids],['a','c']);assert.deepEqual([...scene.ids],['b']);assert.equal(scene.kind,'scene');
+});
+test('moving the sole member and closing it preserves both container types and group data',()=>{
+  const {env,files}=groupRig();
+  const scene=env.makeGroup('Tavern',['a'],{kind:'scene',sceneId:'saved',audioSettings:{volume:42}});
+  scene.playlist.push({id:1,file:files[0]});const pads=[{id:'pad'}];env.effects.set(scene.id,pads);
+  const group=env.makeGroup('Players',[],{kind:'group'});
+  env.moveGroupMember('a',group);assert.deepEqual([...scene.ids],[]);assert.deepEqual([...group.ids],['a']);
+  assert.equal(scene.kind,'scene');assert.equal(group.kind,'group');assert.equal(scene.playlist[0].file,files[0]);
+  assert.equal(scene.audioSettings.volume,42);assert.equal(env.effects.get(scene.id),pads);
+  env.moveGroupMember('a',scene);assert.deepEqual([...group.ids],[]);assert.deepEqual([...scene.ids],['a']);
+  env.removeGroupMember('a');assert.deepEqual([...scene.ids],[]);assert.equal(vm.runInContext('screenGroups.size',env),2);
+  assert.equal(scene.sceneId,'saved');
+});
+test('session restores empty groups and scenes, and reopening one saved scene reuses only its matching empty container',()=>{
+  const {env}=groupRig();
+  const unrelated=env.makeGroup('Players',[],{kind:'group',sceneId:'saved'});
+  const scene=env.makeGroup('Tavern',[],{kind:'scene',sceneId:'saved'});
+  const [again]=env.restoreGroups([{name:'Tavern',kind:'scene',sceneId:'saved',members:[0],tracks:[]}],['a'],()=>[],true);
+  assert.equal(again,scene);assert.deepEqual([...scene.ids],['a']);assert.equal(unrelated.kind,'group');assert.deepEqual([...unrelated.ids],[]);
+  env.removeGroupMember('a');
+  const data=env.captureGroups(()=>[]);const restored=env.restoreGroups(data,[],()=>[]);
+  assert.equal(restored.length,2);assert.deepEqual([...restored.map(x=>x.kind)],['group','scene']);assert.ok(restored.every(g=>!g.ids.length));
 });

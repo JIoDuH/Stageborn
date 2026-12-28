@@ -7,7 +7,7 @@
   const sceneFolders=item=>Array.isArray(item.folders)?item.folders:[];
   function sceneInCollection(item,id,recent){return id==='all'||id==='favorite'&&!!item.favorite||id==='recent'&&recent.has(item.id)||sceneFolders(item).includes(id);}
   function validScene(item){
-    return !!item&&(item.kind===undefined||['group','scene'].includes(item.kind))&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.length>0&&item.screens.length<=64&&
+    return !!item&&(item.kind===undefined||['group','scene'].includes(item.kind))&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.length<=64&&
       item.screens.every(s=>s&&['window','network'].includes(s.type)&&Array.isArray(s.tracks))&&
       Array.isArray(item.groups)&&item.groups.length===1&&(item.groups[0]?.kind===undefined||item.groups[0].kind===templateKind(item))&&Array.isArray(item.groups[0]?.tracks)&&
       Array.isArray(item.groups[0].members)&&item.groups[0].members.length===item.screens.length&&
@@ -32,9 +32,10 @@
   }
   async function saveScene(group,copy){
     if(!libraryReady||pendingWrites||sessionRestoring)return say(t('Дождись готовности медиатеки.'));
-    if(!screenGroups.has(group.id)||!group.ids.length)return;
+    if(!screenGroups.has(group.id))return;
     const kind=group.kind==='scene'?'scene':'group';
     const existing=!copy&&scenes.find(scene=>scene.id===group.sceneId&&templateKind(scene)===kind);
+    if(existing?.screens.length&&!group.ids.length&&!await askDialog(t('Сохранить пустой шаблон вместо ранее сохранённых экранов?'),null,'Сохранить'))return;
     const name=existing?group.name:(await askDialog(kind==='scene'?'Название сцены':'Название группы',group.name,'Сохранить'))?.trim();
     if(!name||!screenGroups.has(group.id))return;
     const {missing,...state}=captureSession(group);
@@ -123,7 +124,8 @@
     sceneBusy=true;
     const opened=[];
     try{
-      const candidates=sceneScreenCandidates();
+      const free=new Set(freeCreationTargets(sceneScreenCandidates().map(c=>c.id)));
+      const candidates=sceneScreenCandidates().filter(c=>free.has(c.id));
       const config=await sceneDialog('Создание сцены',form=>{
         function field(label,type,value){
           const row=document.createElement('label'),input=document.createElement('input');
@@ -135,25 +137,24 @@
         const checks=[];
         if(candidates.length){
           const heading=document.createElement('strong');heading.textContent=t('Использовать существующие экраны');form.append(heading);
-          const selected=candidates.filter(c=>selectedScreenIds.has(c.id));
           for(const candidate of candidates){
             const row=document.createElement('label'),input=document.createElement('input');row.className='inlineSetting';input.type='checkbox';
-            input.checked=!selected.length||selectedScreenIds.has(candidate.id);checks.push([input,candidate.id]);
+            input.checked=selectedScreenIds.has(candidate.id);checks.push([input,candidate.id]);
             row.append(input,document.createTextNode(sceneDeviceLabel(candidate)));form.append(row);
           }
         }
-        const local=field('Новые локальные экраны','number',candidates.length?0:1),network=field('Новые сетевые экраны','number',0);
-        function validate(){const total=Number(local.value)+Number(network.value)+checks.filter(([input])=>input.checked).length;local.setCustomValidity(total<1?t('Добавьте хотя бы один экран'):total>64?t('Не более 64 экранов в сцене'):'');}
+        const local=field('Новые локальные экраны','number',0),network=field('Новые сетевые экраны','number',0);
+        function validate(){const total=Number(local.value)+Number(network.value)+checks.filter(([input])=>input.checked).length;local.setCustomValidity(total>64?t('Не более 64 экранов в сцене'):'');}
         local.oninput=network.oninput=validate;checks.forEach(([input])=>input.onchange=validate);validate();
         const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
         sceneAction(actions,'cancel','Отмена');sceneAction(actions,'create','Создать сцену',true);
         return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value),existing:checks.filter(([input])=>input.checked).map(([,id])=>id)}:null;
       });
-      if(!config?.name||config.local+config.network+config.existing.length<1)return;
+      if(!config?.name)return;
       if(config.network>remainingNetworkSlots())throw Error(t('Недостаточно свободных сетевых экранов'));
       for(let i=0;i<config.local;i++){const id=openScreen();if(!id)throw Error(t('Разреши всплывающие окна для Stageborn.'));opened.push(id);}
       for(let i=0;i<config.network;i++)opened.push(await openNetwork());
-      if(config.existing.some(id=>!sceneScreenCandidates().some(c=>c.id===id)))throw Error(t('Назначенный экран больше недоступен.'));
+      if(freeCreationTargets(config.existing).length!==config.existing.length)throw Error(t('Назначенный экран больше недоступен.'));
       const group=makeGroup(config.name,[],{kind:'scene'});
       for(const id of [...config.existing,...opened])moveGroupMember(id,group);
       selectGroup(group);
@@ -172,7 +173,7 @@
       const validRemembered=Array.isArray(remembered)&&remembered.length===item.screens.length&&
         new Set(remembered).size===remembered.length&&remembered.every((id,i)=>candidates.some(c=>c.id===id&&c.type===item.screens[i].type));
       // Once assigned, Open + Launch is enough. The context menu always allows remapping.
-      const assignments=templateKind(item)==='scene'&&(candidates.length||forceAssignment)?
+      const assignments=templateKind(item)==='scene'&&item.screens.length&&(candidates.length||forceAssignment)?
         !forceAssignment&&validRemembered?[...remembered]:await chooseSceneAssignments(item,candidates):item.screens.map(()=>null);
       if(!assignments)return;
       if(item.screens.filter((s,i)=>s.type==='network'&&!assignments[i]).length>remainingNetworkSlots())return say(t('Недостаточно свободных сетевых экранов'));

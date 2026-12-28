@@ -122,3 +122,37 @@ test('previously assigned scene opens directly; explicit reassignment is always 
  vm.runInContext("chooseSceneAssignments=async()=>{globalThis.remapped=true;return ['phone'];}",env);
  assert.equal(await api.loadScene(stored,true),true);assert.equal(env.remapped,true);assert.deepEqual(calls,[['phone'],['phone']]);
 });
+
+test('empty scene and group templates round trip without losing type',()=>{
+ const h=setup();const empty={...scene,screens:[],groups:[{...scene.groups[0],members:[]}]};
+ const group={...empty,id:'empty-group',kind:'group',groups:[{...empty.groups[0],kind:'group'}]};
+ assert.ok(h.api.validScene(empty));assert.ok(h.api.validScene(group));assert.ok(h.api.commitScenes([empty,group]));
+ assert.equal(JSON.parse(h.read()).length,2);
+});
+test('creating a scene offers only ungrouped devices and permits zero selected screens',async()=>{
+ const occupied={id:'old',name:'Players',kind:'group',ids:['phone']},free={id:'free',name:'Spare'};
+ const screens=new Map([['phone',{remote:{token:'p'},ready:true}],['free',{ready:true}]]);
+ const selectedScreenIds=new Set(['phone']);let made;
+ const context=vm.createContext({localStorage:{getItem:()=>'[]'},say(){},t:x=>x,sessionRestoring:false,screens,selectedScreenIds,
+  groupOfScreen:id=>id==='phone'?occupied:null,getScreenName:id=>id,
+  freeCreationTargets:ids=>ids.filter(id=>id==='free'),
+  makeGroup:(name,ids,cfg)=>(made={name,ids:[...ids],...cfg}),selectGroup(){},moveGroupMember:(id,g)=>g.ids.push(id),
+  renderScreens(){},renderPlaylist(){},openScreen(){throw Error('must not open');},openNetwork(){throw Error('must not open');},
+  document:{createElement(){return {children:[],append(...nodes){this.children.push(...nodes);},setCustomValidity(value){this.validity=value;}};},createTextNode:text=>text}});
+ const api=vm.runInContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({createScene})',context);
+ vm.runInContext(`sceneDialog=async (title,build)=>{const form=document.createElement('form');const read=build(form);const labels=form.children.filter(n=>n.children);const inputs=labels.flatMap(n=>n.children).filter(n=>n&&typeof n==='object');const check=inputs.filter(n=>n.type==='checkbox');if(check.length!==1||check[0].checked)throw Error('unexpected selection');inputs.find(n=>n.type==='text').value='Tavern';return read('create');}`,context);
+ await api.createScene();assert.ok(made);assert.equal(made.kind,'scene');assert.deepEqual(made.ids,[]);assert.deepEqual(occupied.ids,['phone']);assert.equal(occupied.kind,'group');
+});
+
+test('saving an empty container is supported and replacing a populated template requires consent',async()=>{
+ let stored=JSON.stringify([{...scene,kind:'scene',groups:[{...scene.groups[0],kind:'scene'}]}]);const prompts=[];
+ const empty={id:'e',kind:'group',name:'Empty',ids:[]},previous={id:'p',kind:'scene',name:'Tavern',sceneId:'scene',ids:[]};
+ const env=vm.createContext({localStorage:{getItem:()=>stored,setItem:(k,v)=>stored=v},say(){},t:x=>x,crypto,libraryReady:true,pendingWrites:0,sessionRestoring:false,
+  screenGroups:new Map([['e',empty],['p',previous]]),renderScreens(){},renderPlaylist(){},renderScenesCatalog(){},
+  askDialog:async(title,name)=>{prompts.push(title);return name===null?false:name;},
+  captureSession:g=>({missing:0,screens:[],groups:[{kind:g.kind,members:[],tracks:[]}],active:0})});
+ const api=vm.runInContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({saveScene})',env);
+ await api.saveScene(empty,false);assert.equal(JSON.parse(stored).find(x=>x.id===empty.sceneId).screens.length,0);
+ await api.saveScene(previous,false);assert.equal(JSON.parse(stored).find(x=>x.id==='scene').screens.length,2);
+ assert.ok(prompts.includes('Сохранить пустой шаблон вместо ранее сохранённых экранов?'));
+});

@@ -3782,9 +3782,9 @@
       screens.delete(id);
     }
     if(appendScene){
-      const groups=restoreGroups(item.groups,opened,resolveTracks,true,pads=>resolveEffectPads(pads,lookup,()=>missing++));
+      const groups=restoreGroups(item.groups.map(row=>({...row,sceneId:item.id,kind:item.kind==='group'?'group':'scene'})),opened,resolveTracks,true,pads=>resolveEffectPads(pads,lookup,()=>missing++));
       restoreSessionEffects(item,opened,lookup,()=>missing++,true);
-      if(groups.length){groups[0].sceneId=item.id;groups[0].kind=item.kind==='group'?'group':'scene';selectGroup(groups[0]);}
+      if(groups.length){selectGroup(groups[0]);}
       render();renderScreens();renderPlaylist();say(t(item.kind==='group'?'Группа восстановлена: ':'Сцена восстановлена: ')+item.name+(missing?t(' — отсутствует файлов: ')+missing:''));return true;
     }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';
@@ -4125,7 +4125,7 @@
   function removeGroupMember(id){
     syncPlayer.lost(id);
     const group=groupOfScreen(id);
-    if(group){group.ids=group.ids.filter(member=>member!==id);if(!group.ids.length)deleteGroup(group);}
+    if(group){group.ids=group.ids.filter(member=>member!==id);if(!group.ids.length){if(group.launch)cancelSceneLaunch(group);stopGroupMusic(group);}}
   }
   function releaseSceneVisual(id){
     const screen=screens.get(id);if(!screen?.sceneVisualPending)return;
@@ -4159,7 +4159,7 @@
     if(!old&&!group&&!target)return;
     if(old?.launch)cancelSceneLaunch(old);if(group?.launch)cancelSceneLaunch(group);
     if(old&&old!==group&&group?.kind!=='scene')releaseSceneVisual(id);
-    if(old){for(const item of overlays.values())if(item.owner===old.id)syncPlayer.stop(item.run);stopGroupMusic(old);old.ids=old.ids.filter(x=>x!==id);if(!old.ids.length)deleteGroup(old);}
+    if(old){for(const item of overlays.values())if(item.owner===old.id)syncPlayer.stop(item.run);stopGroupMusic(old);old.ids=old.ids.filter(x=>x!==id);}
     if(group){stopGroupMusic(group);group.ids=insertScreen(group.ids,id,target,after);}
     else{
       const ordered=insertScreen([...screens.keys()],id,target,after),entries=ordered.map(key=>[key,screens.get(key)]);
@@ -4171,17 +4171,20 @@
   function selectGroup(group){
     if(!group||!screenGroups.has(group.id))return;
     selectedScreenIds.clear();for(const id of group.ids)selectedScreenIds.add(id);
-    activeScreenId=group.id;screenAnchor=group.ids[0];
+    activeScreenId=group.id;screenAnchor=group.ids[0]||null;
     selectMusicTarget(group.id);inspectorTab='atmosphere';
     renderScreens();renderPlaylist();
   }
+  // Creation never takes members away from another group or scene. Moving is explicit.
+  function freeCreationTargets(ids=visualTargets()){
+    return [...new Set(ids)].filter(id=>id!=='controller'&&screens.has(id)&&!screens.get(id).window?.closed&&!screens.get(id).remote?.closed&&!screens.get(id).webBusy&&!groupOfScreen(id));
+  }
   async function createGroup(ids=visualTargets()){
-    ids=ids.filter(id=>screens.has(id)&&id!=='controller');
-    if(!ids.length)return say(t('Сначала выберите экраны'));
+    ids=freeCreationTargets(ids);
     const name=(await askDialog('Название группы','','Сохранить'))?.trim();
-    if(!name||ids.some(id=>!screens.has(id)))return;
+    if(!name)return;
     const group=makeGroup(name,[]);
-    for(const id of ids)moveGroupMember(id,group);
+    for(const id of freeCreationTargets(ids))moveGroupMember(id,group);
     selectGroup(group);
   }
   function captureGroups(trackKeys,pads=()=>[]){
@@ -4199,11 +4202,17 @@
     for(const row of Array.isArray(saved)?saved:[]){
       if(typeof row?.name!=='string'||!Array.isArray(row.members)||!Array.isArray(row.tracks))continue;
       const ids=[...new Set(row.members.filter(Number.isInteger).map(i=>opened[i]).filter(id=>id&&!groupOfScreen(id)))];
-      if(!ids.length)continue;
-      const group=makeGroup(row.name,ids,{kind:row.kind==='group'?'group':row.kind==='scene'||row.sceneId?'scene':'group',sceneId:row.sceneId,collapsed:!!row.collapsed,
+      if(!ids.length&&row.members.length)continue;
+      const kind=row.kind==='group'?'group':row.kind==='scene'||row.sceneId?'scene':'group';
+      const config={kind,sceneId:row.sceneId,collapsed:!!row.collapsed,
         audioSettings:row.audio&&typeof row.audio==='object'&&!Array.isArray(row.audio)?row.audio:undefined,visualSettings:{...visualDefaults,...row.visualSettings},
         playlistMode:['shuffle','sequence','single'].includes(row.playlistMode)?row.playlistMode:'sequence',
-        playlist:resolveTracks(row.tracks).map(file=>({id:nextTrackId++,file,name:file.name}))});
+        playlist:resolveTracks(row.tracks).map(file=>({id:nextTrackId++,file,name:file.name}))};
+      // Reopen the same saved template in its empty live container, never in an
+      // unrelated container or a still-occupied instance of that template.
+      const candidates=append&&row.sceneId?[...screenGroups.values()].filter(g=>g.sceneId===row.sceneId&&g.kind===kind&&!g.ids.length):[];
+      const group=candidates.length===1?candidates[0]:makeGroup(row.name,ids,config);
+      if(candidates.length===1){stopGroupMusic(group);Object.assign(group,config,{name:row.name,ids:[...ids],shuffleBag:[]});}
       const pads=resolvePads(row.effects||[]);
       for(const file of resolveTracks(row.sounds||[]))pads.push({id:'effect-'+(++effectSerial),file,name:file.name,icon:effectIcons[0],volume:80,loop:false});
       effects.set(group.id,pads);result.push(group);
@@ -4212,7 +4221,7 @@
   }
   const screenDragType='application/x-stageborn-screen';
   const groupTools=(event,group)=>popupMenu(event,[
-    [['edit','Переименовать',async()=>{const name=(await askDialog('Название группы',group.name,'Сохранить'))?.trim();if(name){group.name=name;renderScreens();renderPlaylist();}}],
+    [['edit','Переименовать',async()=>{const name=(await askDialog(group.kind==='scene'?'Название сцены':'Название группы',group.name,'Сохранить'))?.trim();if(name){group.name=name;renderScreens();renderPlaylist();}}],
      ['folder','Добавить выбранные экраны',()=>{for(const id of visualTargets())if(groupOfScreen(id)!==group)moveGroupMember(id,group);selectGroup(group);}],
      ['edit',group.kind==='scene'?'Сохранить сцену':'Сохранить группу',()=>saveScene(group,false)],
      ['edit',group.kind==='scene'?'Сохранить копию сцены':'Сохранить копию группы',()=>saveScene(group,true)]],
@@ -4245,9 +4254,10 @@
       const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t(group.kind==='scene'?'Сохранить сцену':'Сохранить группу');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
       const menu=document.createElement('button');menu.textContent='⋯';menu.title=t('Управление группой');menu.onclick=()=>{const r=menu.getBoundingClientRect();groupTools({clientX:r.left,clientY:r.bottom},group);};
       header.append(collapse,label,save,menu);section.append(header);
-      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?'Отменить запуск сцены':'Запустить сцену');launch.onclick=()=>launchScene(group);section.append(launch);}
+      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?'Отменить запуск сцены':'Запустить сцену');launch.disabled=!group.ids.length;launch.onclick=()=>launchScene(group);section.append(launch);}
       const content=document.createElement('div');content.className='screenGroupMembers';content.hidden=!!group.collapsed;
       for(const id of group.ids){const card=cards.get(id);if(card)content.append(card);}
+      if(!group.ids.length){const empty=document.createElement('div');empty.className='emptyGroupDrop';empty.textContent=t('Перетащите сюда экраны');content.append(empty);}
       section.append(content);screenSelector.append(section);acceptScreenDrop(section,group);
     }
     for(const [id,card] of cards){
@@ -5318,7 +5328,7 @@
   const sceneFolders=item=>Array.isArray(item.folders)?item.folders:[];
   function sceneInCollection(item,id,recent){return id==='all'||id==='favorite'&&!!item.favorite||id==='recent'&&recent.has(item.id)||sceneFolders(item).includes(id);}
   function validScene(item){
-    return !!item&&(item.kind===undefined||['group','scene'].includes(item.kind))&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.length>0&&item.screens.length<=64&&
+    return !!item&&(item.kind===undefined||['group','scene'].includes(item.kind))&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.length<=64&&
       item.screens.every(s=>s&&['window','network'].includes(s.type)&&Array.isArray(s.tracks))&&
       Array.isArray(item.groups)&&item.groups.length===1&&(item.groups[0]?.kind===undefined||item.groups[0].kind===templateKind(item))&&Array.isArray(item.groups[0]?.tracks)&&
       Array.isArray(item.groups[0].members)&&item.groups[0].members.length===item.screens.length&&
@@ -5343,9 +5353,10 @@
   }
   async function saveScene(group,copy){
     if(!libraryReady||pendingWrites||sessionRestoring)return say(t('Дождись готовности медиатеки.'));
-    if(!screenGroups.has(group.id)||!group.ids.length)return;
+    if(!screenGroups.has(group.id))return;
     const kind=group.kind==='scene'?'scene':'group';
     const existing=!copy&&scenes.find(scene=>scene.id===group.sceneId&&templateKind(scene)===kind);
+    if(existing?.screens.length&&!group.ids.length&&!await askDialog(t('Сохранить пустой шаблон вместо ранее сохранённых экранов?'),null,'Сохранить'))return;
     const name=existing?group.name:(await askDialog(kind==='scene'?'Название сцены':'Название группы',group.name,'Сохранить'))?.trim();
     if(!name||!screenGroups.has(group.id))return;
     const {missing,...state}=captureSession(group);
@@ -5434,7 +5445,8 @@
     sceneBusy=true;
     const opened=[];
     try{
-      const candidates=sceneScreenCandidates();
+      const free=new Set(freeCreationTargets(sceneScreenCandidates().map(c=>c.id)));
+      const candidates=sceneScreenCandidates().filter(c=>free.has(c.id));
       const config=await sceneDialog('Создание сцены',form=>{
         function field(label,type,value){
           const row=document.createElement('label'),input=document.createElement('input');
@@ -5446,25 +5458,24 @@
         const checks=[];
         if(candidates.length){
           const heading=document.createElement('strong');heading.textContent=t('Использовать существующие экраны');form.append(heading);
-          const selected=candidates.filter(c=>selectedScreenIds.has(c.id));
           for(const candidate of candidates){
             const row=document.createElement('label'),input=document.createElement('input');row.className='inlineSetting';input.type='checkbox';
-            input.checked=!selected.length||selectedScreenIds.has(candidate.id);checks.push([input,candidate.id]);
+            input.checked=selectedScreenIds.has(candidate.id);checks.push([input,candidate.id]);
             row.append(input,document.createTextNode(sceneDeviceLabel(candidate)));form.append(row);
           }
         }
-        const local=field('Новые локальные экраны','number',candidates.length?0:1),network=field('Новые сетевые экраны','number',0);
-        function validate(){const total=Number(local.value)+Number(network.value)+checks.filter(([input])=>input.checked).length;local.setCustomValidity(total<1?t('Добавьте хотя бы один экран'):total>64?t('Не более 64 экранов в сцене'):'');}
+        const local=field('Новые локальные экраны','number',0),network=field('Новые сетевые экраны','number',0);
+        function validate(){const total=Number(local.value)+Number(network.value)+checks.filter(([input])=>input.checked).length;local.setCustomValidity(total>64?t('Не более 64 экранов в сцене'):'');}
         local.oninput=network.oninput=validate;checks.forEach(([input])=>input.onchange=validate);validate();
         const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
         sceneAction(actions,'cancel','Отмена');sceneAction(actions,'create','Создать сцену',true);
         return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value),existing:checks.filter(([input])=>input.checked).map(([,id])=>id)}:null;
       });
-      if(!config?.name||config.local+config.network+config.existing.length<1)return;
+      if(!config?.name)return;
       if(config.network>remainingNetworkSlots())throw Error(t('Недостаточно свободных сетевых экранов'));
       for(let i=0;i<config.local;i++){const id=openScreen();if(!id)throw Error(t('Разреши всплывающие окна для Stageborn.'));opened.push(id);}
       for(let i=0;i<config.network;i++)opened.push(await openNetwork());
-      if(config.existing.some(id=>!sceneScreenCandidates().some(c=>c.id===id)))throw Error(t('Назначенный экран больше недоступен.'));
+      if(freeCreationTargets(config.existing).length!==config.existing.length)throw Error(t('Назначенный экран больше недоступен.'));
       const group=makeGroup(config.name,[],{kind:'scene'});
       for(const id of [...config.existing,...opened])moveGroupMember(id,group);
       selectGroup(group);
@@ -5483,7 +5494,7 @@
       const validRemembered=Array.isArray(remembered)&&remembered.length===item.screens.length&&
         new Set(remembered).size===remembered.length&&remembered.every((id,i)=>candidates.some(c=>c.id===id&&c.type===item.screens[i].type));
       // Once assigned, Open + Launch is enough. The context menu always allows remapping.
-      const assignments=templateKind(item)==='scene'&&(candidates.length||forceAssignment)?
+      const assignments=templateKind(item)==='scene'&&item.screens.length&&(candidates.length||forceAssignment)?
         !forceAssignment&&validRemembered?[...remembered]:await chooseSceneAssignments(item,candidates):item.screens.map(()=>null);
       if(!assignments)return;
       if(item.screens.filter((s,i)=>s.type==='network'&&!assignments[i]).length>remainingNetworkSlots())return say(t('Недостаточно свободных сетевых экранов'));

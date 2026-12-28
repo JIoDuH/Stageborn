@@ -92,7 +92,7 @@ test('failed map restoration never exposes the original visual or web source',as
 test('opening a scene appends ordered displays, preserves existing session and controller and strips network token',async()=>{
  const h=setup(), calls=[];
  h.context.openNetwork=async config=>{calls.push(config);h.screens.set('network-new',{...config,remote:{token:'fresh'}});return 'network-new';};
- h.context.restoreGroups=(groups,opened,resolve,append)=>{assert.equal(append,true);assert.deepEqual([...opened],['network-new','new1']);return [{id:'fresh-group'}];};
+ h.context.restoreGroups=(groups,opened,resolve,append)=>{assert.equal(append,true);assert.deepEqual([...opened],['network-new','new1']);assert.equal(groups[0].sceneId,'scene-id');assert.equal(groups[0].kind,'scene');return [{id:'fresh-group',sceneId:groups[0].sceneId,kind:groups[0].kind}];};
  h.context.restoreSessionEffects=(item,opened,lookup,missing,append)=>assert.equal(append,true);
  h.context.selectGroup=group=>assert.equal(group.sceneId,'scene-id');
  const scene={id:'scene-id',name:'Tavern',screens:[{...item.screens[0],type:'network',token:'old-token',visualSettings:{atmosphereSound:true}},item.screens[1]],groups:[{name:'Tavern',members:[0,1],tracks:['track']}]};
@@ -163,4 +163,11 @@ test('disconnected assigned display retains pending config without simulating RE
  assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),true);
  assert.equal(h.remote.ready,false);assert.equal(h.remote.audioGate,'');assert.equal(h.remote.sceneVisualPending,true);
  assert.ok(!h.messages.some(([id])=>id==='phone'));
+});
+
+test('opening an empty scene restores its typed container without opening or changing devices',async()=>{
+ const h=setup();const item={id:'empty-scene',kind:'scene',name:'Empty',screens:[],groups:[{name:'Empty',kind:'scene',members:[],tracks:[]}]};
+ h.context.restoreGroups=(rows,opened,resolve,append)=>{assert.equal(append,true);assert.equal(rows[0].sceneId,'empty-scene');assert.equal(rows[0].kind,'scene');assert.equal(opened.length,0);return [{id:'empty',sceneId:rows[0].sceneId,kind:rows[0].kind}];};
+ h.context.restoreSessionEffects=()=>{};h.context.selectGroup=g=>assert.equal(g.id,'empty');
+ assert.equal(await h.api.restoreSession(item,false,true,[]),true);assert.deepEqual(h.closed,[]);assert.deepEqual(h.released,[]);assert.deepEqual(h.messages,[]);assert.equal(h.screens.get('old'),h.old);
 });

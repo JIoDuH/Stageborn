@@ -38,6 +38,8 @@
   "экр.": "screens",
   "Назначение экранов": "Assign screens",
   "Назначить экраны": "Assign screens",
+  "Перетащите сюда экраны": "Drop screens here",
+  "Сохранить пустой шаблон вместо ранее сохранённых экранов?": "Replace the previously saved screens with an empty template?",
   "Подготовить сцену": "Prepare scene",
   "Настройки выбранных экранов будут заменены. Сохранённые сцены и подключения останутся. Общая музыка прежней группы остановится.": "The selected screens will receive new settings. Saved scenes and connections are kept. The previous group’s shared music will stop.",
   "Создать новый экран": "Create a new screen",

@@ -203,9 +203,9 @@
       screens.delete(id);
     }
     if(appendScene){
-      const groups=restoreGroups(item.groups,opened,resolveTracks,true,pads=>resolveEffectPads(pads,lookup,()=>missing++));
+      const groups=restoreGroups(item.groups.map(row=>({...row,sceneId:item.id,kind:item.kind==='group'?'group':'scene'})),opened,resolveTracks,true,pads=>resolveEffectPads(pads,lookup,()=>missing++));
       restoreSessionEffects(item,opened,lookup,()=>missing++,true);
-      if(groups.length){groups[0].sceneId=item.id;groups[0].kind=item.kind==='group'?'group':'scene';selectGroup(groups[0]);}
+      if(groups.length){selectGroup(groups[0]);}
       render();renderScreens();renderPlaylist();say(t(item.kind==='group'?'Группа восстановлена: ':'Сцена восстановлена: ')+item.name+(missing?t(' — отсутствует файлов: ')+missing:''));return true;
     }
     const local=screens.get('controller');sendToScreen('controller',{type:'STOP_AUDIO'});sendToScreen('controller',{type:'STOP_EFFECTS'});local.playing=false;local.paused=false;local.currentTrackId=null;local.shuffleBag=[];local.playlist=resolveTracks(item.controller?.tracks||[]).map(file=>({id:nextTrackId++,file,name:file.name}));local.playlistMode=item.controller?.playlistMode||'shuffle';local.visualSettings={...visualDefaults,...item.controller?.visualSettings,atmosphereSound:false};if(item.controller?.audio)local.audioSettings=item.controller.audio;sendAudioSettings('controller',local);visualSettings('controller',local);musicId='controller';

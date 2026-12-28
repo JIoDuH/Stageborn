@@ -1416,6 +1416,7 @@ option {background:var(--leather-deep)}
 .screenGroupHeader button{padding:4px 6px;min-width:0}
 .screenGroupName{flex:1;text-align:left;overflow-wrap:anywhere}
 .screenGroupMembers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.emptyGroupDrop{grid-column:1/-1;border:1px dashed var(--border);padding:12px 6px;text-align:center;font-size:12px;color:var(--gold-light)}
 .ungroupDrop{grid-column:1/-1;border:1px dashed var(--border);padding:6px;font-size:11px;color:var(--gold-light);text-align:center}
 .groupDrop{outline:2px solid var(--gold-light);outline-offset:-2px}
 .sceneCard .thumb{display:grid;place-items:center;font-size:26px;background:var(--leather);color:var(--gold-light)}
