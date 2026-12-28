@@ -83,3 +83,10 @@ test('a temporary transport failure keeps the same document and announces only a
  streams[0].onmessage({data:JSON.stringify({type:'DISCONNECTED'})});
  assert.deepEqual(messages,['NETWORK_RECONNECTING','DISCONNECTED']);
 });
+
+test('short-link HTML provides the original token without redirecting the address bar',()=>{
+ const token='abcdefghijklmnopqrstuvwx';
+ const env=vm.createContext({window:{},location:{search:'',pathname:'/7K4M2R8D5X'},document:{querySelector:()=>({content:token})},URLSearchParams,Map,WeakMap});
+ vm.runInContext(source,env);
+ assert.equal(env.window.stagebornNetwork.token,token);
+});

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 const os=require('node:os'),fs=require('node:fs'),path=require('node:path');
+const {codeForToken}=require('./screen-links.cjs');
 function classify(name,platform=process.platform,wireless=false){
  const n=name.toLowerCase();
  if (/docker|^br-[a-f0-9]+$/.test(n)) return ['docker','Виртуальная сеть Docker',3];
@@ -13,7 +14,7 @@ function addresses(id,token,interfaces=os.networkInterfaces()){
  return Object.entries(interfaces).flatMap(([name,entries])=>{
  const wireless=process.platform==='linux'&&fs.existsSync(path.join('/sys/class/net',name,'wireless'));
  const [type,label,rank]=classify(name,process.platform,wireless);
- return (entries||[]).filter(x=>(x.family==='IPv4'||x.family===4)&&!x.internal&&!/^169\.254\./.test(x.address)&&x.address!=='0.0.0.0').map(x=>({name,type,label,rank,ip:x.address,url:`http://${x.address}:8766/s/${token}`}));
+ return (entries||[]).filter(x=>(x.family==='IPv4'||x.family===4)&&!x.internal&&!/^169\.254\./.test(x.address)&&x.address!=='0.0.0.0').map(x=>({name,type,label,rank,ip:x.address,url:`http://${x.address}:8766/${codeForToken(token)}`}));
  }).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name)||a.ip.localeCompare(b.ip));
 }
 module.exports={classify,addresses};

@@ -8,7 +8,7 @@ function setup(){
   const peers=new Map();
   let release;
   const startup=new Promise(resolve=>{release=resolve;});
-  const ctx=vm.createContext({peers,URL,startLan:()=>startup,body:async req=>req.payload,
+  const ctx=vm.createContext({peers,URL,codeForToken:require('../src/network/screen-links.cjs').codeForToken,startLan:()=>startup,body:async req=>req.payload,
     reply:(res,status,data)=>{res.status=status;res.data=data;},
     require:()=>({addresses:()=>[]})});
   vm.runInContext(source.slice(source.indexOf('async function local('),source.indexOf('module.exports=')),ctx);

@@ -2,7 +2,7 @@
 
 ## Runtime
 
-The Electron entry point is `src/main/main.cjs`; the sandboxed preload is `src/preload/preload.cjs`. The loopback server serves the controller and local screens on port 8765. The LAN server on port 8766 serves remote screens, SSE events and token-scoped media. Public URL paths are unchanged. Only explicitly allowed browser resources are served; main/preload source is not exposed by the HTTP allowlists.
+The Electron entry point is `src/main/main.cjs`; the sandboxed preload is `src/preload/preload.cjs`. The loopback server serves the controller and local screens on port 8765. The LAN server on port 8766 serves remote screens, SSE events and token-scoped media. Human-facing links use a case-insensitive 10-character code derived from the persistent screen token (50 bits); the LAN server resolves it only for active peers, rate-limits failed short-link attempts, and supplies the original token to the renderer in non-cacheable HTML without a URL redirect. Old full-token paths remain valid. Short links are bearer credentials for trusted LANs, not authentication for internet exposure. Public URL paths are unchanged. Only explicitly allowed browser resources are served; main/preload source is not exposed by the HTTP allowlists.
 
 `src/network` contains HTTP routing, JSON commands, SSE, interface discovery and the browser client. `src/media` contains file import and HTTP range streaming. `src/audio`, `src/screens`, `src/atmosphere`, `src/storage`, `src/core`, and `src/ui` contain ordered renderer source sections.
 

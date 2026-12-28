@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 window.stagebornNetwork=(()=>{
- const token=new URLSearchParams(location.search).get('token')||(/^\/s\/([A-Za-z0-9_-]{24,48})$/.exec(location.pathname)?.[1]||null),cache=new Map(),sources=new WeakMap();
+ const embeddedToken=typeof document!=='undefined'?document.querySelector('meta[name="stageborn-network-token"]')?.content:null;
+ const token=embeddedToken||new URLSearchParams(location.search).get('token')||(/^\/s\/([A-Za-z0-9_-]{24,48})$/.exec(location.pathname)?.[1]||null),cache=new Map(),sources=new WeakMap();
  async function register(file){if(window.stagebornFiles){const id=await window.stagebornFiles.register(file);if(id)sources.set(file,id.id);return id;}return null;}
  async function request(url,data){const r=await fetch(url,{method:data===undefined?'GET':'POST',headers:{'X-Stageborn-Network':'1','Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'});if(!r.ok)throw Error('Network HTTP '+r.status);return r.json();}
  const endpoint=(base,t)=>base+'?token='+encodeURIComponent(t);

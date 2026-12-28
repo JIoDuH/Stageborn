@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+const {isScreenPath}=require('../network/screen-links.cjs');
 function receiverURL(argv){
  const i=argv.indexOf('--receiver');
  if(i<0)return null;
  let url;try{url=new URL(argv[i+1]);}catch{throw Error('Invalid Stageborn receiver URL');}
- if(url.protocol!=='http:'||url.port!=='8766'||url.username||url.password||!/^\/s\/[A-Za-z0-9_-]{24,48}$/.test(url.pathname)||url.search||url.hash)throw Error('Invalid Stageborn receiver URL');
+ if(url.protocol!=='http:'||url.port!=='8766'||url.username||url.password||!isScreenPath(url.pathname)||url.search||url.hash)throw Error('Invalid Stageborn receiver URL');
  return url.href;
 }
 function receiverPreferences(){return {nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required',partition:'stageborn-receiver'};}
