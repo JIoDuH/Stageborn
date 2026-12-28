@@ -95,7 +95,7 @@ jobs:
     if: ${{ !cancelled() && needs.audit.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.debian.result == 'success' || needs.debian.result == 'skipped') && (needs.windows.result == 'success' || needs.debian.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: packages
       - env:
@@ -147,7 +147,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: packages
       - env:
