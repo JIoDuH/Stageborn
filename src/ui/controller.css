@@ -1153,7 +1153,12 @@ button,.pick,.sessionMenu summary,select {border-radius:var(--control-radius);}
 @keyframes playlistDrawerIn{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
 .playlistDrawerTitle{display:flex;align-items:center;justify-content:space-between;gap:5px}
 .playlistDrawerTitle button{padding:2px 8px}
-#musicTargets{display:flex;flex-wrap:nowrap;overflow-x:auto;flex:none;gap:3px;margin:0}
+#musicTargets{display:flex;flex-direction:column;flex:none;gap:4px;margin:0;min-width:0}
+.musicTargetLine{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;min-width:0}
+.musicTargetLine>span{font-size:11px;color:inherit}
+.musicTargetTabs{display:flex;flex-wrap:nowrap;overflow-x:auto;min-width:0;gap:3px;scrollbar-width:thin;min-height:28px}
+#scenePlaylistAutoplay:not([hidden]){display:flex;align-items:center;gap:5px;font-size:12px;flex:none}
+#scenePlaylistAutoplay input{accent-color:var(--gold)}
 #musicTargets button{flex:0 0 auto;padding:5px 8px;border-radius:4px 4px 0 0}
 #inspectorPlaylist .playlistSection{display:flex;flex-direction:column;min-height:0;flex:1;padding:0;gap:4px;overflow:hidden}
 #inspectorPlaylist .workspace-heading,#inspectorPlaylist .section-description,#inspectorPlaylist #playlistScreenName,#inspectorPlaylist .playlistHelp{display:none}

@@ -20,24 +20,60 @@
     if(!(typeof targetFor==='function'?targetFor(id):screens.get(id)))return;
     musicSelections.set(musicId,selectedPlaylistIndex);musicId=id;selectedPlaylistIndex=musicSelections.get(id)??-1;
   }
-  function renderMusicTargets(){
-    const root=document.querySelector('#musicTargets');
-    // Replacing the hovered button during dragover cancels Chromium's pending drop.
-    const tabs=new Map();
+  const musicTargetOrder={scenes:[],screens:[]};
+  const musicTabDrag='application/x-stageborn-playlist-target';
+  function orderedMusicTargets(kind,ids){
+    const allowed=new Set(ids),seen=new Set();
+    const order=[...musicTargetOrder[kind],...ids].filter(id=>allowed.has(id)&&!seen.has(id)&&seen.add(id));
+    musicTargetOrder[kind]=order;return order;
+  }
+  function moveMusicTarget(kind,from,to,after=false){
+    const ids=musicTargetOrder[kind];
+    if(from===to||!ids.includes(from)||!ids.includes(to))return false;
+    const next=ids.filter(id=>id!==from);next.splice(next.indexOf(to)+Number(after),0,from);
+    musicTargetOrder[kind]=next;return true;
+  }
+  function captureMusicTargetOrder(){
+    const screenIds=['controller',...[...screens.keys()].filter(id=>id!=='controller')],groupIds=[...screenGroups.keys()];
+    return {screens:orderedMusicTargets('screens',screenIds).map(id=>screenIds.indexOf(id)),scenes:orderedMusicTargets('scenes',groupIds).map(id=>groupIds.indexOf(id))};
+  }
+  function restoreMusicTargetOrder(saved,opened,groups){
+    for(const [kind,ids] of [['screens',['controller',...opened]],['scenes',groups.map(g=>g.id)]]){
+      const order=Array.isArray(saved?.[kind])?saved[kind].filter(Number.isInteger).map(i=>ids[i]).filter(Boolean):[];
+      musicTargetOrder[kind]=order;orderedMusicTargets(kind,ids);
+    }
+  }
+  function renderMusicTargetRow(root,kind,devices){
+    const tabs=new Map(),ids=orderedMusicTargets(kind,[...devices.keys()]);
     for(const button of Array.from(root.children)){
-      if(typeof targetFor==='function'?targetFor(button.musicTarget):screens.has(button.musicTarget))tabs.set(button.musicTarget,button);
-      else button.remove();
+      if(devices.has(button.musicTarget))tabs.set(button.musicTarget,button);else button.remove();
     }
-    let index=0;
-    for(const [id,device] of [...screens,...(typeof screenGroups==='undefined'?[]:screenGroups)]){
-      const current=root.children[index++];
-      const b=tabs.get(id) || document.createElement('button');
-      b.musicTarget=id;
-      b.textContent=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');
-      b.setAttribute('aria-pressed',String(id===musicId));
-      b.onclick=()=>selectScreen(id);
+    ids.forEach((id,index)=>{
+      const device=devices.get(id),current=root.children[index];
+      const b=tabs.get(id)||document.createElement('button');
+      const title=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');
+      b.musicTarget=id;b.draggable=true;b.type='button';
+      if(b.textContent!==title)b.textContent=title;
+      b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>selectScreen(id);
+      b.ondragstart=e=>{e.dataTransfer.setData(musicTabDrag,id);e.dataTransfer.effectAllowed='move';};
+      b.ondragover=e=>{if(!e.dataTransfer.types.includes(musicTabDrag))return;e.preventDefault();e.dataTransfer.dropEffect='move';};
+      b.ondrop=e=>{
+        if(!e.dataTransfer.types.includes(musicTabDrag))return;
+        e.preventDefault();e.stopPropagation();
+        const bounds=b.getBoundingClientRect();
+        if(moveMusicTarget(kind,e.dataTransfer.getData(musicTabDrag),id,e.clientX>bounds.left+bounds.width/2))renderMusicTargets();
+      };
       if(b!==current)root.insertBefore(b,current||null);
-    }
+    });
+  }
+  function renderMusicTargets(){
+    renderMusicTargetRow(document.querySelector('#musicTargetsScenes'),'scenes',typeof screenGroups==='undefined'?new Map():screenGroups);
+    renderMusicTargetRow(document.querySelector('#musicTargetsScreens'),'screens',screens);
+    const autoplay=document.querySelector('#scenePlaylistAutoplay'),check=document.querySelector('#scenePlaylistAutoplayCheck');
+    const group=typeof groupFor==='function'?groupFor(musicId):null;
+    autoplay.hidden=group?.kind!=='scene';
+    check.checked=group?.autoplay!==false;
+    check.onchange=()=>{if(group?.kind==='scene')group.autoplay=check.checked;};
   }
   function renderPlaylist() {
     if(!getMusicScreen()){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();

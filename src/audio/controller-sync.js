@@ -4,7 +4,7 @@
     const runs=new Map();
     function drop(run,error){
       if(!runs.delete(run.id))return;
-      clearTimer(run.timer);
+      clearTimer(run.timer);clearTimer(run.clockTimer);
       for(const id of run.peers.keys())send(id,{type:'SYNC_STOP',run:run.id});
       run.done(error);
     }
@@ -32,6 +32,20 @@
         }
       }
       return false;
+    }
+    // Recheck clock offsets during a shared playlist track; a receiver
+    // adjusts playback rate gently rather than restarting the music.
+    function refreshClock(run){
+      if(!runs.has(run.id)||run.bus!=='music'||run.peers.size<2)return;
+      run.clockTimer=setTimer(()=>{
+        if(!runs.has(run.id))return;
+        run.clockSample=(run.clockSample||0)+1;
+        for(const [id,peer] of run.peers)if(!peer.ended){
+          peer.probe={sample:'refresh-'+run.clockSample,sent:now()};
+          send(id,{type:'SYNC_PING',run:run.id,sample:peer.probe.sample});
+        }
+        refreshClock(run);
+      },10000);
     }
     function startBatch(specs,done=()=>{}){
       if(!specs.length||!specs.every(s=>s.ids.length&&s.ids.every(available)&&(s.bus==='scene'||s.file&&!s.file.missing)))return null;
@@ -87,7 +101,14 @@
         if(!every(batch,p=>p.armed))return;
         batch.phase='playing';clearTimer(batch.timer);
         for(const member of batch.runs)if(!member.loop)member.timer=setTimer(()=>finish(member,'Нет ответа от экрана'),15000+1000*Math.max(...[...member.peers.values()].map(p=>p.duration-member.offset)));
+        for(const member of batch.runs)refreshClock(member);
         batch.done(null);
+      }else if(data.type==='SYNC_PONG'&&batch.phase==='playing'&&run.bus==='music'&&peer.probe?.sample===data.sample){
+        const probe=peer.probe;peer.probe=null;
+        const rtt=now()-probe.sent;
+        if(!Number.isFinite(data.clock)||rtt<0||rtt>Math.max(80,peer.rtt+30))return;
+        const offset=data.clock-probe.sent-rtt/2;
+        send(id,{type:'SYNC_ADJUST',run:run.id,at:run.at+offset,position:run.offset});
       }else if(data.type==='SYNC_ENDED'&&batch.phase==='playing'){
         peer.ended=true;
         if([...run.peers.values()].every(p=>p.ended))finish(run,null);

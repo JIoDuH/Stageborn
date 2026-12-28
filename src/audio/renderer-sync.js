@@ -58,6 +58,29 @@ function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer
           try{await track.cue.commit();if(tracks.get(id)===track){stop(id);respond('SYNC_ENDED');}}
           catch{if(tracks.get(id)===track){stop(id);respond('SYNC_FAILED');}}
         },delay);respond('SYNC_ARMED');
+      }else if(track?.source&&track.started&&data.type==='SYNC_ADJUST'){
+        const ctx=track.ctx,rate=track.source.playbackRate;
+        if(!rate||ctx.state!=='running'||!Number.isFinite(data.at)||!Number.isFinite(data.position)||!Number.isFinite(track.clockAudioTime))return;
+        const localNow=now(),stamp=ctx.getOutputTimestamp?.(),audioNow=ctx.currentTime;
+        if(audioNow<track.clockAudioTime)return;
+        const audible=stamp?.performanceTime>0&&stamp.contextTime>0?Math.min(audioNow,stamp.contextTime+(localNow-stamp.performanceTime)/1000):audioNow;
+        // Rate correction expires in the audio clock even if the next network
+        // sample is lost. Integrate the bounded 10-second correction interval.
+        const positionAt=time=>{
+          const elapsed=time-track.clockAudioTime;
+          return track.clockPosition+elapsed+(track.clockRate-1)*Math.min(elapsed,10);
+        };
+        const actual=positionAt(audible);
+        const expected=data.position+Math.max(0,(localNow-data.at)/1000);
+        const error=expected-actual;
+        // Correct position gradually. A short dead band avoids chasing jitter.
+        const next=Math.abs(error)<.01?1:1+Math.max(-.01,Math.min(.01,error/10));
+        track.clockPosition=positionAt(audioNow);
+        track.clockAudioTime=audioNow;track.clockRate=next;
+        if(typeof rate.setValueAtTime==='function'){
+          rate.cancelScheduledValues?.(audioNow);
+          rate.setValueAtTime(next,audioNow);rate.setValueAtTime(1,audioNow+10);
+        }else rate.value=next;
       }else if(track?.source&&data.type==='SYNC_START'&&!track.started){
         const ctx=track.ctx;
         const delay=(data.at-now())/1000;
@@ -67,7 +90,9 @@ function createSyncReceiver({mixerForPlayback,read,now,reply,prepareCue,setTimer
         const when=stamp?.performanceTime>0&&stamp.contextTime>0
           ?stamp.contextTime+(data.at-stamp.performanceTime)/1000:ctx.currentTime+delay;
         if(when<=ctx.currentTime)throw Error();
-        track.source.start(when,Math.max(0,Math.min(track.source.buffer.duration-0.001,Number(data.position)||0)));
+        const offset=Math.max(0,Math.min(track.source.buffer.duration-0.001,Number(data.position)||0));
+        track.source.start(when,offset);
+        track.clockAudioTime=when;track.clockPosition=offset;track.clockRate=1;
         track.started=true;
         respond('SYNC_ARMED');
       }

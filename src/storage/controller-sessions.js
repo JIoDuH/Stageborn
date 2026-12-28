@@ -55,10 +55,10 @@
       battlemap:!screen.remote?saveMap(screen):undefined,
       playlistMode:screen.playlistMode, tracks:trackKeys(screen.playlist)}));
     for (const screen of (onlyGroup?onlyGroup.ids.map(id=>screens.get(id)).filter(Boolean):screens.values())) if(screen.visualFile && key(screen.visualFile)==null) missing++;
-    if(onlyGroup){const group={name:onlyGroup.name,kind:onlyGroup.kind,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,alias,...row})=>row),groups:[group],active:0};}
+    if(onlyGroup){const group={name:onlyGroup.name,kind:onlyGroup.kind,members:saved.map((_,i)=>i),tracks:trackKeys(onlyGroup.playlist),effects:pads(onlyGroup.id),playlistMode:onlyGroup.playlistMode,autoplay:onlyGroup.autoplay!==false,audio:onlyGroup.audioSettings,visualSettings:onlyGroup.visualSettings};return {missing,screens:saved.map(({token,alias,...row})=>row),groups:[group],active:0};}
     const local=screens.get('controller');const controller={effects:pads('controller'),audio:audioSettings('controller',local),visualSettings:local.visualSettings,playlistMode:local.playlistMode,tracks:trackKeys(local.playlist)};
     const groups=typeof captureGroups==='function'?captureGroups(trackKeys,pads):[];
-    return {missing,controller,screens:saved,groups,activeGroup:typeof screenGroups!=='undefined'?[...screenGroups.keys()].indexOf(activeScreenId):-1,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
+    return {missing,controller,screens:saved,groups,playlistOrder:typeof captureMusicTargetOrder==='function'?captureMusicTargetOrder():undefined,activeGroup:typeof screenGroups!=='undefined'?[...screenGroups.keys()].indexOf(activeScreenId):-1,active:[...screens.keys()].filter(id=>id!=='controller').indexOf(activeScreenId)};
   }
   async function storeSession(id,name){
     const {missing,...state}=captureSession();
@@ -219,6 +219,7 @@
       restoreSessionEffects(item,opened,lookup,()=>missing++);
       renderEffects();
     }
+    if(typeof restoreMusicTargetOrder==='function')restoreMusicTargetOrder(item.playlistOrder,opened,restoredGroups||[]);
     if(restoredGroups?.[item.activeGroup])selectGroup(restoredGroups[item.activeGroup]);
     render();renderScreens();renderPlaylist();
     if(typeof rememberSession==='function'&&!fromDraft)rememberSession(item);

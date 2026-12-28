@@ -331,24 +331,51 @@
   let thumbBusy=false;
   const thumbObserver=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting){thumbObserver.unobserve(e.target);thumbQueue.push(e.target);}}runThumbQueue();},{root:document.querySelector('.library-columns'),rootMargin:'150px'});
   const thumbFiles=new WeakMap();
+  // Screen cards are rebuilt by renderScreens, but their decoded previews
+  // survive the rebuild. Canvas draws synchronously; no empty/broken <img>.
+  const screenPreviewCache=new Map(),screenPreviewLast=new WeakMap();
+  let screenPreviewTail=Promise.resolve();
+  function screenPreviewFile(screen){return screen.battlemap&&!screen.battlemapWorld?screen.battlemap.file:screen.visualFile;}
+  function paintScreenPreview(canvas,image){
+    canvas.width=image.width;canvas.height=image.height;
+    canvas.getContext('2d').drawImage(image,0,0);
+  }
+  function cachedScreenPreview(file){
+    let entry=screenPreviewCache.get(file);
+    if(entry){screenPreviewCache.delete(file);screenPreviewCache.set(file,entry);return entry;}
+    entry={image:null,promise:null,settled:false};screenPreviewCache.set(file,entry);
+    entry.promise=screenPreviewTail.then(async()=>{
+      const blob=await thumbnailBlob(file,{isConnected:true});
+      if(!blob)return null;
+      const bitmap=await createImageBitmap(blob);
+      try{
+        const canvas=document.createElement('canvas');paintScreenPreview(canvas,bitmap);
+        entry.image=canvas;return canvas;
+      }finally{bitmap.close();}
+    }).catch(error=>{console.warn('Screen preview:',error);return null;}).finally(()=>{
+      entry.settled=true;
+      for(const [key,value] of screenPreviewCache){if(screenPreviewCache.size<=96)break;if(value.settled)screenPreviewCache.delete(key);}
+    });
+    screenPreviewTail=entry.promise.then(()=>{});
+    return entry;
+  }
   function attachScreenPreview(button,screen){
-    const web=screen.webMode==='battle';
-    const file=screen.battlemap && !screen.battlemapWorld ? screen.battlemap.file : screen.visualFile;
-    if(web || !file || file.missing){
-      const badge=document.createElement('span');
-      badge.className='screenPreview';
-      badge.textContent=web?'Web Source':file?'⚠':'—';
-      button.append(badge);
-      return;
+    const web=screen.webMode==='battle',file=screenPreviewFile(screen);
+    if(web||!file||file.missing){
+      screenPreviewLast.delete(screen);
+      const badge=document.createElement('span');badge.className='screenPreview';
+      badge.textContent=web?'Web Source':file?'⚠':'—';button.append(badge);return;
     }
-    const img=document.createElement('img');
-    img.className='screenPreview';
-    img.alt=file.name;
-    img.draggable=false;
-    button.append(img);
-    thumbFiles.set(img,file);
-    thumbQueue.unshift(img);
-    queueMicrotask(runThumbQueue);
+    const canvas=document.createElement('canvas');canvas.className='screenPreview';
+    canvas.width=320;canvas.height=180;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',file.name);canvas.draggable=false;
+    const entry=cachedScreenPreview(file),previous=entry.image||screenPreviewLast.get(screen);
+    if(previous)paintScreenPreview(canvas,previous);
+    button.append(canvas);
+    if(entry.image){screenPreviewLast.set(screen,entry.image);return;}
+    entry.promise.then(image=>{
+      if(!image||screenPreviewFile(screen)!==file||screen.webMode==='battle')return;
+      screenPreviewLast.set(screen,image);if(canvas.isConnected)paintScreenPreview(canvas,image);
+    });
   }
   async function runThumbQueue(){
     if(thumbBusy)return;

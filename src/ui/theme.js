@@ -7,6 +7,8 @@
   "＋ Группа": "＋ Group",
   "＋ Сцена": "＋ Scene",
   "Группы": "Groups",
+  "Сцены и группы": "Scenes and groups",
+  "Автозапуск со сценой": "Autoplay with scene",
   "Группа": "Group",
   "Сохранить группу": "Save group",
   "Сохранить копию группы": "Save group copy",

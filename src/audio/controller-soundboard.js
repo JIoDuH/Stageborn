@@ -203,4 +203,4 @@
     const items=effects.get(id)||[];if(reorderEffects(items,from,pad.dataset.effectId))renderEffects();
   });
 
-  setInterval(()=>{if(typeof groupFor==='function'&&groupFor(musicId)?.run)updateMusicTime();},500);
+  setInterval(()=>{if(getMusicScreen()?.run)updateMusicTime();},500);

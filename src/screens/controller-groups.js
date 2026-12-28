@@ -4,7 +4,7 @@
   const targetFor=id=>screens.get(id)||groupFor(id);
   const groupOfScreen=id=>[...screenGroups.values()].find(group=>group.ids.includes(id));
   function makeGroup(name,ids,config={}){
-    const group={id:crypto.randomUUID(),name,kind:'group',ids:[...ids],ready:true,playlist:[],shuffleBag:[],playlistMode:'sequence',
+    const group={id:crypto.randomUUID(),name,kind:'group',autoplay:true,ids:[...ids],ready:true,playlist:[],shuffleBag:[],playlistMode:'sequence',
       playing:false,paused:false,currentTrackId:null,visualSettings:{...visualDefaults},...config};
     screenGroups.set(group.id,group);return group;
   }
@@ -139,6 +139,7 @@
     }
     // Start the common playlist and each configured personal playlist at the same deadline.
     for(const [target,ids] of [[group,group.ids],...members.map(({id,screen})=>[screen,[id]])]){
+      if(target===group&&group.autoplay===false)continue;
       const track=target.playlistMode==='shuffle'?null:target.playlist.find(t=>!t.file.missing);
       const candidates=target.playlist.filter(t=>!t.file.missing&&files.includes(t.file)&&isAudio(t.file));
       if(target.playlist.length&&!candidates.length)return say(t('Выберите доступный аудиофайл'));
@@ -231,7 +232,7 @@
   function captureGroups(trackKeys,pads=()=>[]){
     const order=[...screens.keys()].filter(id=>id!=='controller');
     return [...screenGroups.values()].map(g=>({name:g.name,kind:g.kind,members:g.ids.map(id=>order.indexOf(id)),
-      tracks:trackKeys(g.playlist),effects:pads(g.id),playlistMode:g.playlistMode,sceneId:g.sceneId,
+      tracks:trackKeys(g.playlist),effects:pads(g.id),playlistMode:g.playlistMode,sceneId:g.sceneId,autoplay:g.autoplay!==false,
       audio:g.audioSettings,visualSettings:g.visualSettings,collapsed:!!g.collapsed}));
   }
   function restoreGroups(saved,opened,resolveTracks,append=false,resolvePads=()=>[]){
@@ -245,7 +246,7 @@
       const ids=[...new Set(row.members.filter(Number.isInteger).map(i=>opened[i]).filter(id=>id&&!groupOfScreen(id)))];
       if(!ids.length&&row.members.length)continue;
       const kind=row.kind==='group'?'group':row.kind==='scene'||row.sceneId?'scene':'group';
-      const config={kind,sceneId:row.sceneId,collapsed:!!row.collapsed,
+      const config={kind,sceneId:row.sceneId,collapsed:!!row.collapsed,autoplay:row.autoplay!==false,
         audioSettings:row.audio&&typeof row.audio==='object'&&!Array.isArray(row.audio)?row.audio:undefined,visualSettings:{...visualDefaults,...row.visualSettings},
         playlistMode:['shuffle','sequence','single'].includes(row.playlistMode)?row.playlistMode:'sequence',
         playlist:resolveTracks(row.tracks).map(file=>({id:nextTrackId++,file,name:file.name}))};

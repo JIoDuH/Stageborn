@@ -36,14 +36,29 @@ test('drag hover and direct drop both route to the indicated playlist tab',()=>{
  assert.deepEqual(added,[['screen-1',['a','b']],['controller',['c']]]);
 });
 
-test('hovered playlist tab survives re-render until the browser delivers drop',()=>{
+function tabRig(){
  const source=read('src/audio/controller-playlist.js');
  const tab={musicTarget:'screen-1',setAttribute(){}};
- const root={children:[tab]};
- const ctx=vm.createContext({document:{querySelector:()=>root},screens:new Map([['screen-1',{playlist:[]}]]),
-   musicId:'screen-1',getScreenName:id=>id});
- vm.runInContext(source.slice(source.indexOf('function renderMusicTargets'),source.indexOf('function renderPlaylist')),ctx);
- ctx.renderMusicTargets();
- assert.equal(root.children[0],tab);
- assert.equal(tab.textContent,'screen-1 (0)');
+ const makeRow=children=>({children,insertBefore(b,current){const old=this.children.indexOf(b);if(old>=0)this.children.splice(old,1);const i=this.children.indexOf(current);this.children.splice(i<0?this.children.length:i,0,b);}});
+ const screensRow=makeRow([tab]),scenesRow=makeRow([]),auto={},check={};
+ const screens=new Map([['screen-1',{playlist:[]}],['screen-2',{playlist:[]}]]),screenGroups=new Map([['g',{kind:'scene',playlist:[]}]]);
+ const ctx=vm.createContext({document:{querySelector:s=>({'#musicTargetsScenes':scenesRow,'#musicTargetsScreens':screensRow,'#scenePlaylistAutoplay':auto,'#scenePlaylistAutoplayCheck':check})[s],createElement:()=>({setAttribute(){}})},screens,screenGroups,
+   groupFor:id=>screenGroups.get(id),musicId:'screen-1',getScreenName:id=>id});
+ vm.runInContext(source.slice(source.indexOf('const musicTargetOrder'),source.indexOf('function renderPlaylist')),ctx);
+ return {ctx,tab,screensRow,scenesRow,auto,check};
+}
+test('hovered playlist tab survives re-render until the browser delivers drop',()=>{
+ const {ctx,tab,screensRow}=tabRig();ctx.renderMusicTargets();ctx.renderMusicTargets();
+ assert.equal(screensRow.children[0],tab);assert.equal(tab.textContent,'screen-1 (0)');
+});
+test('playlist tab order is independent of screen membership and scene tabs, and survives session restoration',()=>{
+ const {ctx,screensRow,scenesRow,auto,check}=tabRig();ctx.renderMusicTargets();
+ assert.equal(ctx.moveMusicTarget('screens','screen-2','screen-1'),true);
+ assert.equal(ctx.moveMusicTarget('screens','g','screen-1'),false);
+ ctx.renderMusicTargets();assert.deepEqual(screensRow.children.map(b=>b.musicTarget),['screen-2','screen-1']);
+ assert.deepEqual(scenesRow.children.map(b=>b.musicTarget),['g']);
+ assert.deepEqual([...ctx.screens.keys()],['screen-1','screen-2']);
+ ctx.restoreMusicTargetOrder({screens:[2,1,0],scenes:[0]},['screen-1','screen-2'],[{id:'g'}]);
+ ctx.renderMusicTargets();assert.deepEqual(screensRow.children.map(b=>b.musicTarget),['screen-2','screen-1']);
+ ctx.musicId='g';ctx.renderMusicTargets();assert.equal(auto.hidden,false);assert.equal(check.checked,true);check.checked=false;check.onchange();assert.equal(ctx.screenGroups.get('g').autoplay,false);
 });

@@ -109,7 +109,7 @@ function groupRig(){
     visualDefaults:{atmosphere:'none'},renderScreens(){},renderEffects(){},renderPlaylist(){},
     forgetScreenEffects(){},forgetScreenPlaylistState(){},selectMusicTarget(){},
     audioSettings:()=>({volume:100,channels:{music:{volume:100},effects:{volume:100}}}),
-    createSyncPlayer:()=>({start(ids,file,bus,done){const id=started.push({ids,file,bus});playing.set(id,done);return id;},
+    createSyncPlayer:()=>({startBatch(specs){return specs.map(spec=>{const id=started.push(spec);playing.set(id,spec.done);return id;});},start(ids,file,bus,done){const id=started.push({ids,file,bus});playing.set(id,done);return id;},
       stop(id){const done=playing.get(id);playing.delete(id);done?.('stop');},lost(){},position(){return {position:3,duration:12}}})});
   const source=read('screens/controller-groups').split("  document.querySelector('#createGroup')")[0].replaceAll('renderOverlayControls();','');
   vm.runInContext(source,env);
@@ -230,4 +230,54 @@ test('scene replacement identifies only occupied scenes whose entire membership 
  assert.deepEqual([...env.fullyReplacedScenes(['a','b','d'])],[old]);
  assert.deepEqual([...env.fullyReplacedScenes(['a'])],[]);
  assert.deepEqual([...partial.ids],['c']);assert.equal(empty.ids.length,0);assert.equal(group.kind,'group');
+});
+
+test('scene launch schedules its playlist by default, with an explicit opt-out that persists',()=>{
+ const {env,started,files}=groupRig(),g=env.makeGroup('Tavern',['a','b'],{kind:'scene'});
+ g.playlist.push({id:1,file:files[0]});env.launchScene(g);
+ assert.equal(started.filter(s=>s.bus==='scene').length,2);
+ assert.equal(started.filter(s=>s.bus==='music').length,1);
+ assert.deepEqual([...started.find(s=>s.bus==='music').ids],['a','b']);
+ env.cancelSceneLaunch(g);g.autoplay=false;started.length=0;env.launchScene(g);
+ assert.equal(started.filter(s=>s.bus==='scene').length,2);assert.equal(started.filter(s=>s.bus==='music').length,0);
+ const saved=env.captureGroups(items=>items.map(t=>t.file.name));assert.equal(saved[0].autoplay,false);
+});
+test('active shared music refreshes clock offsets and discards high latency samples',()=>{
+ let clock=0,serial=0;const sent=[],timers=new Map();
+ const sync=player({now:()=>clock,uuid:()=>String(++serial),available:()=>true,
+  send:(id,msg)=>sent.push({id,...msg}),setTimer:(fn,delay)=>{const id=++serial;timers.set(id,{fn,delay});return id;},clearTimer:id=>timers.delete(id)});
+ const run=sync.start(['a','b'],{},'music',()=>{});
+ for(const id of ['a','b'])sync.receive({type:'SYNC_READY',run,screenId:id,duration:42});
+ while(sent.at(-1).type==='SYNC_PING'){
+  const m=sent.at(-1);clock+=4;sync.receive({type:'SYNC_PONG',run,screenId:m.id,sample:m.sample,clock:clock+98});
+ }
+ const start=sent.find(m=>m.type==='SYNC_START');assert.ok(start);
+ for(const id of ['a','b'])sync.receive({type:'SYNC_ARMED',run,screenId:id});
+ const refresh=[...timers.entries()].find(([,v])=>v.delay===10000);assert.ok(refresh);clock=11000;timers.delete(refresh[0]);refresh[1].fn();
+ const probes=sent.filter(m=>m.type==='SYNC_PING'&&typeof m.sample==='string');assert.equal(probes.length,2);
+ clock+=4;sync.receive({type:'SYNC_PONG',run,screenId:'a',sample:probes[0].sample,clock:clock+99});
+ const correction=sent.at(-1);assert.equal(correction.type,'SYNC_ADJUST');assert.equal(correction.id,'a');assert.equal(correction.at,start.at+1);
+ clock+=500;sync.receive({type:'SYNC_PONG',run,screenId:'b',sample:probes[1].sample,clock:clock+99});
+ assert.equal(sent.filter(m=>m.type==='SYNC_ADJUST').length,1);
+ sync.stop(run);assert.equal(timers.size,0);
+});
+test('receiver corrects drift without recreating or restarting the audio source',async()=>{
+ let time=1000,clock=1,starts=0;const rates=[];
+ const source={connect(){},disconnect(){},start(){starts++;},stop(){},playbackRate:{setValueAtTime(value){rates.push(value);}}};
+ const ctx={state:'running',get currentTime(){return clock;},decodeAudioData:async()=>({duration:42}),createGain:()=>({gain:{},connect(){},disconnect(){}}),createBufferSource:()=>source};
+ const r=receiver({mixerForPlayback:async()=>({ctx,channels:{music:{}}}),read:async()=>{},now:()=>time,reply(){}});
+ await r.receive({type:'SYNC_PREPARE',run:'x',file:{},bus:'music'});
+ await r.receive({type:'SYNC_START',run:'x',at:2000,position:0});
+ time=12000;clock=11.95;await r.receive({type:'SYNC_ADJUST',run:'x',at:2000,position:0});
+ assert.equal(starts,1);assert.ok(rates[0]>1&&rates[0]<=1.01);assert.equal(rates[1],1);
+ r.clear();
+});
+
+test('a shared playlist chooses the next track once and schedules it for the same peers',()=>{
+ const {env,started,playing,files}=groupRig(),group=env.makeGroup('Tavern',['a','b'],{kind:'scene'});
+ group.playlist.push({id:1,file:files[0]},{id:2,file:files[1]});
+ env.getNextTrack=target=>target.playlist[(target.playlist.findIndex(t=>t.id===target.currentTrackId)+1)%2];
+ env.playGroup(group,group.playlist[0]);
+ const run=group.run,ended=playing.get(run);playing.delete(run);ended(null);
+ assert.equal(started.length,2);assert.equal(started[1].file,files[1]);assert.deepEqual([...started[1].ids],['a','b']);assert.equal(group.currentTrackId,2);
 });
