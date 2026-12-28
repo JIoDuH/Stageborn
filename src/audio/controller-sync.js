@@ -110,6 +110,7 @@
       for(const {ids,file,bus,done:complete=()=>{},options={}} of specs){
         const peers=new Map(ids.map(id=>[id,{count:0,rtt:Infinity}]));
         const run={id:uuid(),peers,done:complete,batch,file,bus,options,loop:!!options.loop,offset:Math.max(0,Number(options.offset)||0)};
+        if(bus==='music'&&options.audience)run.wanted=new Set(options.audience);
         batch.runs.push(run);runs.set(run.id,run);
       }
       batchTimeout(batch,60000);
@@ -186,6 +187,19 @@
     return {start,startBatch,receive,updateMembers,position(id){const run=runs.get(id);if(!run?.duration||run.bus==='scene')return null;return {duration:run.duration,position:Math.min(run.duration,run.offset+Math.max(0,(now()-(run.at??now()))/1000))};},
       volume(id,volume){const run=runs.get(id);if(run){run.options.volume=volume;for(const target of run.peers.keys())wire(run,target,{type:'SYNC_VOLUME',volume});}},
       stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
-      retire(ids,keep=[]){const wanted=new Set(ids),preserved=new Set(keep);for(const run of [...runs.values()])if(!preserved.has(run.id)&&[...run.peers.keys()].some(id=>wanted.has(id)))finish(run,'stop');},
+      retire(ids,keep=[]){
+        const moved=new Set(ids),preserved=new Set(keep);
+        for(const run of [...runs.values()]){
+          if(preserved.has(run.id)||![...(run.wanted||run.peers.keys())].some(id=>moved.has(id)))continue;
+          if(run.batch.phase==='playing'&&run.wanted){
+            for(const id of moved)run.wanted.delete(id);
+            if(run.wanted.size)reconcile(run);else finish(run,'stop');
+          }else if(run.batch.phase==='playing'&&run.bus!=='scene'&&[...run.peers.keys()].some(id=>!moved.has(id))){
+            for(const id of moved)removePeer(run,id);
+            if([...run.peers.values()].every(p=>p.ended))finish(run,null);
+          }else finish(run,'stop');
+        }
+      },
+      rejoin(id){for(const run of runs.values())if(run.wanted?.has(id))reconcile(run);},
       lost(id){for(const run of [...runs.values()])if(run.peers.has(id)){if(run.wanted&&run.batch.phase==='playing')joinFailed(run,id);else finish(run,'Экран отключён');}}};
   }

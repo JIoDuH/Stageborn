@@ -38,6 +38,7 @@
   "Сцена не готова: ": "Scene is not ready: ",
   "Подготовка сцены: ": "Preparing scene: ",
   "Сцена запущена: ": "Scene launched: ",
+  "Сцена запущена": "Scene launched",
   "Не удалось запустить сцену: ": "Could not launch scene: ",
   "Сцены": "Scenes",
   "Сцена": "Scene",

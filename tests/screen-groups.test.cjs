@@ -532,3 +532,82 @@ test('late join failure leaves the existing receiver playing and clears outstand
  assert.equal(r.sources.length,1);assert.ok(!r.sources[0].stopped);assert.deepEqual(r.done,[]);
  r.sync.stop(run);await r.drain();assert.equal(r.timers.size,0);
 });
+
+test('moving an individual screen changes each affected playing container audience exactly once',()=>{
+ const {env,files,playing,audiences}=groupRig();
+ const scene=env.makeGroup('Scene',['a'],{kind:'scene'}),g=env.makeGroup('One',['b']),h=env.makeGroup('Two',['c']);
+ env.moveGroupToScene(g,scene);env.moveGroupToScene(h,scene);
+ for(const target of [scene,g,h]){target.playlist.push({id:1,file:files[0]});env.playGroup(target,target.playlist[0]);}
+ const sr=scene.run,gr=g.run,hr=h.run;
+ env.moveGroupMember('b',h);
+ assert.deepEqual(audiences,[[gr,[]],[hr,['c','b']]]);
+ env.moveGroupMember('b',null);
+ assert.deepEqual(audiences.slice(2),[[hr,['c']],[sr,['a','c']]]);
+ assert.equal(playing.size,3);
+});
+test('partial scene replacement removes only reassigned audio recipients',async()=>{
+ const r=rig(),run=r.sync.start(['a','b'],{},'music',err=>r.done.push(err),{audience:['a','b']});
+ await r.drain();const a=r.sources.find(s=>s.id==='a'),b=r.sources.find(s=>s.id==='b');
+ r.sync.retire(['a']);await r.drain();assert.ok(a.stopped);assert.ok(!b.stopped);assert.deepEqual(r.done,[]);
+ r.sync.rejoin('a');await r.drain();assert.equal(r.sources.length,2);
+ r.sync.stop(run);await r.drain();assert.ok(b.stopped);
+});
+test('a disconnected shared playlist receiver rejoins the current track without restarting the healthy receiver',async()=>{
+ const r=rig(),run=r.sync.start(['a','b'],{},'music',err=>r.done.push(err),{audience:['a','b']});
+ await r.drain();const a=r.sources.find(s=>s.id==='a'),b=r.sources.find(s=>s.id==='b');
+ r.sync.lost('b');await r.drain();assert.ok(b.stopped&&!a.stopped);
+ r.sync.rejoin('b');await r.drain();const joined=r.sources.at(-1);
+ assert.equal(joined.id,'b');assert.ok(!a.stopped&&!joined.stopped);
+ assert.ok(Math.abs(joined.position-(joined.globalAt-a.globalAt)/1000)<.015);
+ r.sync.stop(run);await r.drain();assert.equal(r.timers.size,0);
+});
+test('a committed visual failure or late cancellation does not stop scene music or other visual cues',async()=>{
+ const {env,started,playing,commits,files,screens}=groupRig(),scene=env.makeGroup('Scene',['a','b'],{kind:'scene'});
+ scene.playlist.push({id:1,file:files[0]});vm.runInContext('syncPlayer.retire=()=>{}',env);
+ const launch=env.launchScene(scene);commits[0]();assert.ok(await launch);
+ const run=scene.run;env.cancelSceneLaunch(scene);assert.equal(scene.run,run);assert.ok(playing.has(run));
+ started[0].done('failure');assert.equal(scene.launch.remaining,1);assert.ok(playing.has(run));
+ started[1].done(null);assert.equal(scene.launch,null);assert.ok(playing.has(run));
+ assert.equal(screens.get('b').sceneCue,undefined);
+});
+test('moving a screen between nested groups cancels an uncommitted scene batch even if root membership is unchanged',()=>{
+ const {env,playing}=groupRig(),scene=env.makeGroup('Scene',[],{kind:'scene'}),g=env.makeGroup('One',['a']),h=env.makeGroup('Two',['b']);
+ env.moveGroupToScene(g,scene);env.moveGroupToScene(h,scene);env.launchScene(scene);assert.ok(scene.launch);
+ env.moveGroupMember('a',h);assert.equal(scene.launch,null);assert.equal(playing.size,0);
+});
+test('retired screen detachment does not re-add remaining reassigned screens to the old run',()=>{
+ const {env,files,audiences}=groupRig(),scene=env.makeGroup('Scene',['a','b','c'],{kind:'scene'});
+ scene.playlist.push({id:1,file:files[0]});env.playGroup(scene,scene.playlist[0]);
+ env.removeGroupMember('a',true);env.removeGroupMember('b',true);
+ assert.deepEqual([...scene.ids],['c']);assert.deepEqual(audiences,[]);
+});
+
+test('repeated screen and group moves preserve exclusive membership and round-trip container order',()=>{
+ const {env}=groupRig(),s1=env.makeGroup('Tavern',['a'],{kind:'scene'}),s2=env.makeGroup('Cave',[],{kind:'scene'}),g1=env.makeGroup('Players',['b']),g2=env.makeGroup('Guests',['c']);
+ const nodes=[s1,s2,g1,g2],parents=[s1,s2,null],targets=[...nodes,null],ids=['a','b','c'];
+ let seed=812;const pick=a=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a[seed%a.length];};
+ for(let i=0;i<200;i++){
+  if(i%3===0)env.moveGroupToScene(pick([g1,g2]),pick(parents));
+  else env.moveGroupMember(pick(ids),pick(targets));
+  const owned=nodes.flatMap(g=>[...g.ids]);assert.equal(owned.length,new Set(owned).size);
+  for(const g of [g1,g2])assert.ok([s1,s2].filter(s=>s.children.includes(g)).length<=1);
+  assert.deepEqual([...env.orderedScreenIds()].sort(),ids);
+ }
+ const rows=env.captureGroups(()=>[]),order=[...env.screens.keys()],restored=env.restoreGroups(rows,order,()=>[]);
+ assert.deepEqual(JSON.parse(JSON.stringify(env.captureGroups(()=>[]))),JSON.parse(JSON.stringify(rows)));
+ assert.equal(restored.length,4);
+});
+
+test('partial scene replacement preserves an independent overlay on unassigned screens',async()=>{
+ const r=rig(),run=r.sync.start(['a','b'],{},'effects',err=>r.done.push(err));
+ await r.drain();const a=r.sources.find(s=>s.id==='a'),b=r.sources.find(s=>s.id==='b');
+ r.sync.retire(['a']);await r.drain();assert.ok(a.stopped&&!b.stopped);assert.deepEqual(r.done,[]);
+ r.sync.stop(run);await r.drain();assert.ok(b.stopped);
+});
+test('automatic playlist advancement continues on connected members when another member is offline',()=>{
+ const {env,files,playing,started,screens}=groupRig(),g=env.makeGroup('Group',['a','b']);
+ g.playlist.push({id:1,file:files[0]},{id:2,file:files[1]});
+ env.getNextTrack=()=>g.playlist[1];env.playGroup(g,g.playlist[0]);
+ screens.get('b').ready=false;const run=g.run,ended=playing.get(run);playing.delete(run);ended(null);
+ assert.deepEqual([...started[1].ids],['a']);assert.equal(g.currentTrackId,2);
+});

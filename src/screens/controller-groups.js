@@ -19,7 +19,7 @@
   }
   function syncAvailable(id){
     const screen=screens.get(id);
-    return !!screen?.ready&&!screen.window?.closed&&(!screen.remote||screen.audioGate==='Звук активен');
+    return !!screen?.ready&&!screen.window?.closed&&!screen.remote?.closed&&(!screen.remote||screen.audioGate==='Звук активен');
   }
   const syncPlayer=createSyncPlayer({
     send:sendToScreen,available:syncAvailable,uuid:()=>crypto.randomUUID(),now:()=>performance.now(),
@@ -27,8 +27,9 @@
   });
   function startShared(ids,file,bus,done,options){
     const unavailable=ids.filter(id=>!syncAvailable(id));
+    if(options?.allowPartial)ids=ids.filter(id=>syncAvailable(id));
     if(!ids.length){say(t('Сначала выберите экраны'));return null;}
-    if(unavailable.length){say(t('Экран или звук не готов')+' · '+unavailable.map(getScreenName).join(', '));return null;}
+    if(unavailable.length&&!options?.allowPartial){say(t('Экран или звук не готов')+' · '+unavailable.map(getScreenName).join(', '));return null;}
     if(!files.includes(file)||file.missing||!isAudio(file)){say(t('Выберите доступный аудиофайл'));return null;}
     return syncPlayer.start(ids,file,bus,error=>{
       if(error&&error!=='stop')say(t(error)+' · '+file.name);
@@ -78,12 +79,12 @@
     if(reset){group.currentTrackId=null;group.musicTime=null;group.offset=0;}
   }
   function synchronizedTrackSpec(target,ids,track,offset=0,group=groupFor(target.id)===target){
-    const spec={ids,file:track.file,bus:'music',options:{volume:group?groupGain(target,'music'):100,offset},
+    const spec={ids,file:track.file,bus:'music',options:{volume:group?groupGain(target,'music'):100,offset,...(group?{audience:ids}:{})},
       done:error=>{
         const live=spec.target;
         if(!spec.run||live?.run!==spec.run)return;
         live.run=null;live.playing=false;live.paused=false;
-        if(!error){if(group)playGroup(live,getNextTrack(live));else playNextTrack(ids[0]);}
+        if(!error){if(group)playGroup(live,getNextTrack(live),0,true);else playNextTrack(ids[0]);}
         else{live.currentTrackId=null;live.musicTime=null;renderPlaylist();}
       }};
     return spec;
@@ -93,15 +94,15 @@
     target.currentTrackId=run?track.id:null;target.playing=!!run;target.paused=false;
     target.shuffleBag=target.shuffleBag.filter(id=>id!==track.id);
   }
-  function playSynchronizedTrack(target,ids,track,offset=0){
+  function playSynchronizedTrack(target,ids,track,offset=0,allowPartial=false){
     stopGroupMusic(target);
     if(!track||!target.playlist.includes(track))return renderPlaylist();
     const spec=synchronizedTrackSpec(target,ids,track,offset);
-    const run=startShared(ids,track.file,'music',spec.done,spec.options);
+    const run=startShared(ids,track.file,'music',spec.done,{...spec.options,allowPartial});
     bindSynchronizedTrack(target,track,spec,run,offset);
     renderPlaylist();
   }
-  function playGroup(group,track,offset=0){return playSynchronizedTrack(group,groupTargetIds(group),track,offset);}
+  function playGroup(group,track,offset=0,allowPartial=false){return playSynchronizedTrack(group,groupTargetIds(group),track,offset,allowPartial);}
   function playSceneTrack(id,screen,track,offset=0){return playSynchronizedTrack(screen,[id],track,offset);}
   function groupMusicCommand(group,message,personalId=null){
     if(message.type==='STOP_AUDIO'){stopGroupMusic(group);return;}
@@ -120,19 +121,25 @@
     }
   }
   function cancelSceneLaunch(group){
-    const launch=group.launch;group.launch=null;
+    const launch=group.launch;if(launch?.committed)return;group.launch=null;
     if(launch)for(const run of launch.runs||[])syncPlayer.stop(run);
     renderScreens();renderPlaylist();
   }
   // Both launching a live scene and opening a saved scene use one barrier.
   // The latter supplies detached configurations and installs them only at commit.
+  function retireScenePlayback(ids,runs){
+    syncPlayer.retire(ids,runs);
+    const moved=new Set(ids);
+    for(const item of overlays.values())item.ids=item.ids.filter(id=>!moved.has(id));
+    renderOverlayControls();
+  }
   function launchScene(group){
     if(group.kind!=='scene'||!screenGroups.has(group.id)||!groupTargetIds(group).length)return;
     if(group.launch)return cancelSceneLaunch(group);
     if(sessionRestoring)return;
     const ids=groupTargetIds(group);
     return startScenePlayback(group,ids.map(id=>({id,screen:screens.get(id)})),runs=>{
-      syncPlayer.retire(ids,runs);
+      retireScenePlayback(ids,runs);
       for(const target of [group,...childGroups(group)])stopGroupMusic(target);
       for(const id of ids){const screen=screens.get(id);stopGroupMusic(screen);screen.sceneMusic=false;}
     });
@@ -153,9 +160,12 @@
       if(!['map','image','video','clear'].includes(kind))return reject(t('Сцена не готова: ')+getScreenName(id));
       specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,replaceAudio:true,audio:{output:'default',...audioSettings(id,screen)},settings:{...appearance.visualSettings},frameId:appearance.frameId,...(map?{map:{document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'}}:{})}},done:error=>{
         if(group.launch!==launch||!launch.committed)return;
-        if(error){cancelSceneLaunch(group);if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);return;}
-        const live=screens.get(id);if(live){live.sceneAtmospherePending=false;live.sceneVisualPending=false;if(map)live.battlemapConfirmed=true;}
-        if(!--launch.remaining){group.launch=null;renderScreens();renderPlaylist();say(t('Сцена запущена: ')+group.name);}
+        if(error){launch.failed=true;if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);}
+        const live=screens.get(id);if(live?.sceneCue===launch){
+          delete live.sceneCue;
+          live.sceneAtmospherePending=false;live.sceneVisualPending=false;if(map&&!error)live.battlemapConfirmed=true;
+        }
+        if(!--launch.remaining){group.launch=null;renderScreens();renderPlaylist();if(!launch.failed)say(t('Сцена запущена: ')+group.name);}
       }});
     }
     const containers=[group,...childGroups(group)];
@@ -186,7 +196,7 @@
       const runs=syncPlayer.startBatch(specs,settle,runs=>{
         if(signal?.aborted||group.launch!==launch)throw Error('stop');
         commit(runs);
-        for(const {id} of members){const live=screens.get(id);if(live)Object.assign(live,{frameId:appearance.frameId,visualSettings:{...appearance.visualSettings}});}
+        for(const {id} of members){const live=screens.get(id);if(live)Object.assign(live,{sceneCue:launch,frameId:appearance.frameId,visualSettings:{...appearance.visualSettings}});}
         launch.committed=true;group.started=true;
         for(const {target,ids,chosen,spec,index} of bindings){
           const live=containers.includes(target)?target:screens.get(ids[0]);
@@ -210,16 +220,17 @@
     return [...screenGroups.values()].filter(g=>g.kind==='scene'&&groupTargetIds(g).length&&groupTargetIds(g).every(id=>moved.has(id)));
   }
   function removeGroupMember(id,retired=false){
-    if(!retired)syncPlayer.lost(id);
     const group=groupOfScreen(id);
     if(group){
       const scene=ownerScene(group);
-      if(!retired&&scene?.launch)cancelSceneLaunch(scene);
       group.ids=group.ids.filter(member=>member!==id);
-      if(!group.ids.length)stopGroupMusic(group);
-      if(scene&&!groupTargetIds(scene).length)stopGroupMusic(scene);
+      for(const container of new Set([group,scene].filter(Boolean))){
+        if(!retired)updateContainerAudience(container);
+        if(!groupTargetIds(container).length)stopGroupMusic(container);
+      }
       syncGroupSelection();
     }
+    if(!retired)syncPlayer.lost(id);
   }
   function releaseSceneVisual(id){
     const screen=screens.get(id);if(!screen?.sceneVisualPending)return;
@@ -247,9 +258,10 @@
     syncGroupSelection();return true;
   }
   function deleteGroup(group){
+    const committed=ownerScene(group)?.launch?.committed;
     if(group.kind==='group'&&parentScene(group))moveGroupToScene(group,null);
     if(group.launch)cancelSceneLaunch(group);
-    for(const id of groupTargetIds(group))releaseSceneVisual(id);
+    if(!committed)for(const id of groupTargetIds(group))releaseSceneVisual(id);
     if(group.kind==='scene')group.children=[];
     stopGroupMusic(group);
     for(const item of overlays.values())if(item.owner===group.id)syncPlayer.stop(item.run);
@@ -266,20 +278,21 @@
     return [...[...screens.keys()].filter(id=>id!=='controller'&&!groupOfScreen(id)),...[...screenGroups.values()].filter(g=>!parentScene(g)).flatMap(groupTargetIds)];
   }
   function moveGroupMember(id,group,target=null,after=false){
-    if(!screens.has(id)||id==='controller'||id===target)return;
+    if(!screens.has(id)||id==='controller'||id===target||group&&screenGroups.get(group.id)!==group)return;
     const old=groupOfScreen(id);
     if(old===group&&group){group.ids=insertScreen(group.ids,id,target,after);syncGroupSelection();return;}
     if(!old&&!group&&!target)return;
     const oldScene=old&&ownerScene(old),newScene=group&&ownerScene(group);
-    for(const scene of new Set([oldScene,newScene].filter(Boolean)))if(scene.launch)cancelSceneLaunch(scene);
-    if(oldScene!==newScene)for(const scene of new Set([oldScene,newScene].filter(Boolean)))stopContainerPlayback(scene);
-    if(old&&old!==group&&!newScene)releaseSceneVisual(id);
-    if(old){if(old!==oldScene||oldScene!==newScene)stopContainerPlayback(old);old.ids=old.ids.filter(x=>x!==id);}
-    if(group){if(group!==newScene||oldScene!==newScene)stopContainerPlayback(group);group.ids=insertScreen(group.ids,id,target,after);}
+    if(old&&old!==group&&!newScene&&!oldScene?.launch?.committed)releaseSceneVisual(id);
+    if(old)old.ids=old.ids.filter(x=>x!==id);
+    if(group)group.ids=insertScreen(group.ids,id,target,after);
     else{
       const ordered=insertScreen([...screens.keys()],id,target,after),entries=ordered.map(key=>[key,screens.get(key)]);
       screens.clear();for(const [key,screen] of entries)screens.set(key,screen);
     }
+    for(const scene of new Set([oldScene,newScene].filter(Boolean)))if(scene.launch&&!scene.launch.committed)cancelSceneLaunch(scene);
+    // Update each affected audience once, after the whole membership change.
+    for(const container of new Set([old,group,...(oldScene!==newScene?[oldScene,newScene]:[])].filter(Boolean)))updateContainerAudience(container);
     syncGroupSelection();
   }
   function syncGroupSelection(){const group=groupFor(activeScreenId);if(group){selectedScreenIds.clear();for(const id of groupTargetIds(group))selectedScreenIds.add(id);}}
@@ -404,7 +417,7 @@
       const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t(group.kind==='scene'?'Сохранить сцену':'Сохранить группу');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
       const menu=document.createElement('button');menu.textContent='⋯';menu.title=t('Управление группой');menu.onclick=()=>{const r=menu.getBoundingClientRect();groupTools({clientX:r.left,clientY:r.bottom},group);};
       header.append(collapse,label,save,menu);section.append(header);
-      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?'Отменить запуск сцены':group.started?'Перезапустить сцену':'Запустить сцену');launch.disabled=!groupTargetIds(group).length;launch.onclick=()=>launchScene(group);section.append(launch);}
+      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?.committed?'Сцена запущена':group.launch?'Отменить запуск сцены':group.started?'Перезапустить сцену':'Запустить сцену').trim();launch.disabled=!!group.launch?.committed||!groupTargetIds(group).length;launch.onclick=()=>launchScene(group);section.append(launch);}
       const content=document.createElement('div');content.className='screenGroupMembers';content.hidden=!!group.collapsed;
       for(const id of group.ids){const card=cards.get(id);if(card)content.append(card);}
       for(const child of childGroups(group))content.append(sectionFor(child));

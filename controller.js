@@ -3902,7 +3902,7 @@
       // Do not retire an active instance until every new cue is armed.
       if(members.some(({id,device})=>screens.get(id)!==device||!syncAvailable(id)))throw Error('Назначенный экран больше недоступен.');
       const replaced=fullyReplacedScenes(opened);
-      syncPlayer.retire(opened,runs);
+      if(typeof retireScenePlayback==='function')retireScenePlayback(opened,runs);else syncPlayer.retire(opened,runs);
       for(const {id,device,screen} of members){
         if(byId.has(id)){
           // The external native webpage is not part of the staged visual cue.
@@ -4225,6 +4225,7 @@
       for(const {ids,file,bus,done:complete=()=>{},options={}} of specs){
         const peers=new Map(ids.map(id=>[id,{count:0,rtt:Infinity}]));
         const run={id:uuid(),peers,done:complete,batch,file,bus,options,loop:!!options.loop,offset:Math.max(0,Number(options.offset)||0)};
+        if(bus==='music'&&options.audience)run.wanted=new Set(options.audience);
         batch.runs.push(run);runs.set(run.id,run);
       }
       batchTimeout(batch,60000);
@@ -4301,7 +4302,20 @@
     return {start,startBatch,receive,updateMembers,position(id){const run=runs.get(id);if(!run?.duration||run.bus==='scene')return null;return {duration:run.duration,position:Math.min(run.duration,run.offset+Math.max(0,(now()-(run.at??now()))/1000))};},
       volume(id,volume){const run=runs.get(id);if(run){run.options.volume=volume;for(const target of run.peers.keys())wire(run,target,{type:'SYNC_VOLUME',volume});}},
       stop(id){const run=runs.get(id);if(run)finish(run,'stop');},
-      retire(ids,keep=[]){const wanted=new Set(ids),preserved=new Set(keep);for(const run of [...runs.values()])if(!preserved.has(run.id)&&[...run.peers.keys()].some(id=>wanted.has(id)))finish(run,'stop');},
+      retire(ids,keep=[]){
+        const moved=new Set(ids),preserved=new Set(keep);
+        for(const run of [...runs.values()]){
+          if(preserved.has(run.id)||![...(run.wanted||run.peers.keys())].some(id=>moved.has(id)))continue;
+          if(run.batch.phase==='playing'&&run.wanted){
+            for(const id of moved)run.wanted.delete(id);
+            if(run.wanted.size)reconcile(run);else finish(run,'stop');
+          }else if(run.batch.phase==='playing'&&run.bus!=='scene'&&[...run.peers.keys()].some(id=>!moved.has(id))){
+            for(const id of moved)removePeer(run,id);
+            if([...run.peers.values()].every(p=>p.ended))finish(run,null);
+          }else finish(run,'stop');
+        }
+      },
+      rejoin(id){for(const run of runs.values())if(run.wanted?.has(id))reconcile(run);},
       lost(id){for(const run of [...runs.values()])if(run.peers.has(id)){if(run.wanted&&run.batch.phase==='playing')joinFailed(run,id);else finish(run,'Экран отключён');}}};
   }
   // Groups are playback targets, never synthetic screens or replacements for personal playlists.
@@ -4325,7 +4339,7 @@
   }
   function syncAvailable(id){
     const screen=screens.get(id);
-    return !!screen?.ready&&!screen.window?.closed&&(!screen.remote||screen.audioGate==='Звук активен');
+    return !!screen?.ready&&!screen.window?.closed&&!screen.remote?.closed&&(!screen.remote||screen.audioGate==='Звук активен');
   }
   const syncPlayer=createSyncPlayer({
     send:sendToScreen,available:syncAvailable,uuid:()=>crypto.randomUUID(),now:()=>performance.now(),
@@ -4333,8 +4347,9 @@
   });
   function startShared(ids,file,bus,done,options){
     const unavailable=ids.filter(id=>!syncAvailable(id));
+    if(options?.allowPartial)ids=ids.filter(id=>syncAvailable(id));
     if(!ids.length){say(t('Сначала выберите экраны'));return null;}
-    if(unavailable.length){say(t('Экран или звук не готов')+' · '+unavailable.map(getScreenName).join(', '));return null;}
+    if(unavailable.length&&!options?.allowPartial){say(t('Экран или звук не готов')+' · '+unavailable.map(getScreenName).join(', '));return null;}
     if(!files.includes(file)||file.missing||!isAudio(file)){say(t('Выберите доступный аудиофайл'));return null;}
     return syncPlayer.start(ids,file,bus,error=>{
       if(error&&error!=='stop')say(t(error)+' · '+file.name);
@@ -4384,12 +4399,12 @@
     if(reset){group.currentTrackId=null;group.musicTime=null;group.offset=0;}
   }
   function synchronizedTrackSpec(target,ids,track,offset=0,group=groupFor(target.id)===target){
-    const spec={ids,file:track.file,bus:'music',options:{volume:group?groupGain(target,'music'):100,offset},
+    const spec={ids,file:track.file,bus:'music',options:{volume:group?groupGain(target,'music'):100,offset,...(group?{audience:ids}:{})},
       done:error=>{
         const live=spec.target;
         if(!spec.run||live?.run!==spec.run)return;
         live.run=null;live.playing=false;live.paused=false;
-        if(!error){if(group)playGroup(live,getNextTrack(live));else playNextTrack(ids[0]);}
+        if(!error){if(group)playGroup(live,getNextTrack(live),0,true);else playNextTrack(ids[0]);}
         else{live.currentTrackId=null;live.musicTime=null;renderPlaylist();}
       }};
     return spec;
@@ -4399,15 +4414,15 @@
     target.currentTrackId=run?track.id:null;target.playing=!!run;target.paused=false;
     target.shuffleBag=target.shuffleBag.filter(id=>id!==track.id);
   }
-  function playSynchronizedTrack(target,ids,track,offset=0){
+  function playSynchronizedTrack(target,ids,track,offset=0,allowPartial=false){
     stopGroupMusic(target);
     if(!track||!target.playlist.includes(track))return renderPlaylist();
     const spec=synchronizedTrackSpec(target,ids,track,offset);
-    const run=startShared(ids,track.file,'music',spec.done,spec.options);
+    const run=startShared(ids,track.file,'music',spec.done,{...spec.options,allowPartial});
     bindSynchronizedTrack(target,track,spec,run,offset);
     renderPlaylist();
   }
-  function playGroup(group,track,offset=0){return playSynchronizedTrack(group,groupTargetIds(group),track,offset);}
+  function playGroup(group,track,offset=0,allowPartial=false){return playSynchronizedTrack(group,groupTargetIds(group),track,offset,allowPartial);}
   function playSceneTrack(id,screen,track,offset=0){return playSynchronizedTrack(screen,[id],track,offset);}
   function groupMusicCommand(group,message,personalId=null){
     if(message.type==='STOP_AUDIO'){stopGroupMusic(group);return;}
@@ -4426,19 +4441,25 @@
     }
   }
   function cancelSceneLaunch(group){
-    const launch=group.launch;group.launch=null;
+    const launch=group.launch;if(launch?.committed)return;group.launch=null;
     if(launch)for(const run of launch.runs||[])syncPlayer.stop(run);
     renderScreens();renderPlaylist();
   }
   // Both launching a live scene and opening a saved scene use one barrier.
   // The latter supplies detached configurations and installs them only at commit.
+  function retireScenePlayback(ids,runs){
+    syncPlayer.retire(ids,runs);
+    const moved=new Set(ids);
+    for(const item of overlays.values())item.ids=item.ids.filter(id=>!moved.has(id));
+    renderOverlayControls();
+  }
   function launchScene(group){
     if(group.kind!=='scene'||!screenGroups.has(group.id)||!groupTargetIds(group).length)return;
     if(group.launch)return cancelSceneLaunch(group);
     if(sessionRestoring)return;
     const ids=groupTargetIds(group);
     return startScenePlayback(group,ids.map(id=>({id,screen:screens.get(id)})),runs=>{
-      syncPlayer.retire(ids,runs);
+      retireScenePlayback(ids,runs);
       for(const target of [group,...childGroups(group)])stopGroupMusic(target);
       for(const id of ids){const screen=screens.get(id);stopGroupMusic(screen);screen.sceneMusic=false;}
     });
@@ -4459,9 +4480,12 @@
       if(!['map','image','video','clear'].includes(kind))return reject(t('Сцена не готова: ')+getScreenName(id));
       specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,replaceAudio:true,audio:{output:'default',...audioSettings(id,screen)},settings:{...appearance.visualSettings},frameId:appearance.frameId,...(map?{map:{document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'}}:{})}},done:error=>{
         if(group.launch!==launch||!launch.committed)return;
-        if(error){cancelSceneLaunch(group);if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);return;}
-        const live=screens.get(id);if(live){live.sceneAtmospherePending=false;live.sceneVisualPending=false;if(map)live.battlemapConfirmed=true;}
-        if(!--launch.remaining){group.launch=null;renderScreens();renderPlaylist();say(t('Сцена запущена: ')+group.name);}
+        if(error){launch.failed=true;if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);}
+        const live=screens.get(id);if(live?.sceneCue===launch){
+          delete live.sceneCue;
+          live.sceneAtmospherePending=false;live.sceneVisualPending=false;if(map&&!error)live.battlemapConfirmed=true;
+        }
+        if(!--launch.remaining){group.launch=null;renderScreens();renderPlaylist();if(!launch.failed)say(t('Сцена запущена: ')+group.name);}
       }});
     }
     const containers=[group,...childGroups(group)];
@@ -4492,7 +4516,7 @@
       const runs=syncPlayer.startBatch(specs,settle,runs=>{
         if(signal?.aborted||group.launch!==launch)throw Error('stop');
         commit(runs);
-        for(const {id} of members){const live=screens.get(id);if(live)Object.assign(live,{frameId:appearance.frameId,visualSettings:{...appearance.visualSettings}});}
+        for(const {id} of members){const live=screens.get(id);if(live)Object.assign(live,{sceneCue:launch,frameId:appearance.frameId,visualSettings:{...appearance.visualSettings}});}
         launch.committed=true;group.started=true;
         for(const {target,ids,chosen,spec,index} of bindings){
           const live=containers.includes(target)?target:screens.get(ids[0]);
@@ -4516,16 +4540,17 @@
     return [...screenGroups.values()].filter(g=>g.kind==='scene'&&groupTargetIds(g).length&&groupTargetIds(g).every(id=>moved.has(id)));
   }
   function removeGroupMember(id,retired=false){
-    if(!retired)syncPlayer.lost(id);
     const group=groupOfScreen(id);
     if(group){
       const scene=ownerScene(group);
-      if(!retired&&scene?.launch)cancelSceneLaunch(scene);
       group.ids=group.ids.filter(member=>member!==id);
-      if(!group.ids.length)stopGroupMusic(group);
-      if(scene&&!groupTargetIds(scene).length)stopGroupMusic(scene);
+      for(const container of new Set([group,scene].filter(Boolean))){
+        if(!retired)updateContainerAudience(container);
+        if(!groupTargetIds(container).length)stopGroupMusic(container);
+      }
       syncGroupSelection();
     }
+    if(!retired)syncPlayer.lost(id);
   }
   function releaseSceneVisual(id){
     const screen=screens.get(id);if(!screen?.sceneVisualPending)return;
@@ -4553,9 +4578,10 @@
     syncGroupSelection();return true;
   }
   function deleteGroup(group){
+    const committed=ownerScene(group)?.launch?.committed;
     if(group.kind==='group'&&parentScene(group))moveGroupToScene(group,null);
     if(group.launch)cancelSceneLaunch(group);
-    for(const id of groupTargetIds(group))releaseSceneVisual(id);
+    if(!committed)for(const id of groupTargetIds(group))releaseSceneVisual(id);
     if(group.kind==='scene')group.children=[];
     stopGroupMusic(group);
     for(const item of overlays.values())if(item.owner===group.id)syncPlayer.stop(item.run);
@@ -4572,20 +4598,21 @@
     return [...[...screens.keys()].filter(id=>id!=='controller'&&!groupOfScreen(id)),...[...screenGroups.values()].filter(g=>!parentScene(g)).flatMap(groupTargetIds)];
   }
   function moveGroupMember(id,group,target=null,after=false){
-    if(!screens.has(id)||id==='controller'||id===target)return;
+    if(!screens.has(id)||id==='controller'||id===target||group&&screenGroups.get(group.id)!==group)return;
     const old=groupOfScreen(id);
     if(old===group&&group){group.ids=insertScreen(group.ids,id,target,after);syncGroupSelection();return;}
     if(!old&&!group&&!target)return;
     const oldScene=old&&ownerScene(old),newScene=group&&ownerScene(group);
-    for(const scene of new Set([oldScene,newScene].filter(Boolean)))if(scene.launch)cancelSceneLaunch(scene);
-    if(oldScene!==newScene)for(const scene of new Set([oldScene,newScene].filter(Boolean)))stopContainerPlayback(scene);
-    if(old&&old!==group&&!newScene)releaseSceneVisual(id);
-    if(old){if(old!==oldScene||oldScene!==newScene)stopContainerPlayback(old);old.ids=old.ids.filter(x=>x!==id);}
-    if(group){if(group!==newScene||oldScene!==newScene)stopContainerPlayback(group);group.ids=insertScreen(group.ids,id,target,after);}
+    if(old&&old!==group&&!newScene&&!oldScene?.launch?.committed)releaseSceneVisual(id);
+    if(old)old.ids=old.ids.filter(x=>x!==id);
+    if(group)group.ids=insertScreen(group.ids,id,target,after);
     else{
       const ordered=insertScreen([...screens.keys()],id,target,after),entries=ordered.map(key=>[key,screens.get(key)]);
       screens.clear();for(const [key,screen] of entries)screens.set(key,screen);
     }
+    for(const scene of new Set([oldScene,newScene].filter(Boolean)))if(scene.launch&&!scene.launch.committed)cancelSceneLaunch(scene);
+    // Update each affected audience once, after the whole membership change.
+    for(const container of new Set([old,group,...(oldScene!==newScene?[oldScene,newScene]:[])].filter(Boolean)))updateContainerAudience(container);
     syncGroupSelection();
   }
   function syncGroupSelection(){const group=groupFor(activeScreenId);if(group){selectedScreenIds.clear();for(const id of groupTargetIds(group))selectedScreenIds.add(id);}}
@@ -4710,7 +4737,7 @@
       const save=document.createElement('button');save.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zm3 0v7h10V3M7 21v-7h10v7"/></svg>';save.title=t(group.kind==='scene'?'Сохранить сцену':'Сохранить группу');save.setAttribute('aria-label',save.title);save.onclick=()=>saveScene(group,false);
       const menu=document.createElement('button');menu.textContent='⋯';menu.title=t('Управление группой');menu.onclick=()=>{const r=menu.getBoundingClientRect();groupTools({clientX:r.left,clientY:r.bottom},group);};
       header.append(collapse,label,save,menu);section.append(header);
-      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?'Отменить запуск сцены':group.started?'Перезапустить сцену':'Запустить сцену');launch.disabled=!groupTargetIds(group).length;launch.onclick=()=>launchScene(group);section.append(launch);}
+      if(group.kind==='scene'){const launch=document.createElement('button');launch.type='button';launch.className='sceneLaunch';launch.textContent=t(group.launch?.committed?'Сцена запущена':group.launch?'Отменить запуск сцены':group.started?'Перезапустить сцену':'Запустить сцену').trim();launch.disabled=!!group.launch?.committed||!groupTargetIds(group).length;launch.onclick=()=>launchScene(group);section.append(launch);}
       const content=document.createElement('div');content.className='screenGroupMembers';content.hidden=!!group.collapsed;
       for(const id of group.ids){const card=cards.get(id);if(card)content.append(card);}
       for(const child of childGroups(group))content.append(sectionFor(child));
@@ -4779,7 +4806,7 @@
     if(data.type==='NETWORK_PAIR_REQUEST'){if(screen.remote)approveNetworkConnection(data.screenId,screen,data);return;}
     if(data.type==='NETWORK_PRESENCE'){if(!data.online){screen.ready=false;screen.audioGate='';renderScreens();renderPlaylist();}return;}
     if(data.type==='NETWORK_RESUMED'){if(screen.remote){if(!screen.everReady)return handleMessage({...data,type:'READY'});screen.ready=true;sendToScreen(data.screenId,{type:'AUDIO_GATE_QUERY'});renderScreens();renderPlaylist();}return;}
-    if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';renderScreens();return;}
+    if(data.type==='AUDIO_GATE'){screen.audioGate=data.state==='running'?'Звук активен':'Звук заблокирован';if(data.state==='running')syncPlayer.rejoin(data.screenId);renderScreens();return;}
     // The retired HTML audio player may report its STOP after a scene run is bound.
     if(screen.sceneMusic&&['MUSIC_TIME','AUDIO_ENDED','AUDIO_INTERRUPTED','AUDIO_BLOCKED','AUDIO_ERROR','AUDIO_PLAYING','AUDIO_PAUSED','AUDIO_STOPPED'].includes(data.type))return;
     if(data.type==='MUSIC_TIME'){screen.musicTime=data;if(data.screenId===musicId)updateMusicTime();return;}
@@ -4803,6 +4830,7 @@
       screen.everReady=true;
       sendAudioSettings(data.screenId,screen);
       screen.ready = true;
+      if(!screen.remote)syncPlayer.rejoin(data.screenId);
       sendScreenLanguage(data.screenId);
       sendScreenTheme(data.screenId);
       visualSettings(data.screenId,screen);
@@ -5820,21 +5848,24 @@
   }
   async function saveScene(group,copy){
     if(!libraryReady||pendingWrites||sessionRestoring)return say(t('Дождись готовности медиатеки.'));
-    if(!screenGroups.has(group.id))return;
+    const live=()=>screenGroups.get(group.id)===group&&!sessionRestoring;
+    if(!live())return;
     const kind=group.kind==='scene'?'scene':'group';
     const existing=!copy&&scenes.find(scene=>scene.id===group.sceneId&&templateKind(scene)===kind);
     if(existing?.screens.length&&!groupTargetIds(group).length&&!await askDialog(t('Сохранить пустой шаблон вместо ранее сохранённых экранов?'),null,'Сохранить'))return;
     const name=existing?group.name:(await askDialog(kind==='scene'?'Название сцены':'Название группы',group.name,'Сохранить'))?.trim();
-    if(!name||!screenGroups.has(group.id))return;
+    if(!name||!live())return;
+    const placements=groupTargetIds(group);
     const {missing,...state}=captureSession(group);
     const item=JSON.parse(JSON.stringify({id:existing?.id||crypto.randomUUID(),name,kind,...state}));
     item.groups[0].name=name;item.groups[0].kind=kind;
     if(missing&&!await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить'))return;
+    if(!live())return;
     // Keep collection membership on overwrite, including changes made while the dialog was open.
     const previous=scenes.find(s=>s.id===group.sceneId&&templateKind(s)===kind);
     if(previous){item.folders=[...sceneFolders(previous)];item.favorite=!!previous.favorite;}
     if(commitScenes([...scenes.filter(s=>s.id!==item.id),item])){
-      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,groupTargetIds(group));renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
+      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,placements);renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
     }
   }
   function sceneDialog(title,build){

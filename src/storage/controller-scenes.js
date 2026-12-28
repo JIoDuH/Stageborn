@@ -41,21 +41,24 @@
   }
   async function saveScene(group,copy){
     if(!libraryReady||pendingWrites||sessionRestoring)return say(t('Дождись готовности медиатеки.'));
-    if(!screenGroups.has(group.id))return;
+    const live=()=>screenGroups.get(group.id)===group&&!sessionRestoring;
+    if(!live())return;
     const kind=group.kind==='scene'?'scene':'group';
     const existing=!copy&&scenes.find(scene=>scene.id===group.sceneId&&templateKind(scene)===kind);
     if(existing?.screens.length&&!groupTargetIds(group).length&&!await askDialog(t('Сохранить пустой шаблон вместо ранее сохранённых экранов?'),null,'Сохранить'))return;
     const name=existing?group.name:(await askDialog(kind==='scene'?'Название сцены':'Название группы',group.name,'Сохранить'))?.trim();
-    if(!name||!screenGroups.has(group.id))return;
+    if(!name||!live())return;
+    const placements=groupTargetIds(group);
     const {missing,...state}=captureSession(group);
     const item=JSON.parse(JSON.stringify({id:existing?.id||crypto.randomUUID(),name,kind,...state}));
     item.groups[0].name=name;item.groups[0].kind=kind;
     if(missing&&!await askDialog(t('Некоторые файлы удалены из медиатеки (')+missing+t('). Сохранить без них?'),null,'Сохранить'))return;
+    if(!live())return;
     // Keep collection membership on overwrite, including changes made while the dialog was open.
     const previous=scenes.find(s=>s.id===group.sceneId&&templateKind(s)===kind);
     if(previous){item.folders=[...sceneFolders(previous)];item.favorite=!!previous.favorite;}
     if(commitScenes([...scenes.filter(s=>s.id!==item.id),item])){
-      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,groupTargetIds(group));renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
+      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,placements);renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
     }
   }
   function sceneDialog(title,build){

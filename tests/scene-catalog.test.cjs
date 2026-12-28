@@ -188,3 +188,15 @@ test('scene assignment suggests members of the matching reusable group before un
  assert.deepEqual([...api.defaultSceneAssignments(item.screens,candidates,preferred)],['wall','a','b']);
  assert.deepEqual([...api.preferredSceneSlots(item,candidates,['wall','spare','b'],groups)],['wall','spare','b']);
 });
+
+test('saving after a scene switch replaced the live container cannot overwrite its template',async()=>{
+ let stored='[]',complete;const group={id:'g',kind:'scene',name:'Old',ids:['a'],children:[]};
+ const groups=new Map([['g',group]]);
+ const api=vm.runInNewContext(helpers+source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({saveScene})',{
+  localStorage:{getItem:()=>stored,setItem:(k,v)=>stored=v},say(){},t:x=>x,renderScenesCatalog(){},renderScreens(){},renderPlaylist(){},
+  screenGroups:groups,libraryReady:true,pendingWrites:0,sessionRestoring:false,crypto,
+  askDialog:()=>new Promise(resolve=>{complete=resolve;}),captureSession:()=>{throw Error('stale container captured');}
+ });
+ const pending=api.saveScene(group,false);groups.set('g',{...group,name:'New'});complete('Old');
+ await pending;assert.equal(stored,'[]');
+});

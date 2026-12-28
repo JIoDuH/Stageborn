@@ -177,7 +177,7 @@
       // Do not retire an active instance until every new cue is armed.
       if(members.some(({id,device})=>screens.get(id)!==device||!syncAvailable(id)))throw Error('Назначенный экран больше недоступен.');
       const replaced=fullyReplacedScenes(opened);
-      syncPlayer.retire(opened,runs);
+      if(typeof retireScenePlayback==='function')retireScenePlayback(opened,runs);else syncPlayer.retire(opened,runs);
       for(const {id,device,screen} of members){
         if(byId.has(id)){
           // The external native webpage is not part of the staged visual cue.
