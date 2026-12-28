@@ -118,3 +118,49 @@ test('scene capture stores group member order, types, personal/group playlists a
  assert.equal(result.groups[0].effects[0].name,'Cue');
  assert.equal(result.controller,undefined);
 });
+
+function assignmentSetup(options={}){
+ const h=setup(options), {context,screens}=h;
+ const physical={name:'Wall',displayNumber:3,ready:true,window:{closed:false,close:()=>h.closed.push('wall')},playlist:[],audioSettings:{output:'speakers',volume:34},battlemap:{old:true},battlemapConfirmed:true};
+ const remote={name:'Phone',displayNumber:5,ready:true,window:{closed:false,close:()=>h.closed.push('phone')},remote:{token:'keep-token',queue:Promise.resolve(),stop(){}},audioGate:'Звук активен',playlist:[],audioSettings:{output:'default',volume:23}};
+ screens.set('wall',physical);screens.set('phone',remote);
+ context.stopGroupMusic=screen=>{screen.playing=false;};context.restoreScreenPresentation=(id,screen)=>{assert.ok(screen.sceneVisualPending);};
+ context.restoreGroups=(groups,opened,resolve,append)=>{assert.ok(append);context.restoredOrder=[...opened];return [{id:'fresh-group'}];};
+ context.restoreSessionEffects=()=>{};context.selectGroup=()=>{};
+ const scene={id:'new-scene',kind:'scene',name:'Tavern',screens:[{name:'Saved phone',type:'network',tracks:['track'],visualSettings:{atmosphereSound:true},audio:{volume:60,output:'strange',channels:{music:{volume:50}}}},{name:'Saved wall',type:'window',tracks:[],audio:{volume:80,output:'old-output'}}],groups:[{name:'Tavern',members:[0,1],tracks:['track']}]};
+ return {...h,physical,remote,scene};
+}
+test('assign saved scene to existing local and network devices without reconnecting or renaming',async()=>{
+ const h=assignmentSetup();
+ const window=h.physical.window,remote=h.remote.remote;
+ assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),true);
+ assert.deepEqual(h.context.restoredOrder,['phone','wall']);
+ assert.equal(h.screens.get('wall'),h.physical);assert.equal(h.physical.window,window);
+ assert.equal(h.screens.get('phone'),h.remote);assert.equal(h.remote.remote,remote);assert.equal(remote.token,'keep-token');
+ assert.equal(h.remote.audioGate,'Звук активен');assert.equal(h.remote.ready,true);assert.equal(h.remote.name,'Phone');assert.equal(h.remote.displayNumber,5);
+ assert.equal(h.physical.name,'Wall');assert.equal(h.physical.displayNumber,3);
+ assert.equal(h.physical.audioSettings.output,'speakers');assert.equal(h.physical.audioSettings.volume,80);
+ assert.equal(h.remote.audioSettings.volume,60);assert.equal(h.remote.audioSettings.channels.music.volume,50);
+ assert.equal(h.remote.playlist[0].file,h.file);assert.equal(h.remote.sceneAtmospherePending,true);
+ assert.equal(h.physical.battlemap,undefined);assert.equal(h.physical.battlemapConfirmed,undefined);
+ assert.equal(h.screens.get('old'),h.old);assert.deepEqual(h.closed,[]);assert.deepEqual(h.released,['phone','wall']);
+ assert.ok(h.messages.some(([id,type])=>id==='phone'&&type==='SCENE_HOLD'));assert.ok(!h.messages.some(([id])=>id==='old'||id==='controller'));
+});
+test('reject wrong device types and duplicate assignment without touching existing screens',async()=>{
+ for(const assignments of [['wall','phone'],['phone','phone'],['phone','controller'],['phone','missing']]){
+  const h=assignmentSetup();
+  assert.notEqual(await h.api.restoreSession(h.scene,false,true,assignments),true);
+  assert.deepEqual(h.messages,[]);assert.deepEqual(h.released,[]);assert.deepEqual(h.closed,[]);assert.equal(h.remote.audioGate,'Звук активен');
+ }
+});
+test('failure creating additional screen leaves already allocated devices unmodified',async()=>{
+ const h=assignmentSetup({failOpenAt:1});
+ assert.notEqual(await h.api.restoreSession(h.scene,false,true,['phone',null]),true);
+ assert.equal(h.remote.audioSettings.volume,23);assert.equal(h.remote.name,'Phone');assert.deepEqual(h.messages,[]);assert.deepEqual(h.released,[]);
+});
+test('disconnected assigned display retains pending config without simulating READY',async()=>{
+ const h=assignmentSetup();h.remote.ready=false;h.remote.audioGate='';
+ assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),true);
+ assert.equal(h.remote.ready,false);assert.equal(h.remote.audioGate,'');assert.equal(h.remote.sceneVisualPending,true);
+ assert.ok(!h.messages.some(([id])=>id==='phone'));
+});

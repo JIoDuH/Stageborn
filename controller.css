@@ -1419,7 +1419,9 @@ option {background:var(--leather-deep)}
 .ungroupDrop{grid-column:1/-1;border:1px dashed var(--border);padding:6px;font-size:11px;color:var(--gold-light);text-align:center}
 .groupDrop{outline:2px solid var(--gold-light);outline-offset:-2px}
 .sceneCard .thumb{display:grid;place-items:center;font-size:26px;background:var(--leather);color:var(--gold-light)}
+.sceneDialog{max-height:88vh;overflow:auto}
 .sceneDialog form{display:grid;gap:10px}
+.sceneDialog select{min-width:0;width:100%}
 .sceneDialog .dialogActions{display:flex;flex-wrap:wrap;gap:6px}
 .sceneDialog label{display:grid;gap:4px}
 .sceneDialog label.inlineSetting{display:flex;align-items:center}

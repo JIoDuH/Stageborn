@@ -83,22 +83,59 @@
     const matches=old.filter(([id,screen])=>!opened.includes(id)&&!screen.remote&&screen.ready&&!screen.window?.closed&&!screen.webBusy&&screen.webURL===url&&getScreenName(id)===saved.name);
     return matches.length===1?matches[0]:null;
   }
+  function validSceneAssignments(slots,assignments){
+    if(!Array.isArray(assignments)||assignments.length!==slots.length)return false;
+    const used=new Set();
+    return assignments.every((id,i)=>{
+      if(id===null)return true;
+      const screen=screens.get(id);
+      if(id==='controller'||!screen||screen.window?.closed||screen.remote?.closed||screen.webBusy||used.has(id)||
+         (screen.remote?'network':'window')!==slots[i].type)return false;
+      used.add(id);return true;
+    });
+  }
+  // Change scene content, not the physical device, its routing ID, connection or name.
+  function applySceneToExistingScreen(id,screen,config){
+    releaseScreenState(id);
+    stopGroupMusic(screen);
+    screen.sceneMusic=false;
+    if(screen.ready){sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});sendToScreen(id,{type:'SCENE_HOLD'});}
+    delete screen.battlemap;delete screen.battlemapConfirmed;delete screen.battlemapWorld;
+    delete screen.musicTime;delete screen.atmosphereStatus;
+    const physicalOutput=screen.audioSettings?.output||'default';
+    Object.assign(screen,{frameId:config.frameId||'original',visualFile:config.visual,visualSettings:{...visualDefaults,...config.visualSettings},
+      audioSettings:{volume:100,muted:false,...config.audio,output:physicalOutput,channels:JSON.parse(JSON.stringify(config.audio?.channels||{}))},
+      playlist:config.tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:['shuffle','sequence','single'].includes(config.playlistMode)?config.playlistMode:'shuffle',
+      playing:false,paused:false,currentTrackId:null,shuffleBag:[],sceneVisualPending:true,sceneAtmospherePending:!!config.sceneAtmospherePending});
+    if(config.battlemap)screen.battlemap=config.battlemap;
+    if(!screen.remote){
+      delete screen.webURL;screen.webMode='world';
+      if(window.stagebornWebSource&&typeof config.webSource?.url==='string'){
+        try{const u=new URL(config.webSource.url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.port!=='8765')screen.webURL=u.href;}catch{}
+      }
+    }
+    if(screen.ready){
+      sendAudioSettings(id,screen);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});
+      restoreScreenPresentation(id,screen);
+    }
+  }
   let sessionRestoring=false;
   document.querySelector('#sessionLoad').onclick=()=>restoreSession();
-  async function restoreSession(recovery=null,fromDraft=false,appendScene=false){
+  async function restoreSession(recovery=null,fromDraft=false,appendScene=false,sceneAssignments=null){
     if(sessionRestoring)return;
     sessionRestoring=true;
     try{
     if(!libraryReady || pendingWrites) return say(t('Дождись готовности медиатеки.'));
     const item=recovery||sessions.find(x=>x.id===sessionSelect.value);
     if(!item) return say(t('Выбери сессию.'));
+    if(sceneAssignments&&(!appendScene||!validSceneAssignments(item.screens,sceneAssignments)))return say(t('Назначенный экран больше недоступен.'));
     if(!recovery && screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
-    const old=appendScene?[]:[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
+    const old=appendScene?[]:[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[], reusedScene=[]; let missing=0;
     const previousActive=activeScreenId;
     function discardOpened(){
       for(const sid of opened){
-        if(old.some(([oid])=>oid===sid))continue;
+        if(old.some(([oid])=>oid===sid)||reusedScene.some(entry=>entry.id===sid))continue;
         const screen=screens.get(sid);if(!screen)continue;
         closeScreenWindow(screen).catch(error=>say(t('Не удалось закрыть временный экран: ')+error.message));
         releaseScreenState(sid);screens.delete(sid);
@@ -106,7 +143,7 @@
       activeScreenId=screens.has(previousActive)?previousActive:'controller';renderScreens();renderPlaylist();
     }
     const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f;});
-    for(const saved of item.screens) {
+    for(const [index,saved] of item.screens.entries()) {
       // A saved battlemap must not fall back to an unmasked original.
       const visual=saved.battlemap?null:lookup.get(saved.visual)||null;
       if(!saved.battlemap&&saved.visual!=null && (!visual||visual.missing)) missing++;
@@ -115,6 +152,12 @@
       if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
       const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene)delete config.token;
       if(saved.battlemap){delete config.webSource;}
+      const assigned=sceneAssignments?.[index];
+      if(assigned){
+        const screen=screens.get(assigned);
+        if(!screen){discardOpened();return say(t('Назначенный экран больше недоступен.'));}
+        reusedScene.push({id:assigned,screen,config});opened.push(assigned);continue;
+      }
       let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&!s.window?.closed&&!s.remote.closed&&(saved.type==='network'||!saved.type)&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork(config);else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {
         discardOpened();
@@ -122,6 +165,22 @@
       }
       opened.push(id);
     }
+    if(sceneAssignments&&(!validSceneAssignments(item.screens,sceneAssignments)||reusedScene.some(({id,screen})=>screens.get(id)!==screen))){
+      discardOpened();return say(t('Назначенный экран больше недоступен.'));
+    }
+    // Open additional windows first. Only then detach reused screens from their old scenes.
+    for(const {id,screen} of reusedScene){
+      if(!screen.remote&&window.stagebornWebSource){
+        try{
+          if(typeof webDock!=='undefined'&&webDock?.id===id)await closeWebDock();
+          if(screen.webMode==='battle'){await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none',duration:0});screen.webMode='world';}
+        }catch(error){discardOpened();return say(t('Восстановление отменено: ')+error.message);}
+      }
+    }
+    if(sceneAssignments&&(!validSceneAssignments(item.screens,sceneAssignments)||reusedScene.some(({id,screen})=>screens.get(id)!==screen))){
+      discardOpened();return say(t('Назначенный экран больше недоступен.'));
+    }
+    for(const {id,screen,config} of reusedScene)applySceneToExistingScreen(id,screen,config);
     // Switch reused views to World without destroying the authenticated page.
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       try{await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none'});}

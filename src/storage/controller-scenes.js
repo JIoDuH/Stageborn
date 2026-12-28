@@ -1,6 +1,7 @@
   // Prepared scenes are templates. No live screen IDs or network credentials are persisted.
   const scenesKey='stageborn.scenes.v1',startupSceneKey='stageborn.scenes.startup.v1';
   let scenes=[],sceneSnapshot=null,sceneReadError=null,sceneBusy=false;
+  const scenePlacements=new Map();
   const templateKind=item=>item.kind==='group'?'group':'scene';
   const preparedScenes=()=>scenes.filter(item=>templateKind(item)==='scene');
   const sceneFolders=item=>Array.isArray(item.folders)?item.folders:[];
@@ -25,6 +26,7 @@
       if(!next.every(validScene))throw Error('invalid scene');
       const encoded=JSON.stringify(next);
       localStorage.setItem(scenesKey,encoded);sceneSnapshot=encoded;scenes=next;
+      for(const id of scenePlacements.keys())if(!next.some(item=>item.id===id))scenePlacements.delete(id);
       renderScenesCatalog();return true;
     }catch(error){say(t('Не удалось сохранить шаблон: ')+error.message);return false;}
   }
@@ -43,7 +45,7 @@
     const previous=scenes.find(s=>s.id===group.sceneId&&templateKind(s)===kind);
     if(previous){item.folders=[...sceneFolders(previous)];item.favorite=!!previous.favorite;}
     if(commitScenes([...scenes.filter(s=>s.id!==item.id),item])){
-      group.sceneId=item.id;group.name=name;renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
+      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,[...group.ids]);renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
     }
   }
   function sceneDialog(title,build){
@@ -58,41 +60,129 @@
   function sceneAction(form,value,label,primary=false){
     const b=document.createElement('button');b.value=value;b.textContent=t(label);if(primary)b.className='primary';else b.formNoValidate=true;form.append(b);return b;
   }
+  function sceneScreenCandidates(){
+    return [...screens].filter(([id,screen])=>id!=='controller'&&!screen.window?.closed&&!screen.remote?.closed&&!screen.webBusy)
+      .map(([id,screen])=>({id,type:screen.remote?'network':'window',name:getScreenName(id),group:groupOfScreen(id)?.name,ready:screen.ready}));
+  }
+  // Match exact, unambiguous names before occupying any remaining compatible slot.
+  function defaultSceneAssignments(slots,candidates,preferred=[]){
+    const used=new Set(),ids=slots.map(()=>null);
+    slots.forEach((slot,i)=>{
+      const match=candidates.find(c=>c.id===preferred[i]&&c.type===slot.type&&!used.has(c.id));
+      if(match){ids[i]=match.id;used.add(match.id);}
+    });
+    slots.forEach((slot,i)=>{
+      if(ids[i])return;
+      const matching=candidates.filter(c=>c.type===slot.type&&c.name===slot.name&&!used.has(c.id));
+      if(matching.length===1){ids[i]=matching[0].id;used.add(ids[i]);}
+    });
+    slots.forEach((slot,i)=>{
+      if(ids[i])return;
+      const match=candidates.find(c=>c.type===slot.type&&!used.has(c.id));
+      if(match){ids[i]=match.id;used.add(match.id);}
+    });
+    return ids;
+  }
+  function sceneDeviceLabel(candidate){
+    return candidate.name+' · '+t(candidate.type==='network'?'Сетевой экран':'Локальный экран')+
+      (candidate.group?' · '+candidate.group:'')+(candidate.ready?'':' · '+t('Ожидает подключения'));
+  }
+  function remainingNetworkSlots(){return Math.max(0,8-[...screens.values()].filter(s=>s.remote&&!s.window?.closed&&!s.remote.closed).length);}
+  async function chooseSceneAssignments(item,candidates){
+    const defaults=defaultSceneAssignments(item.screens,candidates,scenePlacements.get(item.id));
+    return sceneDialog(t('Назначение экранов')+' · '+item.name,form=>{
+      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Сохранённые сцены и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
+      const fields=item.screens.map((slot,i)=>{
+        const label=document.createElement('label'),select=document.createElement('select');
+        label.textContent=(i+1)+'. '+(slot.name||t('Экран'))+' · '+t(slot.type==='network'?'Сетевой экран':'Локальный экран');
+        select.add(new Option(t('Создать новый экран'),''));
+        for(const candidate of candidates.filter(c=>c.type===slot.type))select.add(new Option(sceneDeviceLabel(candidate),candidate.id));
+        select.value=defaults[i]||'';label.append(select);form.append(label);return select;
+      });
+      const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
+      sceneAction(actions,'cancel','Отмена');const confirm=sceneAction(actions,'open','Подготовить сцену',true);
+      const status=document.createElement('small');status.setAttribute('role','status');form.insertBefore(status,actions);
+      function validate(){
+        const values=fields.map(select=>select.value);
+        const tooMany=item.screens.filter((slot,i)=>slot.type==='network'&&!values[i]).length>remainingNetworkSlots();
+        confirm.disabled=tooMany||new Set(values.filter(Boolean)).size!==values.filter(Boolean).length;
+        status.textContent=tooMany?t('Недостаточно свободных сетевых экранов'):'';
+      }
+      const previous=fields.map(select=>select.value);
+      fields.forEach((select,i)=>select.onchange=()=>{
+        // Selecting an already assigned compatible device swaps the two positions.
+        const other=select.value&&fields.findIndex((field,j)=>j!==i&&field.value===select.value);
+        if(other!==''&&other>=0)fields[other].value=previous[i];
+        fields.forEach((field,j)=>previous[j]=field.value);validate();
+      });validate();
+      return value=>value==='open'&&!confirm.disabled?fields.map(select=>select.value||null):null;
+    });
+  }
   async function createScene(){
     if(sceneBusy||sessionRestoring)return;
     sceneBusy=true;
     const opened=[];
     try{
+      const candidates=sceneScreenCandidates();
       const config=await sceneDialog('Создание сцены',form=>{
         function field(label,type,value){
           const row=document.createElement('label'),input=document.createElement('input');
           row.textContent=t(label);input.type=type;input.value=value;input.required=true;
-          if(type==='number'){input.min=0;input.max=label==='Сетевые экраны'?Math.max(0,8-[...screens.values()].filter(s=>s.remote).length):32;input.step=1;}else input.maxLength=120;
+          if(type==='number'){input.min=0;input.max=label==='Новые сетевые экраны'?remainingNetworkSlots():32;input.step=1;}else input.maxLength=120;
           row.append(input);form.append(row);return input;
         }
-        const name=field('Название сцены','text',''),local=field('Локальные экраны','number',1),network=field('Сетевые экраны','number',0);
-        function validate(){local.setCustomValidity(Number(local.value)+Number(network.value)<1?t('Добавьте хотя бы один экран'):'');}
-        local.oninput=network.oninput=validate;
+        const name=field('Название сцены','text','');
+        const checks=[];
+        if(candidates.length){
+          const heading=document.createElement('strong');heading.textContent=t('Использовать существующие экраны');form.append(heading);
+          const selected=candidates.filter(c=>selectedScreenIds.has(c.id));
+          for(const candidate of candidates){
+            const row=document.createElement('label'),input=document.createElement('input');row.className='inlineSetting';input.type='checkbox';
+            input.checked=!selected.length||selectedScreenIds.has(candidate.id);checks.push([input,candidate.id]);
+            row.append(input,document.createTextNode(sceneDeviceLabel(candidate)));form.append(row);
+          }
+        }
+        const local=field('Новые локальные экраны','number',candidates.length?0:1),network=field('Новые сетевые экраны','number',0);
+        function validate(){const total=Number(local.value)+Number(network.value)+checks.filter(([input])=>input.checked).length;local.setCustomValidity(total<1?t('Добавьте хотя бы один экран'):total>64?t('Не более 64 экранов в сцене'):'');}
+        local.oninput=network.oninput=validate;checks.forEach(([input])=>input.onchange=validate);validate();
         const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
         sceneAction(actions,'cancel','Отмена');sceneAction(actions,'create','Создать сцену',true);
-        return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value)}:null;
+        return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value),existing:checks.filter(([input])=>input.checked).map(([,id])=>id)}:null;
       });
-      if(!config?.name||config.local+config.network<1)return;
+      if(!config?.name||config.local+config.network+config.existing.length<1)return;
+      if(config.network>remainingNetworkSlots())throw Error(t('Недостаточно свободных сетевых экранов'));
       for(let i=0;i<config.local;i++){const id=openScreen();if(!id)throw Error(t('Разреши всплывающие окна для Stageborn.'));opened.push(id);}
       for(let i=0;i<config.network;i++)opened.push(await openNetwork());
-      const group=makeGroup(config.name,opened,{kind:'scene'});selectGroup(group);
+      if(config.existing.some(id=>!sceneScreenCandidates().some(c=>c.id===id)))throw Error(t('Назначенный экран больше недоступен.'));
+      const group=makeGroup(config.name,[],{kind:'scene'});
+      for(const id of [...config.existing,...opened])moveGroupMember(id,group);
+      selectGroup(group);
       say(t('Сцена создана. Добавьте материалы и сохраните её.'));
     }catch(error){
       for(const id of opened){const screen=screens.get(id);if(screen){closeScreenWindow(screen).catch(console.warn);releaseScreenState(id);screens.delete(id);}}
       renderScreens();renderPlaylist();say(error.message);
     }finally{sceneBusy=false;}
   }
-  async function loadScene(item){
+  async function loadScene(item,forceAssignment=false){
     if(sceneBusy||sessionRestoring||!validScene(item))return;
-    if(item.screens.filter(s=>s.type==='network').length+[...screens.values()].filter(s=>s.remote).length>8)return say(t('Недостаточно свободных сетевых экранов'));
     sceneBusy=true;
-    try{return await restoreSession(item,false,true);}
-    finally{sceneBusy=false;}
+    try{
+      const candidates=sceneScreenCandidates();
+      const remembered=scenePlacements.get(item.id);
+      const validRemembered=Array.isArray(remembered)&&remembered.length===item.screens.length&&
+        new Set(remembered).size===remembered.length&&remembered.every((id,i)=>candidates.some(c=>c.id===id&&c.type===item.screens[i].type));
+      // Once assigned, Open + Launch is enough. The context menu always allows remapping.
+      const assignments=templateKind(item)==='scene'&&(candidates.length||forceAssignment)?
+        !forceAssignment&&validRemembered?[...remembered]:await chooseSceneAssignments(item,candidates):item.screens.map(()=>null);
+      if(!assignments)return;
+      if(item.screens.filter((s,i)=>s.type==='network'&&!assignments[i]).length>remainingNetworkSlots())return say(t('Недостаточно свободных сетевых экранов'));
+      const restored=await restoreSession(item,false,true,assignments);
+      if(restored&&templateKind(item)==='scene'){
+        const group=groupFor(activeScreenId);
+        if(group?.sceneId===item.id)scenePlacements.set(item.id,[...group.ids]);
+      }
+      return restored;
+    }finally{sceneBusy=false;}
   }
   function updateSceneMetadata(id,patch){
     if(!scenes.some(item=>item.id===id))return false;
@@ -184,7 +274,7 @@
         row.oncontextmenu=e=>{e.preventDefault();const actions=[
           ['preview','Предпросмотр',()=>previewScene(item)],
           ['folder',kind==='group'?'Открыть сохранённую группу':'Открыть подготовленную сцену',()=>loadScene(item)],
-        ];const metadata=[['folder','Добавить в коллекции',()=>chooseSceneCollections(item)],['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>updateSceneMetadata(item.id,s=>({favorite:!s.favorite}))]];
+        ];if(kind==='scene')actions.push(['folder','Назначить экраны',()=>loadScene(item,true)]);const metadata=[['folder','Добавить в коллекции',()=>chooseSceneCollections(item)],['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>updateSceneMetadata(item.id,s=>({favorite:!s.favorite}))]];
         const remove=[['trash',kind==='group'?'Удалить группу':'Удалить сцену',async()=>{if(await askDialog(t(kind==='group'?'Удалить группу?':'Удалить сцену?')+' '+item.name,null,'Удалить'))commitScenes(scenes.filter(s=>s.id!==item.id));}]];if(kind==='scene'&&item.kind===undefined)actions.push(['folder','Переместить в группы',async()=>{
           if(!await askDialog(t('Переместить в группы?')+' '+item.name,null,'Сохранить'))return;
           if(commitScenes(scenes.map(s=>s.id===item.id?{...s,kind:'group',groups:s.groups.map(g=>({...g,kind:'group'}))}:s))){

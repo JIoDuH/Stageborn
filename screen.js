@@ -1840,7 +1840,7 @@ function animateVisual(mode,token,incoming,commit,incomingFrame=frameTheme,secon
 let sceneHold=null;
 function setSceneHold(show){
   if(!show){sceneHold?.remove();sceneHold=null;return;}
-  if(!sceneHold){sceneHold=document.createElement('div');sceneHold.className='sceneHold';document.body.append(sceneHold);}
+  if(!sceneHold){cancelTransition();stopAtmosphere();sceneHold=document.createElement('div');sceneHold.className='sceneHold';document.body.append(sceneHold);}
   sceneHold.textContent=window.stagebornUI.t('Ожидание запуска сцены…');
   if(currentMedia?.tagName==='VIDEO')currentMedia.pause();
   battlemapPresentation?.video?.pause();

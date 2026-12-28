@@ -99,3 +99,26 @@ test('scene preview renders folded group and individual track lists and never op
  assert.deepEqual(thumbs,[image]);
  assert.ok(nodes.some(n=>n.textContent==='Сетевой экран'));assert.ok(nodes.some(n=>n.textContent==='Локальный экран'));
 });
+
+test('scene slot assignment reserves matching names before suggesting compatible existing devices',()=>{
+ const match=vm.runInNewContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';defaultSceneAssignments',{localStorage:{getItem:()=>'[]'}});
+ const slots=[{type:'window',name:'Other'},{type:'network',name:'Phone'},{type:'window',name:'Wall'},{type:'network',name:'New'},{type:'network',name:'Missing'}];
+ const candidates=[{id:'wall',type:'window',name:'Wall'},{id:'local',type:'window',name:'Screen'},{id:'phone',type:'network',name:'Phone'},{id:'spare',type:'network',name:'Tablet'}];
+ assert.deepEqual([...match(slots,candidates)],['local','phone','wall','spare',null]);
+ assert.deepEqual([...match([{type:'window',name:'Wall'},{type:'window',name:'Wall'}],candidates)],['wall','local']);
+ assert.deepEqual([...match(slots,candidates,['wall','spare','local','phone','gone'])],['wall','spare','local','phone',null]);
+});
+
+test('previously assigned scene opens directly; explicit reassignment is always available',async()=>{
+ const stored={...scene,screens:[{name:'Phone',type:'network',tracks:[]}],groups:[{...scene.groups[0],members:[0]}]};
+ const device={remote:{token:'same'},ready:true},calls=[];
+ const env=vm.createContext({localStorage:{getItem:()=>'[]'},say(){},t:x=>x,sessionRestoring:false,screens:new Map([['phone',device]]),
+  getScreenName:()=> 'Phone',groupOfScreen:()=>null,activeScreenId:'g',groupFor:()=>({sceneId:stored.id,ids:['phone']}),
+  restoreSession:async(item,draft,append,ids)=>{calls.push([...ids]);return true;}});
+ const api=vm.runInContext(source.slice(0,source.indexOf('  function renderScenesCatalog'))+';({loadScene,scenePlacements})',env);
+ api.scenePlacements.set(stored.id,['phone']);
+ // Direct open must not create a dialog or allocate a new network endpoint.
+ assert.equal(await api.loadScene(stored),true);assert.deepEqual(calls,[['phone']]);
+ vm.runInContext("chooseSceneAssignments=async()=>{globalThis.remapped=true;return ['phone'];}",env);
+ assert.equal(await api.loadScene(stored,true),true);assert.equal(env.remapped,true);assert.deepEqual(calls,[['phone'],['phone']]);
+});

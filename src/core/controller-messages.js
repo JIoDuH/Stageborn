@@ -8,6 +8,25 @@
     if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
   }
 
+  function restoreScreenPresentation(id,screen){
+    // Restore only content explicitly assigned to this screen, never library selection.
+    screen.restoring = false;
+    const file = screen.visualFile;
+    if(screen.sceneVisualPending)sendToScreen(id,{type:'SCENE_HOLD'});
+    if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
+      screen.battlemapConfirmed=false;
+      submitBattlemap(id,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
+    } else if(screen.sceneVisualPending){
+      // The visual is prepared on explicit scene launch; do not start video on connection.
+    } else if (file && !file.missing) {
+      sendToScreen(id,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
+    } else {
+      sendToScreen(id,{type:'CLEAR_SCREEN'});
+      if (file?.missing) say(t('Оригинальный файл недоступен: ')+file.name);
+    }
+    return file;
+  }
+
   function handleMessage(data) {
 
     if (!data || !data.type || !data.screenId) return;
@@ -59,21 +78,7 @@
       }
 
       renderScreens();renderPlaylist();
-      // Restore only content explicitly assigned to this screen, never library selection.
-      screen.restoring = false;
-      const file = screen.visualFile;
-      if(screen.sceneVisualPending)sendToScreen(data.screenId,{type:'SCENE_HOLD'});
-      if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
-        screen.battlemapConfirmed=false;
-        submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
-      } else if(screen.sceneVisualPending){
-        // The visual is prepared on explicit scene launch; do not start video on connection.
-      } else if (file && !file.missing) {
-        sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
-      } else {
-        sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});
-        if (file?.missing) say(t('Оригинальный файл недоступен: ')+file.name);
-      }
+      const file=restoreScreenPresentation(data.screenId,screen);
       if (data.screenId === activeScreenId && !file?.missing) {
         say(getScreenName(data.screenId) + t(' подключён.'));
       }

@@ -3662,22 +3662,59 @@
     const matches=old.filter(([id,screen])=>!opened.includes(id)&&!screen.remote&&screen.ready&&!screen.window?.closed&&!screen.webBusy&&screen.webURL===url&&getScreenName(id)===saved.name);
     return matches.length===1?matches[0]:null;
   }
+  function validSceneAssignments(slots,assignments){
+    if(!Array.isArray(assignments)||assignments.length!==slots.length)return false;
+    const used=new Set();
+    return assignments.every((id,i)=>{
+      if(id===null)return true;
+      const screen=screens.get(id);
+      if(id==='controller'||!screen||screen.window?.closed||screen.remote?.closed||screen.webBusy||used.has(id)||
+         (screen.remote?'network':'window')!==slots[i].type)return false;
+      used.add(id);return true;
+    });
+  }
+  // Change scene content, not the physical device, its routing ID, connection or name.
+  function applySceneToExistingScreen(id,screen,config){
+    releaseScreenState(id);
+    stopGroupMusic(screen);
+    screen.sceneMusic=false;
+    if(screen.ready){sendToScreen(id,{type:'STOP_AUDIO'});sendToScreen(id,{type:'STOP_EFFECTS'});sendToScreen(id,{type:'SCENE_HOLD'});}
+    delete screen.battlemap;delete screen.battlemapConfirmed;delete screen.battlemapWorld;
+    delete screen.musicTime;delete screen.atmosphereStatus;
+    const physicalOutput=screen.audioSettings?.output||'default';
+    Object.assign(screen,{frameId:config.frameId||'original',visualFile:config.visual,visualSettings:{...visualDefaults,...config.visualSettings},
+      audioSettings:{volume:100,muted:false,...config.audio,output:physicalOutput,channels:JSON.parse(JSON.stringify(config.audio?.channels||{}))},
+      playlist:config.tracks.map(file=>({id:nextTrackId++,file,name:file.name})),playlistMode:['shuffle','sequence','single'].includes(config.playlistMode)?config.playlistMode:'shuffle',
+      playing:false,paused:false,currentTrackId:null,shuffleBag:[],sceneVisualPending:true,sceneAtmospherePending:!!config.sceneAtmospherePending});
+    if(config.battlemap)screen.battlemap=config.battlemap;
+    if(!screen.remote){
+      delete screen.webURL;screen.webMode='world';
+      if(window.stagebornWebSource&&typeof config.webSource?.url==='string'){
+        try{const u=new URL(config.webSource.url);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.port!=='8765')screen.webURL=u.href;}catch{}
+      }
+    }
+    if(screen.ready){
+      sendAudioSettings(id,screen);visualSettings(id,screen);sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});
+      restoreScreenPresentation(id,screen);
+    }
+  }
   let sessionRestoring=false;
   document.querySelector('#sessionLoad').onclick=()=>restoreSession();
-  async function restoreSession(recovery=null,fromDraft=false,appendScene=false){
+  async function restoreSession(recovery=null,fromDraft=false,appendScene=false,sceneAssignments=null){
     if(sessionRestoring)return;
     sessionRestoring=true;
     try{
     if(!libraryReady || pendingWrites) return say(t('Дождись готовности медиатеки.'));
     const item=recovery||sessions.find(x=>x.id===sessionSelect.value);
     if(!item) return say(t('Выбери сессию.'));
+    if(sceneAssignments&&(!appendScene||!validSceneAssignments(item.screens,sceneAssignments)))return say(t('Назначенный экран больше недоступен.'));
     if(!recovery && screens.size && !await askDialog(t('Заменить текущие экраны сохранённой сессией?'),null,'Восстановить')) return;
     const lookup=new Map(files.map(f=>[fileKeys.get(f),f]));
-    const old=appendScene?[]:[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[]; let missing=0;
+    const old=appendScene?[]:[...screens].filter(([id])=>id!=='controller'); const opened=[], reusedWeb=[], reusedNetwork=[], reusedScene=[]; let missing=0;
     const previousActive=activeScreenId;
     function discardOpened(){
       for(const sid of opened){
-        if(old.some(([oid])=>oid===sid))continue;
+        if(old.some(([oid])=>oid===sid)||reusedScene.some(entry=>entry.id===sid))continue;
         const screen=screens.get(sid);if(!screen)continue;
         closeScreenWindow(screen).catch(error=>say(t('Не удалось закрыть временный экран: ')+error.message));
         releaseScreenState(sid);screens.delete(sid);
@@ -3685,7 +3722,7 @@
       activeScreenId=screens.has(previousActive)?previousActive:'controller';renderScreens();renderPlaylist();
     }
     const resolveTracks=keys=>keys.map(k=>lookup.get(k)).filter(f=>{if(!f||f.missing)missing++;return !!f;});
-    for(const saved of item.screens) {
+    for(const [index,saved] of item.screens.entries()) {
       // A saved battlemap must not fall back to an unmasked original.
       const visual=saved.battlemap?null:lookup.get(saved.visual)||null;
       if(!saved.battlemap&&saved.visual!=null && (!visual||visual.missing)) missing++;
@@ -3694,6 +3731,12 @@
       if(saved.battlemap){if(saved.type==='window'){try{battlemap=globalThis.stagebornBattlemapPersistence.resolve(saved.battlemap,lookup,mediaKind);}catch{missing++;}}else missing++;}
       const config={...saved,visual,tracks,battlemap,visualSettings:saved.visualSettings,sceneAtmospherePending:appendScene&&!!saved.visualSettings?.atmosphereSound,sceneVisualPending:appendScene&&item.kind!=='group'};if(appendScene)delete config.token;
       if(saved.battlemap){delete config.webSource;}
+      const assigned=sceneAssignments?.[index];
+      if(assigned){
+        const screen=screens.get(assigned);
+        if(!screen){discardOpened();return say(t('Назначенный экран больше недоступен.'));}
+        reusedScene.push({id:assigned,screen,config});opened.push(assigned);continue;
+      }
       let id;try{const reusable=!saved.battlemap&&window.stagebornWebSource&&reusableWebScreen(old,saved,opened);if(reusable){id=reusable[0];reusedWeb.push({id,screen:reusable[1],saved,visual,tracks});}else{const existing=old.find(([sid,s])=>!opened.includes(sid)&&s.remote&&!s.window?.closed&&!s.remote.closed&&(saved.type==='network'||!saved.type)&&(saved.token?s.remote.token===saved.token:!saved.type&&getScreenName(sid)===saved.name));if(existing){const [sid,s]=existing;id=sid;reusedNetwork.push({id:sid,screen:s,saved,visual,tracks});}else if(saved.type==='network'||(!saved.type&&/^Сетевой экран /i.test(saved.name)))id=await openNetwork(config);else id=openScreen(config);}}catch(e){say(e.message);}
       if(!id) {
         discardOpened();
@@ -3701,6 +3744,22 @@
       }
       opened.push(id);
     }
+    if(sceneAssignments&&(!validSceneAssignments(item.screens,sceneAssignments)||reusedScene.some(({id,screen})=>screens.get(id)!==screen))){
+      discardOpened();return say(t('Назначенный экран больше недоступен.'));
+    }
+    // Open additional windows first. Only then detach reused screens from their old scenes.
+    for(const {id,screen} of reusedScene){
+      if(!screen.remote&&window.stagebornWebSource){
+        try{
+          if(typeof webDock!=='undefined'&&webDock?.id===id)await closeWebDock();
+          if(screen.webMode==='battle'){await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none',duration:0});screen.webMode='world';}
+        }catch(error){discardOpened();return say(t('Восстановление отменено: ')+error.message);}
+      }
+    }
+    if(sceneAssignments&&(!validSceneAssignments(item.screens,sceneAssignments)||reusedScene.some(({id,screen})=>screens.get(id)!==screen))){
+      discardOpened();return say(t('Назначенный экран больше недоступен.'));
+    }
+    for(const {id,screen,config} of reusedScene)applySceneToExistingScreen(id,screen,config);
     // Switch reused views to World without destroying the authenticated page.
     for(const {id,screen,saved,visual,tracks} of reusedWeb){
       try{await window.stagebornWebSource.command(id,'world',screen.webURL,{transition:'none'});}
@@ -4220,6 +4279,25 @@
     if(id!=='controller')sendToScreen(id,{type:'SET_LANGUAGE',language:window.stagebornUI.language});
   }
 
+  function restoreScreenPresentation(id,screen){
+    // Restore only content explicitly assigned to this screen, never library selection.
+    screen.restoring = false;
+    const file = screen.visualFile;
+    if(screen.sceneVisualPending)sendToScreen(id,{type:'SCENE_HOLD'});
+    if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
+      screen.battlemapConfirmed=false;
+      submitBattlemap(id,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
+    } else if(screen.sceneVisualPending){
+      // The visual is prepared on explicit scene launch; do not start video on connection.
+    } else if (file && !file.missing) {
+      sendToScreen(id,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
+    } else {
+      sendToScreen(id,{type:'CLEAR_SCREEN'});
+      if (file?.missing) say(t('Оригинальный файл недоступен: ')+file.name);
+    }
+    return file;
+  }
+
   function handleMessage(data) {
 
     if (!data || !data.type || !data.screenId) return;
@@ -4271,21 +4349,7 @@
       }
 
       renderScreens();renderPlaylist();
-      // Restore only content explicitly assigned to this screen, never library selection.
-      screen.restoring = false;
-      const file = screen.visualFile;
-      if(screen.sceneVisualPending)sendToScreen(data.screenId,{type:'SCENE_HOLD'});
-      if (screen.battlemap && !screen.battlemapWorld && !screen.remote) {
-        screen.battlemapConfirmed=false;
-        submitBattlemap(data.screenId,screen,{...screen.battlemap,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'},ok=>{if(!ok)say('Экран не подтвердил карту. Повтори применение.');},true);
-      } else if(screen.sceneVisualPending){
-        // The visual is prepared on explicit scene launch; do not start video on connection.
-      } else if (file && !file.missing) {
-        sendToScreen(data.screenId,{type:'OPEN_FILE',file,kind:mediaKind(file),name:file.name});
-      } else {
-        sendToScreen(data.screenId,{type:'CLEAR_SCREEN'});
-        if (file?.missing) say(t('Оригинальный файл недоступен: ')+file.name);
-      }
+      const file=restoreScreenPresentation(data.screenId,screen);
       if (data.screenId === activeScreenId && !file?.missing) {
         say(getScreenName(data.screenId) + t(' подключён.'));
       }
@@ -5248,6 +5312,7 @@
   // Prepared scenes are templates. No live screen IDs or network credentials are persisted.
   const scenesKey='stageborn.scenes.v1',startupSceneKey='stageborn.scenes.startup.v1';
   let scenes=[],sceneSnapshot=null,sceneReadError=null,sceneBusy=false;
+  const scenePlacements=new Map();
   const templateKind=item=>item.kind==='group'?'group':'scene';
   const preparedScenes=()=>scenes.filter(item=>templateKind(item)==='scene');
   const sceneFolders=item=>Array.isArray(item.folders)?item.folders:[];
@@ -5272,6 +5337,7 @@
       if(!next.every(validScene))throw Error('invalid scene');
       const encoded=JSON.stringify(next);
       localStorage.setItem(scenesKey,encoded);sceneSnapshot=encoded;scenes=next;
+      for(const id of scenePlacements.keys())if(!next.some(item=>item.id===id))scenePlacements.delete(id);
       renderScenesCatalog();return true;
     }catch(error){say(t('Не удалось сохранить шаблон: ')+error.message);return false;}
   }
@@ -5290,7 +5356,7 @@
     const previous=scenes.find(s=>s.id===group.sceneId&&templateKind(s)===kind);
     if(previous){item.folders=[...sceneFolders(previous)];item.favorite=!!previous.favorite;}
     if(commitScenes([...scenes.filter(s=>s.id!==item.id),item])){
-      group.sceneId=item.id;group.name=name;renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
+      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,[...group.ids]);renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
     }
   }
   function sceneDialog(title,build){
@@ -5305,41 +5371,129 @@
   function sceneAction(form,value,label,primary=false){
     const b=document.createElement('button');b.value=value;b.textContent=t(label);if(primary)b.className='primary';else b.formNoValidate=true;form.append(b);return b;
   }
+  function sceneScreenCandidates(){
+    return [...screens].filter(([id,screen])=>id!=='controller'&&!screen.window?.closed&&!screen.remote?.closed&&!screen.webBusy)
+      .map(([id,screen])=>({id,type:screen.remote?'network':'window',name:getScreenName(id),group:groupOfScreen(id)?.name,ready:screen.ready}));
+  }
+  // Match exact, unambiguous names before occupying any remaining compatible slot.
+  function defaultSceneAssignments(slots,candidates,preferred=[]){
+    const used=new Set(),ids=slots.map(()=>null);
+    slots.forEach((slot,i)=>{
+      const match=candidates.find(c=>c.id===preferred[i]&&c.type===slot.type&&!used.has(c.id));
+      if(match){ids[i]=match.id;used.add(match.id);}
+    });
+    slots.forEach((slot,i)=>{
+      if(ids[i])return;
+      const matching=candidates.filter(c=>c.type===slot.type&&c.name===slot.name&&!used.has(c.id));
+      if(matching.length===1){ids[i]=matching[0].id;used.add(ids[i]);}
+    });
+    slots.forEach((slot,i)=>{
+      if(ids[i])return;
+      const match=candidates.find(c=>c.type===slot.type&&!used.has(c.id));
+      if(match){ids[i]=match.id;used.add(match.id);}
+    });
+    return ids;
+  }
+  function sceneDeviceLabel(candidate){
+    return candidate.name+' · '+t(candidate.type==='network'?'Сетевой экран':'Локальный экран')+
+      (candidate.group?' · '+candidate.group:'')+(candidate.ready?'':' · '+t('Ожидает подключения'));
+  }
+  function remainingNetworkSlots(){return Math.max(0,8-[...screens.values()].filter(s=>s.remote&&!s.window?.closed&&!s.remote.closed).length);}
+  async function chooseSceneAssignments(item,candidates){
+    const defaults=defaultSceneAssignments(item.screens,candidates,scenePlacements.get(item.id));
+    return sceneDialog(t('Назначение экранов')+' · '+item.name,form=>{
+      const note=document.createElement('p');note.textContent=t('Настройки выбранных экранов будут заменены. Сохранённые сцены и подключения останутся. Общая музыка прежней группы остановится.');form.append(note);
+      const fields=item.screens.map((slot,i)=>{
+        const label=document.createElement('label'),select=document.createElement('select');
+        label.textContent=(i+1)+'. '+(slot.name||t('Экран'))+' · '+t(slot.type==='network'?'Сетевой экран':'Локальный экран');
+        select.add(new Option(t('Создать новый экран'),''));
+        for(const candidate of candidates.filter(c=>c.type===slot.type))select.add(new Option(sceneDeviceLabel(candidate),candidate.id));
+        select.value=defaults[i]||'';label.append(select);form.append(label);return select;
+      });
+      const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
+      sceneAction(actions,'cancel','Отмена');const confirm=sceneAction(actions,'open','Подготовить сцену',true);
+      const status=document.createElement('small');status.setAttribute('role','status');form.insertBefore(status,actions);
+      function validate(){
+        const values=fields.map(select=>select.value);
+        const tooMany=item.screens.filter((slot,i)=>slot.type==='network'&&!values[i]).length>remainingNetworkSlots();
+        confirm.disabled=tooMany||new Set(values.filter(Boolean)).size!==values.filter(Boolean).length;
+        status.textContent=tooMany?t('Недостаточно свободных сетевых экранов'):'';
+      }
+      const previous=fields.map(select=>select.value);
+      fields.forEach((select,i)=>select.onchange=()=>{
+        // Selecting an already assigned compatible device swaps the two positions.
+        const other=select.value&&fields.findIndex((field,j)=>j!==i&&field.value===select.value);
+        if(other!==''&&other>=0)fields[other].value=previous[i];
+        fields.forEach((field,j)=>previous[j]=field.value);validate();
+      });validate();
+      return value=>value==='open'&&!confirm.disabled?fields.map(select=>select.value||null):null;
+    });
+  }
   async function createScene(){
     if(sceneBusy||sessionRestoring)return;
     sceneBusy=true;
     const opened=[];
     try{
+      const candidates=sceneScreenCandidates();
       const config=await sceneDialog('Создание сцены',form=>{
         function field(label,type,value){
           const row=document.createElement('label'),input=document.createElement('input');
           row.textContent=t(label);input.type=type;input.value=value;input.required=true;
-          if(type==='number'){input.min=0;input.max=label==='Сетевые экраны'?Math.max(0,8-[...screens.values()].filter(s=>s.remote).length):32;input.step=1;}else input.maxLength=120;
+          if(type==='number'){input.min=0;input.max=label==='Новые сетевые экраны'?remainingNetworkSlots():32;input.step=1;}else input.maxLength=120;
           row.append(input);form.append(row);return input;
         }
-        const name=field('Название сцены','text',''),local=field('Локальные экраны','number',1),network=field('Сетевые экраны','number',0);
-        function validate(){local.setCustomValidity(Number(local.value)+Number(network.value)<1?t('Добавьте хотя бы один экран'):'');}
-        local.oninput=network.oninput=validate;
+        const name=field('Название сцены','text','');
+        const checks=[];
+        if(candidates.length){
+          const heading=document.createElement('strong');heading.textContent=t('Использовать существующие экраны');form.append(heading);
+          const selected=candidates.filter(c=>selectedScreenIds.has(c.id));
+          for(const candidate of candidates){
+            const row=document.createElement('label'),input=document.createElement('input');row.className='inlineSetting';input.type='checkbox';
+            input.checked=!selected.length||selectedScreenIds.has(candidate.id);checks.push([input,candidate.id]);
+            row.append(input,document.createTextNode(sceneDeviceLabel(candidate)));form.append(row);
+          }
+        }
+        const local=field('Новые локальные экраны','number',candidates.length?0:1),network=field('Новые сетевые экраны','number',0);
+        function validate(){const total=Number(local.value)+Number(network.value)+checks.filter(([input])=>input.checked).length;local.setCustomValidity(total<1?t('Добавьте хотя бы один экран'):total>64?t('Не более 64 экранов в сцене'):'');}
+        local.oninput=network.oninput=validate;checks.forEach(([input])=>input.onchange=validate);validate();
         const actions=document.createElement('div');actions.className='dialogActions';form.append(actions);
         sceneAction(actions,'cancel','Отмена');sceneAction(actions,'create','Создать сцену',true);
-        return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value)}:null;
+        return value=>value==='create'?{name:name.value.trim(),local:Number(local.value),network:Number(network.value),existing:checks.filter(([input])=>input.checked).map(([,id])=>id)}:null;
       });
-      if(!config?.name||config.local+config.network<1)return;
+      if(!config?.name||config.local+config.network+config.existing.length<1)return;
+      if(config.network>remainingNetworkSlots())throw Error(t('Недостаточно свободных сетевых экранов'));
       for(let i=0;i<config.local;i++){const id=openScreen();if(!id)throw Error(t('Разреши всплывающие окна для Stageborn.'));opened.push(id);}
       for(let i=0;i<config.network;i++)opened.push(await openNetwork());
-      const group=makeGroup(config.name,opened,{kind:'scene'});selectGroup(group);
+      if(config.existing.some(id=>!sceneScreenCandidates().some(c=>c.id===id)))throw Error(t('Назначенный экран больше недоступен.'));
+      const group=makeGroup(config.name,[],{kind:'scene'});
+      for(const id of [...config.existing,...opened])moveGroupMember(id,group);
+      selectGroup(group);
       say(t('Сцена создана. Добавьте материалы и сохраните её.'));
     }catch(error){
       for(const id of opened){const screen=screens.get(id);if(screen){closeScreenWindow(screen).catch(console.warn);releaseScreenState(id);screens.delete(id);}}
       renderScreens();renderPlaylist();say(error.message);
     }finally{sceneBusy=false;}
   }
-  async function loadScene(item){
+  async function loadScene(item,forceAssignment=false){
     if(sceneBusy||sessionRestoring||!validScene(item))return;
-    if(item.screens.filter(s=>s.type==='network').length+[...screens.values()].filter(s=>s.remote).length>8)return say(t('Недостаточно свободных сетевых экранов'));
     sceneBusy=true;
-    try{return await restoreSession(item,false,true);}
-    finally{sceneBusy=false;}
+    try{
+      const candidates=sceneScreenCandidates();
+      const remembered=scenePlacements.get(item.id);
+      const validRemembered=Array.isArray(remembered)&&remembered.length===item.screens.length&&
+        new Set(remembered).size===remembered.length&&remembered.every((id,i)=>candidates.some(c=>c.id===id&&c.type===item.screens[i].type));
+      // Once assigned, Open + Launch is enough. The context menu always allows remapping.
+      const assignments=templateKind(item)==='scene'&&(candidates.length||forceAssignment)?
+        !forceAssignment&&validRemembered?[...remembered]:await chooseSceneAssignments(item,candidates):item.screens.map(()=>null);
+      if(!assignments)return;
+      if(item.screens.filter((s,i)=>s.type==='network'&&!assignments[i]).length>remainingNetworkSlots())return say(t('Недостаточно свободных сетевых экранов'));
+      const restored=await restoreSession(item,false,true,assignments);
+      if(restored&&templateKind(item)==='scene'){
+        const group=groupFor(activeScreenId);
+        if(group?.sceneId===item.id)scenePlacements.set(item.id,[...group.ids]);
+      }
+      return restored;
+    }finally{sceneBusy=false;}
   }
   function updateSceneMetadata(id,patch){
     if(!scenes.some(item=>item.id===id))return false;
@@ -5431,7 +5585,7 @@
         row.oncontextmenu=e=>{e.preventDefault();const actions=[
           ['preview','Предпросмотр',()=>previewScene(item)],
           ['folder',kind==='group'?'Открыть сохранённую группу':'Открыть подготовленную сцену',()=>loadScene(item)],
-        ];const metadata=[['folder','Добавить в коллекции',()=>chooseSceneCollections(item)],['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>updateSceneMetadata(item.id,s=>({favorite:!s.favorite}))]];
+        ];if(kind==='scene')actions.push(['folder','Назначить экраны',()=>loadScene(item,true)]);const metadata=[['folder','Добавить в коллекции',()=>chooseSceneCollections(item)],['star',item.favorite?'Убрать из избранного':'Добавить в избранное',()=>updateSceneMetadata(item.id,s=>({favorite:!s.favorite}))]];
         const remove=[['trash',kind==='group'?'Удалить группу':'Удалить сцену',async()=>{if(await askDialog(t(kind==='group'?'Удалить группу?':'Удалить сцену?')+' '+item.name,null,'Удалить'))commitScenes(scenes.filter(s=>s.id!==item.id));}]];if(kind==='scene'&&item.kind===undefined)actions.push(['folder','Переместить в группы',async()=>{
           if(!await askDialog(t('Переместить в группы?')+' '+item.name,null,'Сохранить'))return;
           if(commitScenes(scenes.map(s=>s.id===item.id?{...s,kind:'group',groups:s.groups.map(g=>({...g,kind:'group'}))}:s))){
