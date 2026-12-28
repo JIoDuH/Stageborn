@@ -119,13 +119,14 @@ test('scene capture stores group member order, types, personal/group playlists a
  h.context.audioSettings=(id,s)=>s.audioSettings??{};
  h.context.effects=new Map([['g',[{file:h.file,name:'Cue',volume:80}]]]);
  h.context.getScreenName=id=>id;h.context.visualDefaults={};h.old.visualFile={name:'unrelated'};
- const group={id:'g',name:'Scene',ids:['remote','local'],playlist:[{file:h.file}],playlistMode:'sequence',audioSettings:{volume:90}};
+ const group={id:'g',name:'Scene',ids:['remote','local'],playlist:[{file:h.file}],playlistMode:'sequence',audioSettings:{volume:90},frameId:'none',visualSettings:{transition:'shadow',atmosphere:'none'}};
  const result=JSON.parse(JSON.stringify(h.api.captureSession(group)));
  assert.equal(result.missing,0);assert.deepEqual(result.screens.map(s=>s.type),['network','window']);
  assert.deepEqual(result.screens.map(s=>s.name),['remote','local']);
  assert.equal(result.screens[0].token,undefined);assert.equal(result.screens[1].audio.volume,55);
  assert.deepEqual(result.screens[1].tracks,['track']);assert.deepEqual(result.groups[0].tracks,['track']);
  assert.equal(result.groups[0].effects[0].name,'Cue');
+ assert.equal(result.groups[0].frameId,'none');assert.equal(result.groups[0].visualSettings.transition,'shadow');assert.equal(result.groups[0].visualSettings.atmosphere,'none');
  assert.equal(result.controller,undefined);
 });
 

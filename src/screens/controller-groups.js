@@ -5,8 +5,12 @@
   const groupOfScreen=id=>[...screenGroups.values()].find(group=>group.ids.includes(id));
   function makeGroup(name,ids,config={},register=true){
     const group={id:crypto.randomUUID(),name,kind:'group',autoplay:true,ids:[...ids],ready:true,playlist:[],shuffleBag:[],playlistMode:'sequence',
-      playing:false,paused:false,currentTrackId:null,visualSettings:{...visualDefaults},...config};
+      playing:false,paused:false,currentTrackId:null,frameId:'original',visualSettings:{...visualDefaults},...config};
     if(register)screenGroups.set(group.id,group);return group;
+  }
+  // Scene appearance is independent of the material's saved profile and individual screen overrides.
+  function scenePresentation(group){
+    return {frameId:group.frameId||'original',visualSettings:{...visualDefaults,...group.visualSettings}};
   }
   function syncAvailable(id){
     const screen=screens.get(id);
@@ -132,6 +136,7 @@
     const unavailable=members.filter(({id})=>!syncAvailable(id));
     const reject=message=>{say(message);return Promise.resolve(false);};
     if(unavailable.length)return reject(t('Сцена не готова: ')+unavailable.map(({id})=>getScreenName(id)).join(', '));
+    const appearance=scenePresentation(group);
     const specs=[],bindings=[],launch={runs:[],remaining:members.length,committed:false};
     for(const {id,screen} of members){
       const map=screen.battlemap&&!screen.battlemapWorld;
@@ -140,7 +145,7 @@
       if(file?.missing||file&&!files.includes(file))return reject(t('Оригинальный файл недоступен: ')+file.name);
       const kind=map?'map':file?mediaKind(file):'clear';
       if(!['map','image','video','clear'].includes(kind))return reject(t('Сцена не готова: ')+getScreenName(id));
-      specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,replaceAudio:true,audio:{output:'default',...audioSettings(id,screen)},settings:{...screen.visualSettings},frameId:screen.frameId||'original',...(map?{map:{document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'}}:{})}},done:error=>{
+      specs.push({ids:[id],file,bus:'scene',options:{scene:{kind,replaceAudio:true,audio:{output:'default',...audioSettings(id,screen)},settings:{...appearance.visualSettings},frameId:appearance.frameId,...(map?{map:{document:screen.battlemap.doc,layerFiles:screen.battlemap.layerFiles||[],kind:screen.battlemap.kind||'image'}}:{})}},done:error=>{
         if(group.launch!==launch||!launch.committed)return;
         if(error){cancelSceneLaunch(group);if(error!=='stop')say(t('Не удалось запустить сцену: ')+group.name);return;}
         const live=screens.get(id);if(live){live.sceneAtmospherePending=false;live.sceneVisualPending=false;if(map)live.battlemapConfirmed=true;}
@@ -169,6 +174,7 @@
       const runs=syncPlayer.startBatch(specs,settle,runs=>{
         if(signal?.aborted||group.launch!==launch)throw Error('stop');
         commit(runs);
+        for(const {id} of members){const live=screens.get(id);if(live)Object.assign(live,{frameId:appearance.frameId,visualSettings:{...appearance.visualSettings}});}
         launch.committed=true;group.started=true;
         for(const {target,ids,chosen,spec,index} of bindings){
           const live=target===group?group:screens.get(ids[0]);
@@ -258,12 +264,12 @@
     const order=[...screens.keys()].filter(id=>id!=='controller');
     return [...screenGroups.values()].map(g=>({name:g.name,kind:g.kind,members:g.ids.map(id=>order.indexOf(id)),
       tracks:trackKeys(g.playlist),effects:pads(g.id),playlistMode:g.playlistMode,sceneId:g.sceneId,autoplay:g.autoplay!==false,
-      audio:g.audioSettings,visualSettings:g.visualSettings,collapsed:!!g.collapsed}));
+      audio:g.audioSettings,frameId:g.frameId,visualSettings:g.visualSettings,collapsed:!!g.collapsed}));
   }
   function restoredGroupConfig(row,resolveTracks){
     const kind=row.kind==='group'?'group':row.kind==='scene'||row.sceneId?'scene':'group';
     return {kind,sceneId:row.sceneId,collapsed:!!row.collapsed,autoplay:row.autoplay!==false,
-      audioSettings:row.audio&&typeof row.audio==='object'&&!Array.isArray(row.audio)?JSON.parse(JSON.stringify(row.audio)):undefined,visualSettings:{...visualDefaults,...row.visualSettings},
+      audioSettings:row.audio&&typeof row.audio==='object'&&!Array.isArray(row.audio)?JSON.parse(JSON.stringify(row.audio)):undefined,frameId:row.frameId||'original',visualSettings:{...visualDefaults,...row.visualSettings},
       playlistMode:['shuffle','sequence','single'].includes(row.playlistMode)?row.playlistMode:'sequence',
       playlist:resolveTracks(row.tracks).map(file=>({id:nextTrackId++,file,name:file.name}))};
   }

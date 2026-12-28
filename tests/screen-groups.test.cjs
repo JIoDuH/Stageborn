@@ -360,3 +360,32 @@ test('prepared audio stays detached until commit, then binds group and personal 
  assert.equal(group.run,2);assert.equal(group.currentTrackId,1);assert.equal(old.run,3);assert.equal(old.currentTrackId,2);
  assert.equal(old.sceneMusic,true);assert.equal(group.started,true);assert.equal(started[2].target,old);
 });
+
+test('scene presentation overrides slot appearance only at the synchronized commit and survives storage',async()=>{
+ const {env,started,screens,commits}=groupRig();
+ const g=env.makeGroup('Tavern',['a','b'],{kind:'scene',frameId:'none',visualSettings:{transition:'shadow',duration:5,atmosphere:'none',atmosphereSound:false}});
+ for(const s of screens.values())Object.assign(s,{frameId:'gothic',visualSettings:{transition:'fade',atmosphere:'rain',atmosphereSound:true}});
+ const captured=env.captureGroups(()=>[])[0];
+ const restored=env.restoredGroupConfig(captured,()=>[]);
+ assert.equal(restored.frameId,'none');assert.equal(restored.visualSettings.transition,'shadow');
+ const launch=env.startScenePlayback(g,['a','b'].map(id=>({id,screen:screens.get(id)})),()=>{});
+ for(const spec of started){assert.equal(spec.options.scene.frameId,'none');assert.equal(spec.options.scene.settings.transition,'shadow');assert.equal(spec.options.scene.settings.duration,5);assert.equal(spec.options.scene.settings.atmosphere,'none');assert.equal(spec.options.scene.settings.atmosphereSound,false);}
+ assert.equal(screens.get('a').frameId,'gothic');assert.equal(screens.get('b').visualSettings.atmosphere,'rain');
+ commits[0]();assert.equal(await launch,true);
+ assert.equal(screens.get('a').frameId,'none');assert.equal(screens.get('b').visualSettings.atmosphere,'none');
+ assert.notEqual(screens.get('a').visualSettings,screens.get('b').visualSettings);
+ assert.equal(screens.get('c').frameId,'gothic');
+});
+
+test('scene inspector applies the common appearance and never sends early updates to a staged device',()=>{
+ const {env,screens}=groupRig(),sent=[];
+ env.sendToScreen=(id,msg)=>sent.push([id,msg]);env.inspectorTab='visual';
+ // The group test harness declares its minimal defaults as a global.
+ const source=read('screens/controller-inspector');
+ vm.runInContext(source.slice(source.indexOf('function visualSettings'),source.indexOf('function framePanel')),env);
+ const g=env.makeGroup('Scene',['a','b'],{kind:'scene',frameId:'none',visualSettings:{transition:'shadow',atmosphere:'none'}});
+ screens.get('a').frameId='original';screens.get('b').frameId='original';screens.get('b').sceneVisualPending=true;
+ env.visualSettings(g.id,g);
+ assert.deepEqual(sent.map(([id,msg])=>[id,msg.type]),[['a','SET_FRAME'],['a','SET_VISUAL']]);
+ assert.equal(screens.get('b').frameId,'none');assert.equal(screens.get('b').visualSettings.atmosphere,'none');
+});

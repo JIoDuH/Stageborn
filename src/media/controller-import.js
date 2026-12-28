@@ -1,8 +1,11 @@
   /* Отправка изображения или видео */
 
-  async function sendSelected() { return sendVisualFile(selectedVisualFile(),visualTargets()); }
+  async function sendSelected() {
+    const group=typeof groupFor==='function'?groupFor(activeScreenId):null;
+    return sendVisualFile(selectedVisualFile(),visualTargets(),group?.kind==='scene'?group:null);
+  }
 
-  async function sendVisualFile(file,targets) {
+  async function sendVisualFile(file,targets,scene=null) {
     pruneClosedScreens();
     const ready=targets.filter(id=>id!=='controller'&&(screens.get(id)?.ready||(typeof groupOfScreen==='function'&&groupOfScreen(id)))&&!screens.get(id).window?.closed);
     if(!ready.length)return say('Нет подключённых выбранных экранов.');
@@ -34,7 +37,9 @@
       finally{screen.webBusy=false;}
       if(screens.get(id)!==screen||screen.window?.closed||!screen.ready)continue;
     }
-    screen.visualFile = file;if(targets.length===1)applyProfile(screen,file);
+    screen.visualFile = file;
+    if(scene)Object.assign(screen,scenePresentation(scene));
+    else if(targets.length===1)applyProfile(screen,file);
     if(!screen.ready){delete screen.battlemap;delete screen.battlemapConfirmed;sent++;continue;}
     sendToScreen(id, {
       type: 'OPEN_FILE',
