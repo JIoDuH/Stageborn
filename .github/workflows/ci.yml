@@ -20,6 +20,7 @@ jobs:
           node-version: '22'
       - run: npm run build:renderers
       - run: git diff --exit-code
+      - run: npm ci --omit=dev --ignore-scripts
       - run: npm test
   debian:
     name: checks (debian-${{ matrix.version }})
@@ -39,4 +40,5 @@ jobs:
       - run: cat /etc/os-release
       - run: npm run build:renderers
       - run: git diff --exit-code
+      - run: npm ci --omit=dev --ignore-scripts
       - run: npm test

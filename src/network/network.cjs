@@ -23,7 +23,7 @@ async function servePairedScreen(req,res,root,u,alias){
   if(req.method==='HEAD')return reply(res,401,{});
   if(poll){
     const entry=pairing.get(token,pending);
-    if(!entry||entry.state==='denied')return reply(res,403,{});
+    if(!entry||entry.state==='denied'){res.setHeader('Set-Cookie',setCookie('stageborn_pair','',alias,0));return reply(res,403,{});}
     if(entry.state==='pending')return reply(res,202,{});
     if(!pairing.consume(token,pending))return reply(res,403,{});
     res.setHeader('Set-Cookie',[setCookie('stageborn_access',newGrant(token,alias),alias,30*86400),setCookie('stageborn_pair','',alias,0)]);
