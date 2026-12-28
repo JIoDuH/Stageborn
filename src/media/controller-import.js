@@ -2,7 +2,7 @@
 
   async function sendSelected() {
     const group=typeof groupFor==='function'?groupFor(activeScreenId):null;
-    return sendVisualFile(selectedVisualFile(),visualTargets(),group?.kind==='scene'?group:null);
+    return sendVisualFile(selectedVisualFile(),visualTargets(),group||null);
   }
 
   async function sendVisualFile(file,targets,scene=null) {

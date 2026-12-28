@@ -38,9 +38,9 @@
     return {screens:orderedMusicTargets('screens',screenIds).map(id=>screenIds.indexOf(id)),scenes:orderedMusicTargets('scenes',groupIds).map(id=>groupIds.indexOf(id))};
   }
   function restoreMusicTargetOrder(saved,opened,groups){
-    for(const [kind,ids] of [['screens',['controller',...opened]],['scenes',groups.map(g=>g.id)]]){
+    for(const [kind,ids] of [['screens',['controller',...opened]],['scenes',groups.map(g=>g?.id)]]){
       const order=Array.isArray(saved?.[kind])?saved[kind].filter(Number.isInteger).map(i=>ids[i]).filter(Boolean):[];
-      musicTargetOrder[kind]=order;orderedMusicTargets(kind,ids);
+      musicTargetOrder[kind]=order;orderedMusicTargets(kind,ids.filter(Boolean));
     }
   }
   function renderMusicTargetRow(root,kind,devices){
@@ -53,6 +53,7 @@
       const b=tabs.get(id)||document.createElement('button');
       const title=getScreenName(id)+' ('+device.playlist.length+')'+(device.playing?' ♫':device.paused?' Ⅱ':'');
       b.musicTarget=id;b.draggable=true;b.type='button';
+      const parent=typeof parentScene==='function'&&parentScene(device);b.title=parent?parent.name+' / '+title:title;
       if(b.textContent!==title)b.textContent=title;
       b.setAttribute('aria-pressed',String(id===musicId));b.onclick=()=>selectScreen(id);
       b.ondragstart=e=>{e.dataTransfer.setData(musicTabDrag,id);e.dataTransfer.effectAllowed='move';};
@@ -71,9 +72,9 @@
     renderMusicTargetRow(document.querySelector('#musicTargetsScreens'),'screens',screens);
     const autoplay=document.querySelector('#scenePlaylistAutoplay'),check=document.querySelector('#scenePlaylistAutoplayCheck');
     const group=typeof groupFor==='function'?groupFor(musicId):null;
-    autoplay.hidden=group?.kind!=='scene';
+    autoplay.hidden=!group||group.kind!=='scene'&&!(typeof parentScene==='function'&&parentScene(group));
     check.checked=group?.autoplay!==false;
-    check.onchange=()=>{if(group?.kind==='scene')group.autoplay=check.checked;};
+    check.onchange=()=>{if(group)group.autoplay=check.checked;};
   }
   function renderPlaylist() {
     if(!getMusicScreen()){musicId='controller';selectedPlaylistIndex=-1;}renderMusicTargets();

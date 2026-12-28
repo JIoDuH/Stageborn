@@ -7,11 +7,20 @@
   const sceneFolders=item=>Array.isArray(item.folders)?item.folders:[];
   function sceneInCollection(item,id,recent){return id==='all'||id==='favorite'&&!!item.favorite||id==='recent'&&recent.has(item.id)||sceneFolders(item).includes(id);}
   function validScene(item){
-    return !!item&&(item.kind===undefined||['group','scene'].includes(item.kind))&&typeof item.id==='string'&&typeof item.name==='string'&&Array.isArray(item.screens)&&item.screens.length<=64&&
-      item.screens.every(s=>s&&['window','network'].includes(s.type)&&Array.isArray(s.tracks))&&
-      Array.isArray(item.groups)&&item.groups.length===1&&(item.groups[0]?.kind===undefined||item.groups[0].kind===templateKind(item))&&Array.isArray(item.groups[0]?.tracks)&&
-      Array.isArray(item.groups[0].members)&&item.groups[0].members.length===item.screens.length&&
-      item.groups[0].members.every((n,i)=>n===i);
+    if(!item||item.kind!==undefined&&!['group','scene'].includes(item.kind)||typeof item.id!=='string'||typeof item.name!=='string'||
+      !Array.isArray(item.screens)||item.screens.length>64||!item.screens.every(s=>s&&['window','network'].includes(s.type)&&Array.isArray(s.tracks))||
+      !Array.isArray(item.groups)||!item.groups.length||item.groups.length>65)return false;
+    const [root,...children]=item.groups,kind=templateKind(item);
+    if(!root||root.parent!==undefined||root.kind!==undefined&&root.kind!==kind||kind==='group'&&children.length)return false;
+    const keys=new Set(),seen=[];
+    for(const [i,row] of item.groups.entries()){
+      if(!row||!Array.isArray(row.tracks)||!Array.isArray(row.members)||row.members.length>item.screens.length||i>0&&(row.kind!=='group'||row.parent!==0||row.position!==undefined&&row.position!==i-1||typeof row.name!=='string'||typeof row.groupKey!=='string'||!row.groupKey||keys.has(row.groupKey)))return false;
+      if(i>0)keys.add(row.groupKey);
+      seen.push(...row.members);
+    }
+    // Slot ordering is root direct screens followed by child groups, exactly
+    // once each; older flat templates meet the same rule.
+    return seen.length===item.screens.length&&seen.every((n,i)=>n===i);
   }
   try{
     sceneSnapshot=localStorage.getItem(scenesKey);
@@ -35,7 +44,7 @@
     if(!screenGroups.has(group.id))return;
     const kind=group.kind==='scene'?'scene':'group';
     const existing=!copy&&scenes.find(scene=>scene.id===group.sceneId&&templateKind(scene)===kind);
-    if(existing?.screens.length&&!group.ids.length&&!await askDialog(t('Сохранить пустой шаблон вместо ранее сохранённых экранов?'),null,'Сохранить'))return;
+    if(existing?.screens.length&&!groupTargetIds(group).length&&!await askDialog(t('Сохранить пустой шаблон вместо ранее сохранённых экранов?'),null,'Сохранить'))return;
     const name=existing?group.name:(await askDialog(kind==='scene'?'Название сцены':'Название группы',group.name,'Сохранить'))?.trim();
     if(!name||!screenGroups.has(group.id))return;
     const {missing,...state}=captureSession(group);
@@ -46,7 +55,7 @@
     const previous=scenes.find(s=>s.id===group.sceneId&&templateKind(s)===kind);
     if(previous){item.folders=[...sceneFolders(previous)];item.favorite=!!previous.favorite;}
     if(commitScenes([...scenes.filter(s=>s.id!==item.id),item])){
-      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,[...group.ids]);renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
+      group.sceneId=item.id;group.name=name;if(kind==='scene')scenePlacements.set(item.id,groupTargetIds(group));renderScreens();renderPlaylist();say(t(kind==='scene'?'Сцена сохранена: ':'Группа сохранена: ')+name);
     }
   }
   function sceneDialog(title,build){
@@ -89,8 +98,26 @@
       (candidate.group?' · '+candidate.group:'')+(candidate.ready?'':' · '+t('Ожидает подключения'));
   }
   function remainingNetworkSlots(){return Math.max(0,8-[...screens.values()].filter(s=>s.remote&&!s.window?.closed&&!s.remote.closed).length);}
+  function preferredSceneSlots(item,candidates,remembered,groups){
+    const preferred=item.screens.map((slot,i)=>candidates.some(c=>c.id===remembered?.[i]&&c.type===slot.type)?remembered[i]:null);
+    const used=new Set(preferred.filter(Boolean));
+    for(const row of item.groups.slice(1)){
+      const matches=groups.filter(g=>g.kind==='group'&&g.groupKey===row.groupKey);
+      if(matches.length!==1)continue;
+      const available=candidates.filter(c=>matches[0].ids.includes(c.id)&&!used.has(c.id));
+      for(const named of [true,false])for(const i of row.members){
+        if(preferred[i])continue;
+        const slot=item.screens[i],compatible=available.filter(c=>c.type===slot.type&&!used.has(c.id));
+        const sameName=compatible.filter(c=>c.name===slot.name);
+        const match=named?(sameName.length===1?sameName[0]:null):compatible[0];
+        if(match){preferred[i]=match.id;used.add(match.id);}
+      }
+    }
+    return preferred;
+  }
   async function chooseSceneAssignments(item,candidates){
-    const defaults=defaultSceneAssignments(item.screens,candidates,scenePlacements.get(item.id));
+    const preferred=preferredSceneSlots(item,candidates,scenePlacements.get(item.id),[...screenGroups.values()]);
+    const defaults=defaultSceneAssignments(item.screens,candidates,preferred);
     return sceneDialog(t('Назначение экранов')+' · '+item.name,form=>{
       const note=document.createElement('p');note.textContent=t('Новая сцена запустится автоматически после подготовки всех экранов. Прежняя сцена продолжает работать до общего момента переключения. Сохранённые шаблоны и подключения останутся.');form.append(note);
       const fields=item.screens.map((slot,i)=>{
@@ -185,7 +212,7 @@
       const restored=await restoreSession(item,false,true,assignments,controller.signal);
       if(restored&&templateKind(item)==='scene'){
         const group=groupFor(activeScreenId);
-        if(group?.sceneId===item.id)scenePlacements.set(item.id,[...group.ids]);
+        if(group?.sceneId===item.id)scenePlacements.set(item.id,groupTargetIds(group));
       }
       return restored;
     }finally{sceneBusy=false;if(sceneSwitch){sceneSwitch=null;renderScenesCatalog();}}
@@ -222,7 +249,7 @@
   function scenePreviewData(item,lookup){
     const material=key=>{const file=lookup.get(key);return {file,name:file?.name||String(key),missing:!file||!!file.missing};};
     const tracks=keys=>(keys||[]).map(material);
-    return {groupTracks:tracks(item.groups[0].tracks),screens:item.screens.map((screen,index)=>{
+    return {groupTracks:tracks(item.groups[0].tracks),groups:item.groups.slice(1).map(row=>({name:row.name,tracks:tracks(row.tracks),members:row.members})),screens:item.screens.map((screen,index)=>{
       const key=screen.battlemap?.base??screen.visual;
       return {name:screen.name,index,type:screen.type,visual:key==null?null:material(key),map:!!screen.battlemap,
         web:!!screen.webSource?.url,tracks:tracks(screen.tracks)};
@@ -241,9 +268,10 @@
       else{const empty=document.createElement('p');empty.textContent=t('Плейлист пуст.');details.append(empty);}
       return details;
     };
-    content.append(playlist('Плейлист группы',data.groupTracks));
-    const grid=document.createElement('div');grid.className='scenePreviewScreens';
-    for(const screen of data.screens){
+    content.append(playlist(templateKind(item)==='scene'?'Плейлист сцены':'Плейлист группы',data.groupTracks));
+    function previewScreens(target,screens){
+      const grid=document.createElement('div');grid.className='scenePreviewScreens';
+      for(const screen of screens){
       const card=document.createElement('section');card.className='scenePreviewScreen';
       const name=document.createElement('h3');name.textContent=(screen.index+1)+'. '+(screen.name||t('Экран'));
       const type=document.createElement('small');type.textContent=t(screen.type==='network'?'Сетевой экран':'Локальный экран');
@@ -253,9 +281,17 @@
       else{const blank=document.createElement('span');blank.textContent=screen.visual?.missing?'⚠':screen.web?'Web Source':'—';visual.append(blank);}
       const caption=document.createElement('small');caption.textContent=screen.visual?(screen.map?t('Боевая карта')+' · ':'')+screen.visual.name+(screen.visual.missing?' · '+t('Файл недоступен'):''):screen.web?'Web Source':t('Нет материала');
       if(screen.visual?.missing)caption.className='sceneMissing';
-      card.append(visual,caption,playlist('Плейлист экрана',screen.tracks));grid.append(card);
+        card.append(visual,caption,playlist('Плейлист экрана',screen.tracks));grid.append(card);
+      }
+      target.append(grid);
     }
-    content.append(grid);
+    const nested=new Set(data.groups.flatMap(group=>group.members));
+    previewScreens(content,data.screens.filter(screen=>!nested.has(screen.index)));
+    for(const group of data.groups){
+      const section=document.createElement('section');section.className='scenePreviewGroup';
+      const title=document.createElement('h3');title.textContent=t('Группа')+' · '+group.name;section.append(title,playlist('Плейлист группы',group.tracks));
+      previewScreens(section,group.members.map(i=>data.screens[i]));content.append(section);
+    }
     const actions=document.createElement('div');actions.className='dialogActions';
     const close=document.createElement('button');close.type='button';close.textContent=t('Закрыть');close.onclick=()=>d.close();actions.append(close);
     d.append(title,content,actions);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();

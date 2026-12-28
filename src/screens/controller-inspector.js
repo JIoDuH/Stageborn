@@ -4,8 +4,8 @@
     if(id==='controller') {screen.visualSettings.atmosphere='none';screen.visualSettings.atmosphereSound=false;}
     if(typeof groupFor==='function'&&groupFor(id)){
       const keys=inspectorTab==='atmosphere'?Object.keys(visualDefaults).filter(k=>k.startsWith('atmosphere')):Object.keys(visualDefaults).filter(k=>!k.startsWith('atmosphere'));
-      for(const member of screen.ids){
-        const device=screens.get(member);if(!device)continue;
+      for(const member of groupTargetIds(screen)){
+        const device=screens.get(member);if(!device)continue;device.visualSettings??={...visualDefaults};
         if(screen.kind==='scene'){
           const appearance=scenePresentation(screen),changed=device.frameId!==appearance.frameId;
           Object.assign(device,appearance);
@@ -23,8 +23,12 @@
     select.value=screen.frameId||'original';
     select.onchange=()=>{
       screen.frameId=select.value;
-      if(screen.kind==='scene')visualSettings(id,screen);
-      else if(!screen.sceneVisualPending)sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});
+      if(typeof groupFor==='function'&&groupFor(id)){
+        for(const member of groupTargetIds(screen)){
+          const device=screens.get(member);if(!device)continue;device.frameId=screen.frameId;
+          if(!device.sceneVisualPending)sendToScreen(member,{type:'SET_FRAME',frameId:device.frameId});
+        }
+      }else if(!screen.sceneVisualPending)sendToScreen(id,{type:'SET_FRAME',frameId:screen.frameId});
     };
     const row=document.createElement('label');row.className='frameField';row.append(t('Рамка'),select);return row;
   }
@@ -56,7 +60,7 @@
     }
     const sound=document.createElement('input');sound.type='checkbox';sound.checked=settings.atmosphereSound===true;const soundLabel=document.createElement('label');soundLabel.className='atmosphereToggle';soundLabel.append(sound,t(' Звуки атмосферы'));panel.append(soundLabel);sound.onchange=()=>{settings.atmosphereSound=sound.checked;if(!editing){screen.sceneAtmospherePending=false;visualSettings(id,screen);}};
     const test=document.createElement('button');test.type='button';test.textContent=t('Проверить звук атмосферы');test.onclick=()=>{screen.sceneAtmospherePending=false;visualSettings(id,screen);sendToScreen(id,{type:'TEST_ATMOSPHERE'});};if(!editing)panel.append(test);
-    if(!editing&&(screen.sceneAtmospherePending||(typeof groupFor==='function'&&groupFor(id)&&screen.ids.some(member=>screens.get(member)?.sceneAtmospherePending)))){const start=document.createElement('button');start.type='button';start.textContent=t('Запустить звуки атмосферы');start.onclick=()=>{screen.sceneAtmospherePending=false;visualSettings(id,screen);renderScreens();};panel.append(start);}
+    if(!editing&&(screen.sceneAtmospherePending||(typeof groupFor==='function'&&groupFor(id)&&groupTargetIds(screen).some(member=>screens.get(member)?.sceneAtmospherePending)))){const start=document.createElement('button');start.type='button';start.textContent=t('Запустить звуки атмосферы');start.onclick=()=>{screen.sceneAtmospherePending=false;visualSettings(id,screen);renderScreens();};panel.append(start);}
     const status=document.createElement('small');status.dataset.atmosphereStatus=id;status.textContent=window.stagebornUI.status(screen.atmosphereStatus||'Выберите атмосферу');if(!editing)panel.append(status);
     return panel;
   }
@@ -348,7 +352,7 @@
       const group=groupFor(activeScreenId);
       if(group){
         const visual=visualPanel(group.id,group),atmosphere=atmospherePanel(group.id,group);
-        if(group.kind==='scene'){const frame=framePanel(group.id,group);frame.dataset.tab='visual';inspector.append(frame);}
+        const frame=framePanel(group.id,group);frame.dataset.tab='visual';inspector.append(frame);
         atmosphere.dataset.tab='atmosphere';atmosphere.open=true;inspector.append(atmosphere);
         visual.dataset.tab='visual';visual.open=true;inspector.append(visual);
         document.querySelector('#mixerDock').append(renderAudioPanel(group.id,group));showInspectorTab();

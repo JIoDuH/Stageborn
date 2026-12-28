@@ -4,6 +4,10 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../src/storage/controller-sessions.js'),'utf8');
+const groupSource=fs.readFileSync(path.join(__dirname,'../src/screens/controller-groups.js'),'utf8');
+const groupHelpers=groupSource.slice(groupSource.indexOf('  const childGroups='),groupSource.indexOf('  function makeGroup'))+
+ groupSource.slice(groupSource.indexOf('  function captureGroupRows'),groupSource.indexOf('  function captureGroups'));
+
 
 function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0, language='ru'}={}) {
   const elements=new Map(), notices=[], closed=[], messages=[], released=[];
@@ -25,16 +29,16 @@ function setup({stored='[]', failWrite=false, confirm=true, failOpenAt=0, langua
     musicId:'controller',selectedScreenIds:new Set(),screenAnchor:null,selected:0,selectedPlaylistIndex:0,
     render(){},renderScreens(){},renderPlaylist(){}
   });
-  const groups=new Map();
+  const groups=new Map();let childSerial=0;
   Object.assign(context,{screenGroups:groups,effects:new Map(),activeEffects:new Map(),effectPages:new Map(),effectSerial:0,effectIcons:['heart'],
-    makeGroup:(name,ids,config,register)=>{const group={id:'fresh-group',name,ids:[...ids],playlist:[],shuffleBag:[],...config};if(register)groups.set(group.id,group);return group;},
+    makeGroup:(name,ids,config,register)=>{const group={id:config.kind==='group'?'fresh-child-'+(++childSerial):'fresh-group',name,ids:[...ids],children:[],playlist:[],shuffleBag:[],...config};if(register)groups.set(group.id,group);return group;},
     restoredGroupConfig:(row,resolve)=>({...row,playlist:resolve(row.tracks)}),
     resolveEffectPads:()=>[],syncAvailable:id=>!!screens.get(id)?.ready,
     fullyReplacedScenes:()=>[],syncPlayer:{retire(){}},stopGroupMusic:screen=>{screen.playing=false;},
     startScenePlayback:async(group,members,commit,signal)=>{if(signal?.aborted)return false;context.stagedMembers=members;context.restoredOrder=[...group.ids];commit(['new-run']);return true;},
-    selectGroup:group=>{context.selectedGroup=group;}
+    selectGroup:group=>{context.selectedGroup=group;},forgetScreenEffects(){},forgetScreenPlaylistState(){},stopContainerPlayback(g){g.playing=false;},crypto
   });
-  const api=vm.runInContext(source+'\n;({commitSessions,getSessions:()=>sessions,restoreSession,captureSession})',context);
+  const api=vm.runInContext(groupHelpers+source+'\n;({commitSessions,getSessions:()=>sessions,restoreSession,captureSession})',context);
   vm.runInContext('waitForSceneScreens=async (members,signal)=>!signal?.aborted',context);
   return {api,context,elements,notices,closed,messages,released,screens,controller,old,file,read:()=>persisted};
 }
@@ -224,4 +228,48 @@ test('a failed automatic scene preparation leaves the existing devices and playb
  assert.equal(await h.api.restoreSession(h.scene,false,true,['phone','wall']),false);
  assert.equal(h.remote.playing,true);assert.equal(h.remote.run,'old');assert.equal(h.remote.audioSettings.volume,23);
  assert.deepEqual(h.released,[]);assert.deepEqual(h.messages,[]);assert.equal(h.context.screenGroups.size,0);
+});
+
+test('nested scene capture keeps group identity, independent snapshot and excludes network credentials',()=>{
+ const h=setup();h.context.audioSettings=(id,s)=>s.audioSettings??{};h.context.getScreenName=id=>id;
+ h.screens.set('wall',{playlist:[],visualSettings:{}});
+ h.screens.set('phone',{playlist:[],remote:{token:'secret',alias:'phone'},visualSettings:{}});
+ const players={id:'g',kind:'group',name:'Players',groupKey:'stable',ids:['phone'],playlist:[{file:h.file}],frameId:'gothic'};
+ const root={id:'s',kind:'scene',name:'Tavern',ids:['wall'],children:[players],playlist:[],frameId:'amber'};
+ const snap=JSON.parse(JSON.stringify(h.api.captureSession(root)));
+ assert.deepEqual(snap.groups.map(g=>g.members),[[0],[1]]);assert.equal(snap.groups[1].parent,0);assert.equal(snap.groups[1].groupKey,'stable');
+ assert.deepEqual(snap.groups[1].tracks,['track']);assert.equal(snap.screens[1].token,undefined);assert.equal(snap.screens[1].alias,undefined);
+ const alone=JSON.parse(JSON.stringify(h.api.captureSession(players)));assert.equal(alone.groups.length,1);assert.equal(alone.groups[0].parent,undefined);
+});
+test('prepared nested scene reuses a compatible logical group only at commit, preserving physical endpoints',async()=>{
+ const h=assignmentSetup(),{context}=h;
+ const players={id:'players-live',kind:'group',name:'Players old',groupKey:'players',ids:['phone'],playlist:[],playing:true};
+ const previous={id:'old-scene',kind:'scene',name:'Old',ids:['wall'],children:[players],playlist:[]};
+ context.screenGroups.set(players.id,players);context.screenGroups.set(previous.id,previous);
+ h.scene.groups=[{...h.scene.groups[0],kind:'scene',members:[0]}, {name:'Players new',kind:'group',groupKey:'players',parent:0,members:[1],tracks:['track']}];
+ // Match the nested slot to the original phone; first slot is wall.
+ h.scene.screens.reverse();
+ let finish;
+ context.fullyReplacedScenes=()=>[previous];
+ context.releaseScreenState=id=>{for(const g of context.screenGroups.values())g.ids=g.ids.filter(member=>member!==id);};
+ context.deleteGroup=g=>context.screenGroups.delete(g.id);
+ context.startScenePlayback=(group,members,commit)=>new Promise(resolve=>{assert.equal(group.children[0].name,'Players new');finish=()=>{commit(['new-run']);resolve(true);};});
+ const result=h.api.restoreSession(h.scene,false,true,['wall','phone']);await new Promise(setImmediate);
+ assert.equal(context.screenGroups.get(players.id),players);assert.deepEqual(players.ids,['phone']);assert.equal(players.playing,true);
+ finish();assert.equal(await result,true);
+ const restored=context.screenGroups.get(players.id),root=context.screenGroups.get('fresh-group');
+ assert.equal(restored.name,'Players new');assert.equal(restored.groupKey,'players');assert.deepEqual([...restored.ids],['phone']);assert.equal(root.children[0],restored);
+ assert.equal(context.screenGroups.has(previous.id),false);assert.equal(h.remote.remote.token,'keep-token');assert.equal(h.screens.get('phone'),h.remote);
+});
+
+test('a partially assigned reusable group is never overwritten or stripped of unassigned devices',async()=>{
+ const h=assignmentSetup(),{context}=h;
+ const players={id:'players-live',kind:'group',name:'Existing Players',groupKey:'players',ids:['phone','other-phone'],playlist:[],playing:true};
+ context.screenGroups.set(players.id,players);h.screens.set('other-phone',{remote:{token:'other'},ready:true,playlist:[]});
+ h.scene.screens.reverse();h.scene.groups=[{...h.scene.groups[0],kind:'scene',members:[0]}, {name:'Players copy',kind:'group',groupKey:'players',parent:0,members:[1],tracks:[]}];
+ context.releaseScreenState=id=>{for(const g of context.screenGroups.values())g.ids=g.ids.filter(member=>member!==id);};
+ assert.equal(await h.api.restoreSession(h.scene,false,true,['wall','phone']),true);
+ assert.equal(context.screenGroups.get(players.id),players);assert.deepEqual([...players.ids],['other-phone']);
+ const newGroup=context.screenGroups.get('fresh-group').children[0];assert.notEqual(newGroup.id,players.id);assert.notEqual(newGroup.groupKey,players.groupKey);
+ assert.deepEqual([...newGroup.ids],['phone']);assert.equal(h.screens.get('other-phone').remote.token,'other');
 });

@@ -39,3 +39,12 @@ test('sending to a one-screen scene uses common appearance; sending to its indiv
  await ctx.sendVisualFile(image,['s']);assert.equal(sent[1].profile.frameId,'gothic');assert.equal(sent[1].profile.visualSettings.atmosphere,'rain');
  ctx.activeScreenId='s';await ctx.sendSelected();assert.equal(sent[2].profile.frameId,'gothic');assert.equal(scene.visualSettings.atmosphere,'none');assert.equal(image.profile.visualSettings.atmosphere,'rain');
 });
+
+test('a selected ordinary group uses its independent appearance, while direct member sends retain material profiles',async()=>{
+ const image={name:'image.png'},device={ready:true,visualSettings:{}},sent=[],group={kind:'group',id:'players',frameId:'amber',visualSettings:{atmosphere:'fog'}};
+ const ctx=vm.createContext({activeScreenId:'players',groupFor:id=>id==='players'?group:undefined,visualDefaults:{atmosphere:'none'},screens:new Map([['s',device]]),selectedVisualFile:()=>image,visualTargets:()=>['s'],pruneClosedScreens(){},applyProfile:s=>Object.assign(s,{frameId:'original',visualSettings:{atmosphere:'none'}}),sendToScreen:(id,msg)=>sent.push(msg),renderScreens(){},say(){},t:x=>x,isAudio:()=>false,isImage:()=>true,isVideo:()=>false});
+ const source=read('src/screens/controller-groups.js');vm.runInContext(source.slice(source.indexOf('function scenePresentation'),source.indexOf('function syncAvailable')),ctx);
+ const imp=read('src/media/controller-import.js');vm.runInContext(imp.slice(imp.indexOf('async function sendSelected'),imp.indexOf('function supportedMediaFiles')),ctx);
+ await ctx.sendSelected();assert.equal(sent[0].profile.frameId,'amber');assert.equal(sent[0].profile.visualSettings.atmosphere,'fog');
+ ctx.activeScreenId='s';await ctx.sendSelected();assert.equal(sent[1].profile.frameId,'original');assert.equal(group.visualSettings.atmosphere,'fog');
+});

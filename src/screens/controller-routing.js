@@ -25,7 +25,7 @@
     if(group){
       if(['STOP_AUDIO','PAUSE_AUDIO','RESUME_AUDIO','SEEK_AUDIO'].includes(message.type))return groupMusicCommand(group,message);
       if(message.type==='STOP_EFFECT'){const item=sharedPad(message.effectId);if(item)syncPlayer.stop(item.run);return;}
-      if(message.type==='TEST_ATMOSPHERE')for(const id of group.ids)sendToScreen(id,message);
+      if(message.type==='TEST_ATMOSPHERE')for(const id of groupTargetIds(group))sendToScreen(id,message);
       return;
     }
     const target=screens.get(screenId);

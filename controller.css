@@ -1419,6 +1419,7 @@ option {background:var(--leather-deep)}
 .screenGroupToolbar button{flex:1;min-width:0;padding:6px}
 #screenSelector{max-height:44vh;flex:0 1 auto;align-content:start}
 .screenGroup{grid-column:1/-1;min-width:0;border:1px solid var(--gold);border-radius:var(--control-radius);padding:5px;background:var(--leather-texture,none),var(--leather-light)}
+.screenGroup.nestedGroup{border-color:var(--border);background:var(--leather-texture,none),var(--leather)}
 .screenGroup.activeGroup{outline:2px solid var(--gold-light);outline-offset:-2px}
 .screenGroupHeader{display:flex;gap:4px;align-items:center;margin-bottom:4px}
 .screenGroupHeader button{padding:4px 6px;min-width:0}
@@ -1482,6 +1483,9 @@ dialog.scenePreviewDialog{width:min(790px,94vw);max-height:88vh;box-sizing:borde
 .sceneCard button.thumb{width:100%;padding:0;cursor:zoom-in}
 
 .sceneLaunch{width:100%;margin-bottom:4px;padding:5px;font-size:12px}
+
+.scenePreviewGroup{border:1px solid var(--border);border-radius:var(--control-radius);padding:6px;display:grid;gap:6px}
+.scenePreviewGroup h3{margin:0}
 /* Relic adds surface detail and depth. Classic owns fills, text and states. */
 html[data-theme=relic] {
   --leather-texture:url('assets/ui/leather.png');

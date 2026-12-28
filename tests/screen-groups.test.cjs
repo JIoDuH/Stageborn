@@ -389,3 +389,99 @@ test('scene inspector applies the common appearance and never sends early update
  assert.deepEqual(sent.map(([id,msg])=>[id,msg.type]),[['a','SET_FRAME'],['a','SET_VISUAL']]);
  assert.equal(screens.get('b').frameId,'none');assert.equal(screens.get('b').visualSettings.atmosphere,'none');
 });
+
+test('nested groups remain independent; scenes target each screen once and moving a whole group preserves its run',()=>{
+ const {env,files,playing}=groupRig();
+ const tavern=env.makeGroup('Tavern',['a'],{kind:'scene'}),cave=env.makeGroup('Cave',[],{kind:'scene'});
+ const players=env.makeGroup('Players',['b','c']);players.playlist.push({id:1,file:files[0]});
+ env.playGroup(players,players.playlist[0]);const run=players.run;
+ assert.equal(env.moveGroupToScene(players,tavern),true);
+ env.selectGroup(tavern);assert.deepEqual([...env.selectedScreenIds],['a','b','c']);
+ assert.deepEqual([...env.orderedScreenIds()],['a','b','c']);
+ assert.equal(env.moveGroupToScene(tavern,cave),false);assert.equal(env.moveGroupToScene(players,players),false);
+ assert.equal(env.moveGroupToScene(players,cave),true);assert.equal(players.run,run);assert.ok(playing.has(run));
+ assert.deepEqual([...tavern.children],[]);assert.deepEqual([...cave.children],[players]);
+ env.deleteGroup(cave);assert.equal(players.run,run);assert.deepEqual([...players.ids],['b','c']);
+ assert.equal(vm.runInContext('screenGroups.size',env),2);
+});
+test('full-session serialization restores parent references and child order even when map insertion order differs',()=>{
+ const {env}=groupRig(),players=env.makeGroup('Players',['b']),others=env.makeGroup('Others',['c']),scene=env.makeGroup('Scene',['a'],{kind:'scene'});
+ env.moveGroupToScene(players,scene);env.moveGroupToScene(others,scene,players,false);
+ const rows=env.captureGroups(()=>[]);assert.equal(rows[0].parent,2);assert.equal(rows[0].position,1);assert.equal(rows[1].position,0);
+ const key=players.groupKey,restored=env.restoreGroups(JSON.parse(JSON.stringify(rows)),['a','b','c'],()=>[]);
+ assert.deepEqual([...restored[2].children.map(g=>g.name)],['Others','Players']);assert.equal(restored[0].groupKey,key);
+ assert.deepEqual([...env.orderedScreenIds()],['a','c','b']);
+});
+test('scene launch stages root and nested playlists at the same deadline, with global appearance and separate controls',async()=>{
+ const {env,started,screens,files,commits}=groupRig();
+ const scene=env.makeGroup('Tavern',['a'],{kind:'scene',frameId:'amber',visualSettings:{atmosphere:'embers',transition:'shadow'}});
+ const players=env.makeGroup('Players',['b','c'],{frameId:'gothic',visualSettings:{atmosphere:'rain'}});
+ env.moveGroupToScene(players,scene);scene.playlist.push({id:1,file:files[0]});players.playlist.push({id:2,file:files[1]});
+ const launch=env.startScenePlayback(scene,['a','b','c'].map(id=>({id,screen:screens.get(id)})),()=>{});
+ assert.equal(started.length,5);
+ assert.deepEqual([...started[3].ids],['a','b','c']);assert.deepEqual([...started[4].ids],['b','c']);
+ for(const spec of started.slice(0,3)){assert.equal(spec.options.scene.frameId,'amber');assert.equal(spec.options.scene.settings.atmosphere,'embers');}
+ assert.equal(players.frameId,'gothic');assert.equal(players.visualSettings.atmosphere,'rain');
+ commits[0]();assert.ok(await launch);assert.equal(scene.playing,true);assert.equal(players.playing,true);assert.notEqual(scene.run,players.run);
+ env.stopGroupMusic(players);assert.equal(scene.playing,true);
+});
+test('disabled autoplay and empty groups do not create a synchronized empty target',async()=>{
+ const {env,started,screens,files,commits}=groupRig();
+ const scene=env.makeGroup('Tavern',['a'],{kind:'scene',autoplay:false});
+ const players=env.makeGroup('Players',['b'],{autoplay:false}),empty=env.makeGroup('Empty',[]);
+ for(const group of [scene,players,empty])group.playlist.push({id:1,file:files[0]});
+ env.moveGroupToScene(players,scene);env.moveGroupToScene(empty,scene);
+ const launch=env.startScenePlayback(scene,['a','b'].map(id=>({id,screen:screens.get(id)})),()=>{});
+ assert.equal(started.length,2);assert.ok(started.every(spec=>spec.bus==='scene'));commits[0]();assert.ok(await launch);
+});
+
+test('dragging a group header into a scene or out of it changes only container membership',()=>{
+ const {env}=groupRig(),scene=env.makeGroup('Scene',['a'],{kind:'scene'}),group=env.makeGroup('Players',['b','c']);
+ const node=()=>{const listeners={},classes=new Set();return {listeners,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},addEventListener:(k,fn)=>listeners[k]=fn,contains:()=>false,getBoundingClientRect:()=>({top:0,height:100}),classes};};
+ const drop=node(),outside=node();
+ env.acceptGroupDrop(drop,scene);env.acceptGroupDrop(outside,null);
+ const event={dataTransfer:{types:['application/x-stageborn-group'],getData:()=>group.id},preventDefault(){},stopPropagation(){},clientY:75};
+ drop.listeners.dragover(event);assert.ok(drop.classes.has('groupDrop'));drop.listeners.drop(event);
+ assert.deepEqual([...scene.children],[group]);assert.deepEqual([...group.ids],['b','c']);assert.ok(!drop.classes.has('groupDrop'));
+ outside.listeners.drop(event);assert.deepEqual([...scene.children],[]);assert.deepEqual([...group.ids],['b','c']);
+});
+
+test('screen container renderer nests group cards once, with separate headers and collapse controls',()=>{
+ const {env}=groupRig();
+ class Node{
+   constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.hidden=false;this.classes=new Set();this.classList={toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k),add:k=>this.classes.add(k),remove:k=>this.classes.delete(k)};}
+   append(...nodes){for(const node of nodes){if(node.parent)node.parent.children=node.parent.children.filter(x=>x!==node);node.parent=this;this.children.push(node);}}
+   addEventListener(){} setAttribute(k,v){this[k]=v;}
+   querySelectorAll(selector){const items=this.children.flatMap(n=>[n,...n.querySelectorAll('*')]);return selector==='[data-drop-screen]'?items.filter(n=>n.dataset.dropScreen):selector==='img'?items.filter(n=>n.tagName==='img'):items;}
+ }
+ env.document={createElement:tag=>new Node(tag)};env.screenSelector=new Node('root');
+ const makeCards=()=>{env.screenSelector.children=[];for(const id of ['a','b','c']){const card=new Node('div');card.dataset.dropScreen=id;env.screenSelector.append(card);}};
+ const scene=env.makeGroup('Tavern',['a'],{kind:'scene'}),players=env.makeGroup('Players',['b','c']);
+ env.moveGroupToScene(players,scene);makeCards();env.arrangeScreenGroups();
+ const roots=env.screenSelector.children.filter(n=>n.className==='screenGroup');assert.equal(roots.length,1);
+ const nested=roots[0].querySelectorAll('*').find(n=>n.classes.has('nestedGroup'));assert.ok(nested);
+ assert.deepEqual(nested.querySelectorAll('[data-drop-screen]').map(n=>n.dataset.dropScreen),['b','c']);
+ assert.deepEqual(roots[0].querySelectorAll('[data-drop-screen]').map(n=>n.dataset.dropScreen),['a','b','c']);
+ assert.equal(roots[0].children[0].children[1].textContent,'▣ Tavern · 3');assert.equal(nested.children[0].children[1].textContent,'▦ Players · 2');
+ players.collapsed=true;makeCards();env.arrangeScreenGroups();assert.equal(env.screenSelector.querySelectorAll('*').find(n=>n.classes.has('nestedGroup')).children[1].hidden,true);
+});
+
+test('a scene containing only a nested group can launch with its own global visual settings',async()=>{
+ const {env,started,screens,commits}=groupRig(),scene=env.makeGroup('Table',[],{kind:'scene',frameId:'imperial'}),players=env.makeGroup('Players',['a','b']);
+ env.moveGroupToScene(players,scene);vm.runInContext('syncPlayer.retire=()=>{}',env);
+ const launch=env.launchScene(scene);assert.equal(started.length,2);assert.ok(started.every(spec=>spec.options.scene.frameId==='imperial'));
+ commits[0]();assert.ok(await launch);assert.equal(screens.get('a').frameId,'imperial');assert.deepEqual([...scene.ids],[]);
+});
+test('global scene inspector reaches nested screens, while group edits do not change the root or other screens',()=>{
+ const {env,screens}=groupRig(),sent=[];
+ env.sendToScreen=(id,msg)=>sent.push([id,msg]);env.inspectorTab='atmosphere';env.visualDefaults={atmosphere:'none',transition:'fade'};
+ const source=read('screens/controller-inspector');vm.runInContext(source.slice(source.indexOf('function visualSettings'),source.indexOf('function framePanel')),env);
+ const scene=env.makeGroup('Scene',['a'],{kind:'scene',frameId:'amber',visualSettings:{transition:'shadow',atmosphere:'embers'}});
+ const players=env.makeGroup('Players',['b','c'],{visualSettings:{atmosphere:'rain'}});
+ env.moveGroupToScene(players,scene);env.visualSettings(scene.id,scene);
+ for(const s of screens.values()){assert.equal(s.visualSettings.atmosphere,'embers');assert.equal(s.frameId,'amber');}
+ assert.equal(players.visualSettings.atmosphere,'rain');
+ sent.length=0;env.visualSettings(players.id,players);
+ assert.deepEqual(sent.map(([id])=>id),['b','c']);assert.equal(screens.get('a').visualSettings.atmosphere,'embers');assert.equal(screens.get('b').visualSettings.atmosphere,'rain');
+ assert.equal(screens.get('b').frameId,'amber');assert.equal(scene.visualSettings.atmosphere,'embers');
+});
