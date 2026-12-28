@@ -233,13 +233,17 @@
     stopGroupMusic(group);
     for(const item of overlays.values())if(item.owner===group.id)syncPlayer.stop(item.run);
   }
+  function updateContainerAudience(group){
+    if(group.launch&&!group.launch.committed)cancelSceneLaunch(group);
+    if(group.run)syncPlayer.updateMembers(group.run,groupTargetIds(group));
+  }
   function moveGroupToScene(group,scene,target=null,after=false){
     if(group?.kind!=='group'||screenGroups.get(group.id)!==group||scene&&(scene.kind!=='scene'||screenGroups.get(scene.id)!==scene)||target===group)return false;
     const old=parentScene(group);
     if(old===scene){if(scene&&target)scene.children=insertScreen(scene.children,group,target,after);return true;}
-    if(old){stopContainerPlayback(old);old.children=old.children.filter(child=>child!==group);}
-    if(scene){stopContainerPlayback(scene);scene.children=insertScreen(scene.children,group,target,after);}
-    else for(const id of group.ids)releaseSceneVisual(id);
+    if(old){old.children=old.children.filter(child=>child!==group);updateContainerAudience(old);}
+    if(scene){scene.children=insertScreen(scene.children,group,target,after);updateContainerAudience(scene);}
+    else if(!old?.launch?.committed)for(const id of group.ids)releaseSceneVisual(id);
     syncGroupSelection();return true;
   }
   function deleteGroup(group){

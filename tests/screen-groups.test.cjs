@@ -19,7 +19,7 @@ function rig(serialQueue=false){
       decodeAudioData:async()=>({duration:42}),createGain:()=>({gain:{},connect(){},disconnect(){}}),
       createBufferSource(){
         const source={id,connect(){},disconnect(){},stop(){this.stopped=true;this.stoppedAt=time;},
-          start(at){starts.push([id,Math.round(at*1000-offset)]);}};
+          start(at,position){this.position=position;this.globalAt=Math.round(at*1000-offset);starts.push([id,this.globalAt]);}};
         sources.push(source);return source;
       }};
     devices[id]=receiver({now:()=>time+offset,mixerForPlayback:async()=>({ctx,channels:{music:{},effects:{}}}),
@@ -100,7 +100,7 @@ test('scene preparation aborts every run on a lost peer and never starts a late 
 });
 
 function groupRig(){
-  const started=[],playing=new Map(),commits=[],files=[{name:'music'},{name:'voice'}];
+  const started=[],playing=new Map(),commits=[],audiences=[],files=[{name:'music'},{name:'voice'}];
   const screens=new Map(['a','b','c'].map(id=>[id,{ready:true,playlist:[],visualSettings:{}}]));
   const selectedScreenIds=new Set();
   const env=vm.createContext({screens,crypto,files,selectedScreenIds,effects:new Map(),effectIcons:['heart'],effectSerial:0,nextTrackId:1,
@@ -110,10 +110,10 @@ function groupRig(){
     forgetScreenEffects(){},forgetScreenPlaylistState(){},selectMusicTarget(){},
     audioSettings:()=>({volume:100,channels:{music:{volume:100},effects:{volume:100}}}),
     createSyncPlayer:()=>({startBatch(specs,done,commit){const ids=specs.map(spec=>{const id=started.push(spec);playing.set(id,error=>{spec.done?.(error);done?.(error);});return id;});commits.push(()=>{commit?.(ids);done?.(null);});return ids;},start(ids,file,bus,done){const id=started.push({ids,file,bus});playing.set(id,done);return id;},
-      stop(id){const done=playing.get(id);playing.delete(id);done?.('stop');},lost(){},position(){return {position:3,duration:12}}})});
+      stop(id){const done=playing.get(id);playing.delete(id);done?.('stop');},updateMembers(id,ids){audiences.push([id,[...ids]]);},lost(){},position(){return {position:3,duration:12}}})});
   const source=read('screens/controller-groups').split("  document.querySelector('#createGroup')")[0].replaceAll('renderOverlayControls();','');
   vm.runInContext(source,env);
-  return {env,started,playing,files,screens,commits};
+  return {env,started,playing,files,screens,commits,audiences};
 }
 test('group playlists and selected cues have independent playback state',()=>{
   const {env,started,playing,files,screens}=groupRig();
@@ -484,4 +484,51 @@ test('global scene inspector reaches nested screens, while group edits do not ch
  sent.length=0;env.visualSettings(players.id,players);
  assert.deepEqual(sent.map(([id])=>id),['b','c']);assert.equal(screens.get('a').visualSettings.atmosphere,'embers');assert.equal(screens.get('b').visualSettings.atmosphere,'rain');
  assert.equal(screens.get('b').frameId,'amber');assert.equal(scene.visualSettings.atmosphere,'embers');
+});
+
+test('late group members join the existing track clock without restarting existing audio',async()=>{
+ const r=rig(),run=r.play({},['a']);await r.drain();
+ const original=r.sources[0];assert.equal(original.position,0);
+ assert.equal(r.sync.updateMembers(run,['a','b']),true);await r.drain();
+ const added=r.sources[1];assert.equal(added.id,'b');assert.equal(r.sources.length,2);
+ assert.ok(Math.abs(added.position-(added.globalAt-original.globalAt)/1000)<.015);
+ assert.ok(!original.stopped);assert.deepEqual(r.done,[]);
+ r.sync.updateMembers(run,['a']);await r.drain();
+ assert.ok(added.stopped);assert.ok(!original.stopped);
+ r.sync.updateMembers(run,['a','b']);await r.drain();
+ assert.ok(!original.stopped);assert.equal(r.sources.length,3);assert.ok(!r.sources[2].stopped);
+ r.sync.stop(run);await r.drain();assert.ok(original.stopped&&r.sources[2].stopped);assert.deepEqual(r.done,['stop']);assert.equal(r.timers.size,0);
+});
+test('removing a slow late join and readding it invalidates stale preparation without interrupting playback',async()=>{
+ const r=rig(),run=r.play({wait:true},['a']);await r.drain();
+ r.sync.updateMembers(run,['a','b']);await r.drain();assert.equal(r.pending.length,1);
+ r.sync.updateMembers(run,['a']);r.sync.updateMembers(run,['a','b']);await r.drain();assert.equal(r.pending.length,2);
+ r.pending.shift()();await flush();await r.drain();assert.equal(r.sources.length,1);
+ r.pending.shift()();await flush();await r.drain();assert.equal(r.sources.length,2);
+ assert.ok(!r.sources[0].stopped);assert.ok(!r.sources[1].stopped);
+ r.sync.stop(run);await r.drain();assert.equal(r.timers.size,0);
+});
+test('empty scene audience retains the logical position and can rejoin before the end',async()=>{
+ const r=rig(),run=r.play({},['a']);await r.drain();
+ r.sync.updateMembers(run,[]);await r.drain();assert.ok(r.sources[0].stopped);assert.deepEqual(r.done,[]);
+ assert.ok(r.sync.position(run));r.sync.updateMembers(run,['b']);await r.drain();
+ const joined=r.sources[1];assert.equal(joined.id,'b');assert.ok(Math.abs(joined.position-(joined.globalAt-r.sources[0].globalAt)/1000)<.015);
+ r.sync.stop(run);await r.drain();assert.equal(r.timers.size,0);
+});
+test('moving an independently playing group between playing scenes changes their audiences without stopping any playlist',()=>{
+ const {env,files,playing,audiences}=groupRig();
+ const a=env.makeGroup('Tavern',['a'],{kind:'scene'}),b=env.makeGroup('Cave',['c'],{kind:'scene'}),g=env.makeGroup('Players',['b']);
+ for(const target of [a,b,g]){target.playlist.push({id:1,file:files[0]});env.playGroup(target,target.playlist[0]);}
+ const ar=a.run,br=b.run,gr=g.run;
+ env.moveGroupToScene(g,a);env.moveGroupToScene(g,b);env.moveGroupToScene(g,null);
+ assert.deepEqual(audiences,[[ar,['a','b']],[ar,['a']],[br,['c','b']],[br,['c']]]);
+ assert.equal(a.run,ar);assert.equal(b.run,br);assert.equal(g.run,gr);assert.equal(playing.size,3);
+});
+
+test('late join failure leaves the existing receiver playing and clears outstanding join state',async()=>{
+ const r=rig(),run=r.play({wait:true},['a']);await r.drain();
+ r.sync.updateMembers(run,['a','b']);await r.drain();assert.equal(r.pending.length,1);
+ r.sync.lost('b');await r.drain();r.pending.shift()();await flush();await r.drain();
+ assert.equal(r.sources.length,1);assert.ok(!r.sources[0].stopped);assert.deepEqual(r.done,[]);
+ r.sync.stop(run);await r.drain();assert.equal(r.timers.size,0);
 });
