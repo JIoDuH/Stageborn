@@ -20,6 +20,11 @@ function normalizeTransition(settings){
   const duration=Math.max(500,Math.min(8000,(Number.isFinite(seconds)&&seconds>0?seconds:3)*1000));
   return {mode,duration};
 }
+// Chromium page zoom enlarges the CSS viewport without changing native view bounds.
+function controlZoom(width,height,minimumWidth=1024,minimumHeight=768){
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return 1;
+  return Math.max(0.25,Math.min(1,width/minimumWidth,height/minimumHeight));
+}
 function createWebSources({WebContentsView,session,BrowserWindow,getController,diagnostics=()=>{}}){
   const states=new Map(),configured=new Set();
   function report(event,s){
@@ -36,9 +41,45 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
     states.delete(win);s.clearStill?.();
     win.removeListener('resize',s.resize);
     win.removeListener('closed',s.close);
-    if(s.control&&!s.control.isDestroyed()){s.control.contentView.removeChildView(s.view);s.control.destroy();}
+    if(s.docked){s.restoreDock();detach(win,s);}
+    else if(s.control&&!s.control.isDestroyed()){s.control.contentView.removeChildView(s.view);s.control.destroy();}
     else detach(win,s);
     if(!s.view.webContents.isDestroyed())s.view.webContents.close();report('dispose',s);
+  }
+  function dockBounds(parent,value){
+    const [width,height]=parent.getContentSize();
+    const n=x=>Number.isFinite(x)?Math.round(x):0;
+    const left=n(value?.x),top=n(value?.y);
+    const x=Math.max(0,Math.min(width,left)),y=Math.max(0,Math.min(height,top));
+    const right=Math.max(x,Math.min(width,left+Math.max(0,n(value?.width))));
+    const bottom=Math.max(y,Math.min(height,top+Math.max(0,n(value?.height))));
+    return {x,y,width:right-x,height:bottom-y};
+  }
+  async function openDock(win,s,settings){
+    const parent=getController(),wc=s.view.webContents;
+    const previousZoom=wc.getZoomFactor?.()||1;
+    let appliedZoom=previousZoom;
+    const applyZoom=factor=>{if(Math.abs(appliedZoom-factor)<0.0001)return;wc.setZoomFactor?.(factor);appliedZoom=factor;};
+    if(!parent||parent.isDestroyed())throw Error('Controller closed');
+    let still=null;
+    if(s.visible){try{const image=await deadline(wc.capturePage(),1500);if(!image.isEmpty()){still=new WebContentsView({webPreferences:{partition:'stageborn-transition',sandbox:true,contextIsolation:true,nodeIntegration:false}});still.webContents.setWindowOpenHandler(()=>({action:'deny'}));still.webContents.on('will-navigate',e=>e.preventDefault());await deadline(still.webContents.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<body style="margin:0;background:black"><img style="width:100vw;height:100vh;object-fit:contain" src="'+image.toDataURL()+'"></body>')),3000);}}catch{if(still&&!still.webContents.isDestroyed())still.webContents.close();still=null;}}
+    if(states.get(win)!==s||win.isDestroyed()||parent.isDestroyed()){if(still&&!still.webContents.isDestroyed())still.webContents.close();throw Error('Screen closed');}
+    const resizeStill=()=>{if(still&&!win.isDestroyed()){const [width,height]=win.getContentSize();still.setBounds({x:0,y:0,width,height});}};
+    const restore=()=>{
+      if(!s.docked)return;
+      s.docked=false;s.control=null;
+      if(!parent.isDestroyed())parent.contentView.removeChildView(s.view);
+      parent.removeListener('closed',restore);
+      if(still){win.removeListener('resize',resizeStill);if(!win.isDestroyed())win.contentView.removeChildView(still);if(!still.webContents.isDestroyed())still.webContents.close();}
+      if(wc.isDestroyed())return;
+      applyZoom(previousZoom);
+      if(states.get(win)!==s||win.isDestroyed())return;
+      if(s.visible&&!s.failed)attach(win,s);s.resize();s.view.setVisible(s.visible&&!s.failed);wc.setAudioMuted(!s.visible||!!s.failed);
+    };
+    s.control=parent;s.docked=true;s.restoreDock=restore;
+    s.updateDock=value=>{const bounds=dockBounds(parent,value);s.view.setBounds(bounds);const visible=bounds.width>0&&bounds.height>0;if(visible)applyZoom(controlZoom(bounds.width,bounds.height));s.view.setVisible(visible);};
+    parent.once('closed',restore);
+    try{detach(win,s);if(still){resizeStill();win.contentView.addChildView(still);win.on('resize',resizeStill);}parent.contentView.addChildView(s.view);s.updateDock(settings.bounds);wc.setAudioMuted(true);wc.focus();report('control-open',s);}catch(error){restore();throw error;}
   }
   async function openControl(win,s){
     if(!BrowserWindow||!getController)throw Error('Control unavailable');
@@ -115,15 +156,18 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   }
   async function command(win,action,value,settings){
     if(action==='status')return {mode:states.get(win)?.visible?'battle':'world',control:!!states.get(win)?.control};
-    if(!['world','battle','reset','control'].includes(action))throw Error('Invalid source action');
+    if(!['world','battle','reset','control','prepare','control-close','control-bounds'].includes(action))throw Error('Invalid source action');
+    if(action==='control-bounds'){const s=states.get(win);if(s?.docked)s.updateDock(settings?.bounds);return;}
     if(switching.has(win))throw Error('Source switch in progress');
     switching.add(win);
     try{return await change(win,action,value,settings);}finally{switching.delete(win);}
   }
   async function change(win,action,value,settings){
     let s=states.get(win);
+    if(action==='control-close'){if(s?.docked)s.restoreDock();return;}
+    if(action==='control-bounds'){if(s?.docked)s.updateDock(settings?.bounds);return;}
     if(s?.control){if(action==='control'){s.control.focus();return;}throw Error('Close Web Source Control first');}
-    if(action==='control'){if(!s||s.failed||s.url!==parseSource(value).href){await change(win,'prepare',value);s=states.get(win);if(!s)throw Error('Web Source unavailable');s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}await openControl(win,s);return;}
+    if(action==='control'){if(!s||s.failed||s.url!==parseSource(value).href){await change(win,'prepare',value);s=states.get(win);if(!s)throw Error('Web Source unavailable');s.visible=false;s.view.setVisible(false);s.view.webContents.setAudioMuted(true);}if(settings?.bounds)await openDock(win,s,settings);else await openControl(win,s);return;}
     if(action==='reset'){dispose(win);return;}
     if(action==='status')return {mode:s?.visible?'battle':'world'};
     if(action==='world'){
@@ -164,4 +208,4 @@ function createWebSources({WebContentsView,session,BrowserWindow,getController,d
   }
   return {command,dispose};
 }
-module.exports={parseSource,allowedRequest,createWebSources,normalizeTransition};
+module.exports={parseSource,allowedRequest,createWebSources,normalizeTransition,controlZoom};

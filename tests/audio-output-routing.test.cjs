@@ -16,7 +16,7 @@ const router=source.slice(start,end);
 function setup({output='speaker-1',sinkId='',setSinkId}={}){
   const calls=[],statuses=[];
   const context=vm.createContext({
-    routeEpoch:0,routeOK:false,routing:Promise.resolve(),
+    routeEpoch:0,routeOK:false,routing:Promise.resolve(),networkAudioGate:null,
     outputSettings:{output,volume:100,muted:false,channels:{}},
     mixer:{
       ctx:{

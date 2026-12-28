@@ -1,18 +1,3 @@
-
-:root {
-  --leather: #211811;
-  --leather-light: #302219;
-  --leather-deep: #17110d;
-  --parchment: #dfc99e;
-  --parchment-light: #ead9b5;
-  --parchment-dark: #c4aa7b;
-  --ink: #34251a;
-  --ink-light: #725a3c;
-  --gold: #c5a15e;
-  --gold-light: #e0c17e;
-  --gold-dark: #806035;
-}
-
 * { box-sizing: border-box; }
 
 html, body {
@@ -69,7 +54,7 @@ html, body {
   overflow: hidden;
   color: var(--ink);
   text-align: center;
-  background:
+  background: var(--screen-grain,none),
     radial-gradient(
       ellipse at center,
       var(--parchment-light) 0%,
@@ -239,3 +224,27 @@ html, body {
 #stage .artistic-frame {position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;display:none;}
 
 #hint{opacity:0}#stage .fade-composition{position:absolute;inset:0;z-index:7;pointer-events:none}#stage .fade-composition>img,#stage .fade-composition>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#stage .fade-composition>video{object-fit:contain;background:#000}
+#battlemapAudioUnlock{position:fixed;right:16px;bottom:16px;z-index:10001;padding:10px 14px;border:1px solid var(--gold);border-radius:var(--control-radius);background:var(--screen-grain,none),var(--button-face);color:var(--parchment-light);font:600 14px system-ui;box-shadow:0 3px 14px #000a;cursor:pointer}#battlemapAudioUnlock:hover{background:var(--screen-grain,none),var(--button-hover)}
+/* Remote displays need no additional requests for texture assets. */
+html[data-theme=relic] {
+  --screen-grain: repeating-linear-gradient(12deg,transparent 0 2px,var(--highlight) 3px,transparent 4px);
+}
+html[data-theme=relic] #battlemapAudioUnlock {
+  box-shadow:inset 0 1px var(--highlight),0 3px var(--gold-dark),0 6px 10px var(--shadow);
+}
+
+/* The stage keeps receiving scenes behind an opaque, full-screen button. */
+#networkAudioGate:not([hidden]){
+  position:fixed;inset:0;z-index:10000;width:100%;height:100%;overflow:auto;
+  display:grid;place-items:center;padding:20px;border:0;cursor:pointer;
+  background:radial-gradient(ellipse at center,var(--leather-light),var(--leather-deep) 75%);
+  color:var(--parchment-light);font:inherit;text-align:center;
+}
+.gatePanel{display:grid;justify-items:center;gap:clamp(12px,3vh,26px);max-width:34em}
+.gateBrand{font-size:13px;letter-spacing:.32em;color:var(--gold)}
+.gatePanel svg{width:clamp(48px,10vmin,82px);color:var(--gold-light)}
+.gatePanel strong{font-size:clamp(22px,4vmin,36px);font-weight:normal;text-wrap:balance}
+.gatePanel small{font-size:clamp(15px,2vmin,18px);color:var(--parchment-dark);line-height:1.45;text-wrap:balance}
+#networkAudioGate:focus-visible{outline:2px solid var(--gold);outline-offset:-10px}
+#networkAudioGate:active svg{transform:translateY(2px)}
+#networkAudioGate:disabled{cursor:progress;opacity:1}

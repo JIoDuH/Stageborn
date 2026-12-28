@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 window.stagebornNetwork=(()=>{
- const token=new URLSearchParams(location.search).get('token')||(/^\/s\/([A-Za-z0-9_-]{24,48})$/.exec(location.pathname)?.[1]||null),cache=new Map(),sources=new WeakMap();
+ const embeddedToken=typeof document!=='undefined'?document.querySelector('meta[name="stageborn-network-token"]')?.content:null;
+ const token=embeddedToken||new URLSearchParams(location.search).get('token')||(/^\/s\/([A-Za-z0-9_-]{24,48})$/.exec(location.pathname)?.[1]||null),cache=new Map(),sources=new WeakMap();
  async function register(file){if(window.stagebornFiles){const id=await window.stagebornFiles.register(file);if(id)sources.set(file,id.id);return id;}return null;}
  async function request(url,data){const r=await fetch(url,{method:data===undefined?'GET':'POST',headers:{'X-Stageborn-Network':'1','Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'});if(!r.ok)throw Error('Network HTTP '+r.status);return r.json();}
  const endpoint=(base,t)=>base+'?token='+encodeURIComponent(t);
@@ -34,7 +35,55 @@ window.stagebornNetwork=(()=>{
  }
  function invalidate(t){if(typeof t==='string')cache.delete(t);}
  function poll(base,t,handler,onError,onOpen){const s=new EventSource(endpoint(base.replace('/poll','/events'),t));s.onmessage=e=>{try{handler(JSON.parse(e.data));}catch(err){console.warn(err);}};s.onerror=()=>onError?.(Error('Сетевое соединение потеряно, переподключение…'));s.onopen=()=>onOpen?.();return ()=>s.close();}
- function remote(){let timer,stop,offline=false,heartbeatRequest=null;const localId=new URLSearchParams(location.search).get('id')||'screen-1';const channel={onmessage:null,postMessage(m){request(endpoint('/remote/send',token),m).catch(()=>{});}};function finish(){if(!offline){offline=true;channel.onmessage?.({data:{type:'DISCONNECTED'}});}}function heartbeat(){if(heartbeatRequest)return heartbeatRequest;heartbeatRequest=(async()=>{try{const r=await fetch(endpoint('/remote/ping',token),{cache:'no-store'});if(r.status===403)finish();else if(r.ok&&offline){channel.postMessage({type:'READY'});}}catch{finish();}})().finally(()=>{heartbeatRequest=null;});return heartbeatRequest;}stop=poll('/remote/poll',token,m=>{if(m.type==='DISCONNECTED')finish();else{offline=false;channel.onmessage?.({data:{...m,screenId:localId}});}},()=>{finish();heartbeat();},()=>{channel.postMessage({type:'READY'});heartbeat();});timer=setInterval(heartbeat,2000);return channel;}
+ function remote(){
+  let streamOpen=false,announced=false,needsHandshake=false,terminal=false,reconnecting=false,heartbeatRequest=null,epoch=0;
+  const localId=new URLSearchParams(location.search).get('id')||'screen-1';
+  const channel={onmessage:null,postMessage(m){request(endpoint('/remote/send',token),m).catch(()=>{});}};
+  const emit=(m)=>channel.onmessage?.({data:{...m,screenId:localId}});
+  function disconnect(){
+    if(terminal)return;
+    terminal=true;needsHandshake=false;epoch++;emit({type:'DISCONNECTED'});
+  }
+  function interrupted(){
+    if(terminal||reconnecting)return;
+    reconnecting=true;emit({type:'NETWORK_RECONNECTING'});
+  }
+  function heartbeat(){
+    if(heartbeatRequest)return heartbeatRequest;
+    heartbeatRequest=(async()=>{
+      try{
+        const abort=typeof AbortController==='function'?new AbortController():null;
+        const timeout=abort?setTimeout(()=>abort.abort(),5000):null;
+        let r;
+        try{r=await fetch(endpoint('/remote/ping',token),{cache:'no-store',...(abort?{signal:abort.signal}:{})});}
+        finally{if(timeout!==null)clearTimeout(timeout);}
+        if(r.status===403||r.status===404){disconnect();return;}
+        if(!r.ok){if(!streamOpen)interrupted();return;}
+        if(!streamOpen)return;
+        if(terminal){terminal=false;needsHandshake=true;announced=false;}
+        if(needsHandshake){
+          const current=epoch;
+          await request(endpoint('/remote/send',token),{type:announced?'NETWORK_RESUMED':'READY'});
+          announced=true;
+          if(current===epoch&&streamOpen){needsHandshake=false;reconnecting=false;}
+        }
+      }catch{if(!streamOpen)interrupted();}
+    })().finally(()=>{heartbeatRequest=null;});
+    return heartbeatRequest;
+  }
+  poll('/remote/poll',token,m=>{
+    if(m.type==='DISCONNECTED')disconnect();
+    else if(!terminal)emit(m);
+  },()=>{
+    streamOpen=false;epoch++;interrupted();heartbeat();
+  },()=>{
+    streamOpen=true;epoch++;needsHandshake=true;
+    heartbeat();
+  });
+  setInterval(heartbeat,2000);
+  return channel;
+ }
+
 
  return {token,request,endpoint,encode,poll,remote,register,invalidate};
 })();

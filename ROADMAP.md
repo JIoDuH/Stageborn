@@ -1,6 +1,6 @@
 # Stageborn roadmap
 
-Updated 2026-12-19. Ordered priorities, not release or delivery commitments.
+Updated 2026-12-25. Ordered priorities, not release or delivery commitments.
 
 ## Current foundation
 
@@ -8,15 +8,15 @@ Stageborn 1.1.0 — Web Source & Multi-Screen Selection is the current stable re
 
 Media Recovery, independent local and network displays, multi-screen visual selection, media profiles, sessions, playlists, mixer, soundboard, frames and transitions are implemented. Web Source supports local displays with isolated web content and manual World/Battle switching; Foundry remains responsible for game rules and permissions. A full application restart may require signing in again. Network Web Source and native Chromecast are not implemented.
 
-Development Workflow 2.0 separates fast CI from on-demand packages and focused manual QA. See DEVELOPMENT-WORKFLOW.md. Preserve user data, required main checks and existing functionality.
+Development Workflow 2.0 separates fast CI from on-demand packages and focused manual QA. See DEVELOPMENT-WORKFLOW.md. Preserve user data, required main checks and existing functionality. Internationalization & Reliability Update is complete and integrated into main: Russian and English UI, unified settings, event-driven media tracking, localized notifications and session/playlist recovery are covered by the accepted implementation and CI.
 
 ## Ordered development priorities
 
-1. **Internationalization & Reliability Update** — English and Russian UI, unified Settings including Classic/Relic themes, event-driven live media tracking, more visible error notifications and investigation of playlist restoration. Preserve library keys and saved sessions.
-2. **Battlemap Engine** — optional static and animated maps for physical tabletop displays, physical grid calibration, square/hex grids, fog of war, navigation, rotation, layers, measurement, pointer and freeze tools. Investigate protection of hidden map areas for network clients. No digital rules engine required.
-3. **Scene Director** — prepare and switch coordinated scenes across independent screens, images, video, music, sounds, frames, effects and web sources.
-4. **Stageborn Distribution** — AppImage Catalog and AppImageHub after localization; investigate other Linux distribution channels. Submission requirements and acceptance remain to be verified.
-5. **Modular Architecture** — versioned Module API, explicit dependencies, lifecycle, settings, error isolation and safe installation/removal. Consider future module boundaries during stages 2–3 without advancing this stage.
+1. **Battlemap Engine (in development for 1.2.0)** — optional static and animated maps for physical tabletop displays, physical grid calibration, square/hex grids, fog of war, navigation, rotation, layers, measurement, pointer and freeze tools. Hidden map data must not be exposed to network clients; client-side masking is insufficient. No digital rules engine required.
+2. **External Feedback & Reliability (approved for 1.2.0)** — after Battlemap manual acceptance, fixes and approved integration into develop; planned branch `feature/external-feedback-reliability`. See [stage plan](docs/EXTERNAL-FEEDBACK-RELIABILITY.md).
+3. **Stageborn Distribution** — AppImage Catalog and AppImageHub; investigate other Linux distribution channels. Submission requirements and acceptance remain to be verified.
+4. **Scene Director** — prepare and switch coordinated scenes across independent screens, images, video, music, sounds, frames, effects and web sources.
+5. **Modular Architecture** — versioned Module API, explicit dependencies, lifecycle, settings, error isolation and safe installation/removal. Consider future module boundaries during earlier stages without advancing this stage.
 6. **Atmosphere Engine** — independent Adaptive Soundscape and Visual Atmosphere modules: layered audio, presets, random sound events, weather, smoke, sparks and time-of-day effects.
 7. **Cinematic Engine** — extend Decorative Frames with Parallax Scenes, Living Illustrations (animated introductions settling into still illustrations), JRPG-inspired Battle Transitions and Cinematic Timeline for synchronized media and events.
 8. **Chromecast Engine** — device discovery and independent media casting with frames and effects, without requiring an installed Chromium browser. Practical development depends on hardware access.
